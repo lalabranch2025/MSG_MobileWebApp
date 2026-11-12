@@ -26,7 +26,7 @@ export interface ChatMessage {
 }
 
 export interface ClientToServerEvents {
-  join: (nickname: string) => void;
+  join: (nickname: string, resumeKey?: string) => void;
   leave: () => void;
   move: (pose: Pose) => void;
   chat: (text: string) => void;
@@ -34,7 +34,7 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
-  joined: (player: Player) => void;
+  joined: (player: Player, resumeKey: string) => void;
   players: (players: Player[]) => void;
   corrected: (pose: Pose) => void;
   message: (message: ChatMessage) => void;

@@ -1,6 +1,9 @@
-import { createHttpServer } from './http.js';
+import { createLounge } from './lounge.js';
 
 const port = Number(process.env.PORT || 3001);
 const host = process.env.HOST || '127.0.0.1';
-const http = createHttpServer();
-http.listen(port, host, () => console.log(`SportVerse server: http://${host}:${port}`));
+const clientOrigins = (process.env.CLIENT_ORIGIN ?? '').split(',').map(value => value.trim()).filter(Boolean);
+const lounge = createLounge({ clientOrigins });
+lounge.http.listen(port, host, () => console.log(`SportVerse server: http://${host}:${port}`));
+process.once('SIGTERM', () => void lounge.close());
+process.once('SIGINT', () => void lounge.close());
