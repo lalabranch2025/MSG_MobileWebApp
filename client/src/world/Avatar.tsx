@@ -1,6 +1,6 @@
 import { Html } from '@react-three/drei/web/Html.js';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useRef, type RefObject } from 'react';
 import { BoxGeometry, Group, MathUtils, MeshStandardMaterial, SphereGeometry } from 'three';
 import type { Player, Pose } from '../../../shared/protocol';
 
@@ -17,8 +17,9 @@ function Part({ at, size, color, square = false }: { at: Point; size: Point; col
 }
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
-const DURATION = 3000;
-export function Avatar({ player, localPose }: { player: Player; localPose?: RefObject<Pose> }) {
+export function Avatar({ player, localPose, labelLayer }: {
+  player: Player; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
+}) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
   const leftArm = useRef<Group>(null!);
@@ -28,14 +29,8 @@ export function Avatar({ player, localPose }: { player: Player; localPose?: RefO
   const label = useRef<HTMLSpanElement>(null);
   const initial = useRef({ x: player.x, z: player.z, yaw: player.yaw });
   const animation = useRef({ gait: 0, walk: 0, labelledAt: -Infinity });
-  const [expression, setExpression] = useState<Player['emote']>(null);
-  useEffect(() => {
-    const remaining = DURATION - Math.max(0, Date.now() - player.emoteAt);
-    if (!player.emote || remaining <= 0) { setExpression(null); return; }
-    setExpression(player.emote);
-    const timer = window.setTimeout(() => setExpression(null), remaining);
-    return () => window.clearTimeout(timer);
-  }, [player.emote, player.emoteAt]);
+  // The server expires expressions for everyone, even if device clocks differ.
+  const expression = player.emote;
   useFrame(({ clock }, dt) => {
     const target = localPose?.current ?? player;
     const g = root.current;
@@ -93,7 +88,7 @@ export function Avatar({ player, localPose }: { player: Player; localPose?: RefO
         </group>
       </group>)}
     </group>
-    <Html center position={[0, 2.1, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+    <Html portal={labelLayer} center position={[0, 2.1, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
       <span ref={label} data-player-id={player.id} data-self={!!localPose} data-emote={expression ?? ''}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
           background: localPose ? '#163b34ed' : '#fffaf0ee', color: localPose ? '#fffbee' : '#25463e',

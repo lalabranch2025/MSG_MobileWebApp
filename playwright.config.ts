@@ -1,0 +1,27 @@
+import { defineConfig } from '@playwright/test'
+
+// Exercise the compiled app and Socket.IO together on an isolated local port.
+const port = 4317
+const baseURL = 'http://127.0.0.1:' + port
+export default defineConfig({
+  testDir: './tests',
+  workers: 1,
+  timeout: 120_000,
+  expect: { timeout: 15_000 },
+  use: {
+    baseURL,
+    viewport: { width: 1440, height: 900 },
+    screenshot: 'only-on-failure',
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+      args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+    },
+  },
+  webServer: {
+    command: 'npm run start',
+    url: baseURL + '/health',
+    env: { HOST: '127.0.0.1', PORT: String(port), CLIENT_ORIGIN: '' },
+    reuseExistingServer: false,
+    timeout: 30_000,
+  },
+})

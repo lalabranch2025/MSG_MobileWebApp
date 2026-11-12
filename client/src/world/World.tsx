@@ -25,7 +25,8 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 
-function Scene({ players, selfId, onMove, input, resetView, correction, onReady }: WorldProps) {
+function Scene({ players, selfId, onMove, input, resetView, correction, onReady, labelLayer }:
+  WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const keys = useRef(new Set<string>());
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
   const lastSend = useRef(0);
@@ -36,8 +37,9 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady 
   const self = players.find(p => p.id === selfId);
   const selfSpawn = useRef(self);
   selfSpawn.current = self;
-  const { camera: rawCamera, size } = useThree();
+  const { camera: rawCamera, size, invalidate } = useThree();
   const camera = rawCamera as OrthographicCamera;
+  useEffect(() => { invalidate(); }, [resetView, invalidate]);
 
   // New server sessions may reuse a nickname with a different id or spawn.
   useLayoutEffect(() => {
@@ -116,25 +118,28 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady 
     camera.position.copy(target).add(cameraOffset);
     camera.lookAt(target);
     const width = follow ? 13.1 : closePreview ? 18.4 : 28.5;
-    const height = follow ? 9.5 : closePreview ? 12.7 : 17.4;
+    const height = follow ? 9.5 : closePreview ? 12.7 : 19.2;
     const desiredZoom = Math.min(size.width / width, size.height / height);
     const zoom = MathUtils.lerp(camera.zoom, desiredZoom, blend);
     if (Math.abs(camera.zoom - zoom) > 0.0001) {
       camera.zoom = zoom;
       camera.updateProjectionMatrix();
     }
+    if (!self && (Math.abs(zoom - desiredZoom) > 0.005 ||
+        Math.abs(target.x - focusX) + Math.abs(target.y - focusY) + Math.abs(target.z - focusZ) > 0.005)) invalidate();
     initialCamera.current = false;
     if (!ready.current) { ready.current = true; onReady?.(); }
   }, -1);
 
   return <>
     <color attach="background" args={['#c4dfea']} />
-    <hemisphereLight args={['#fff7e1', '#bbcac4', 1.48]} />
-    <directionalLight position={[-13, 22, 11]} intensity={2.05} color="#fff2d7" castShadow
+    <hemisphereLight args={['#fff9ef', '#d6e2d8', 1.72]} />
+    <directionalLight position={[-13, 22, 11]} intensity={2.02} color="#fff4df" castShadow
       shadow-mapSize={[1024, 1024]} shadow-camera-left={-17} shadow-camera-right={17}
       shadow-camera-top={16} shadow-camera-bottom={-16} shadow-normalBias={0.035} shadow-bias={-0.0002} />
     <Lounge />
-    {players.map(player => <Avatar key={player.id} player={player} localPose={player.id === selfId ? pose : undefined} />)}
+    {players.map(player => <Avatar key={player.id} player={player} labelLayer={labelLayer}
+      localPose={player.id === selfId ? pose : undefined} />)}
   </>;
 }
 
@@ -150,12 +155,15 @@ class GraphicsBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 export default function World(props: WorldProps) {
-  return <div aria-label="스포츠 라운지 3D 월드" style={{ width: '100%', height: '100%', position: 'relative', background: '#c4dfea' }}>
+  // Guests already in the room may mount before Fiber connects its event target.
+  const labelLayer = useRef<HTMLDivElement>(null!);
+  return <div ref={labelLayer} aria-label="스포츠 라운지 3D 월드" style={{ width: '100%', height: '100%', position: 'relative', background: '#c4dfea' }}>
     <GraphicsBoundary>
       <Canvas orthographic camera={{ position: [13, 17, 22], zoom: 24, near: 0.1, far: 130 }}
-        dpr={[1, 1.5]} shadows={{ type: PCFShadowMap }} gl={{ antialias: true, alpha: false, toneMapping: NoToneMapping }}
+        frameloop={props.players.length ? 'always' : 'demand'} dpr={[1, 1.5]} shadows={{ type: PCFShadowMap }}
+        gl={{ antialias: true, alpha: false, toneMapping: NoToneMapping }}
         fallback={<GraphicsError />}>
-        <Scene {...props} />
+        <Scene {...props} labelLayer={labelLayer} />
       </Canvas>
     </GraphicsBoundary>
   </div>;
