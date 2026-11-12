@@ -1,0 +1,106 @@
+import { Html } from '@react-three/drei/web/Html.js';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { BoxGeometry, Group, MathUtils, MeshStandardMaterial, SphereGeometry } from 'three';
+import type { Player, Pose } from '../../../shared/protocol';
+
+const sphere = new SphereGeometry(1, 12, 9);
+const cube = new BoxGeometry(1, 1, 1);
+const palette = new Map<string, MeshStandardMaterial>();
+function material(color: string) {
+  if (!palette.has(color)) palette.set(color, new MeshStandardMaterial({ color, roughness: 0.93 }));
+  return palette.get(color)!;
+}
+type Point = [number, number, number];
+function Part({ at, size, color, square = false }: { at: Point; size: Point; color: string; square?: boolean }) {
+  return <mesh geometry={square ? cube : sphere} material={material(color)} position={at} scale={size} castShadow />;
+}
+
+const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
+const DURATION = 3000;
+export function Avatar({ player, localPose }: { player: Player; localPose?: RefObject<Pose> }) {
+  const root = useRef<Group>(null!);
+  const body = useRef<Group>(null!);
+  const leftArm = useRef<Group>(null!);
+  const rightArm = useRef<Group>(null!);
+  const leftFoot = useRef<Group>(null!);
+  const rightFoot = useRef<Group>(null!);
+  const label = useRef<HTMLSpanElement>(null);
+  const initial = useRef({ x: player.x, z: player.z, yaw: player.yaw });
+  const animation = useRef({ gait: 0, walk: 0, labelledAt: -Infinity });
+  const [expression, setExpression] = useState<Player['emote']>(null);
+  useEffect(() => {
+    const remaining = DURATION - Math.max(0, Date.now() - player.emoteAt);
+    if (!player.emote || remaining <= 0) { setExpression(null); return; }
+    setExpression(player.emote);
+    const timer = window.setTimeout(() => setExpression(null), remaining);
+    return () => window.clearTimeout(timer);
+  }, [player.emote, player.emoteAt]);
+  useFrame(({ clock }, dt) => {
+    const target = localPose?.current ?? player;
+    const g = root.current;
+    const dx = target.x - g.position.x;
+    const dz = target.z - g.position.z;
+    const alpha = localPose ? 1 : 1 - Math.exp(-14 * dt);
+    g.position.x += dx * alpha;
+    g.position.z += dz * alpha;
+    const angle = target.yaw - body.current.rotation.y;
+    body.current.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 19);
+    const anim = animation.current;
+    const speed = Math.hypot(dx, dz) * alpha / Math.max(0.001, dt);
+    anim.walk = MathUtils.damp(anim.walk, Math.min(speed / 3.4, 1), 13, dt);
+    anim.gait += dt * 12;
+    const stride = Math.sin(anim.gait) * anim.walk;
+    const t = clock.elapsedTime;
+    body.current.position.y = Math.abs(stride) * 0.065 + (expression === 'cheer' ? Math.abs(Math.sin(t * 9)) * 0.18 : 0);
+    leftFoot.current.rotation.x = stride * 0.6;
+    rightFoot.current.rotation.x = -stride * 0.6;
+    leftArm.current.rotation.x = -stride * 0.48;
+    rightArm.current.rotation.x = stride * 0.48;
+    leftArm.current.rotation.z = expression === 'cheer' ? -2.5 : -0.19;
+    rightArm.current.rotation.z = expression === 'wave' ? 2.5 + Math.sin(t * 13) * 0.45 : expression === 'cheer' ? 2.5 : 0.19;
+    // Data on the projected nameplate describes the actual drawn mesh for browser checks.
+    if (label.current && t - anim.labelledAt > 0.08) {
+      label.current.dataset.x = g.position.x.toFixed(3);
+      label.current.dataset.z = g.position.z.toFixed(3);
+      label.current.dataset.yaw = body.current.rotation.y.toFixed(3);
+      anim.labelledAt = t;
+    }
+  });
+  const fur = '#c99565', muzzle = '#f3d2a6', ink = '#373a39', ivory = '#fff6de';
+  return <group ref={root} position={[initial.current.x, 0.13, initial.current.z]} dispose={null}>
+    <group ref={body} rotation-y={initial.current.yaw}>
+      <Part at={[0, 0.84, 0]} size={[0.356, 0.371, 0.251]} color={player.color} />
+      <Part at={[0, 1.088, 0]} size={[0.24, 0.084, 0.17]} color={ivory} />
+      <Part at={[0, 0.584, 0]} size={[0.307, 0.18, 0.216]} color="#394955" />
+      <Part at={[0.08, 0.867, 0.219]} size={[0.048, 0.135, 0.026]} color={ivory} square />
+      <Part at={[0.048, 0.927, 0.219]} size={[0.102, 0.035, 0.026]} color={ivory} square />
+      <Part at={[0, 1.39, 0.035]} size={[0.432, 0.39, 0.345]} color={fur} />
+      <Part at={[0, 1.3, 0.293]} size={[0.223, 0.148, 0.132]} color={muzzle} />
+      <Part at={[0, 1.352, 0.414]} size={[0.078, 0.048, 0.034]} color={ink} />
+      {([-1, 1] as const).map(side => <group key={side}>
+        <Part at={[side * 0.316, 1.675, 0.01]} size={[0.143, 0.146, 0.111]} color={fur} />
+        <Part at={[side * 0.327, 1.686, 0.092]} size={[0.075, 0.073, 0.04]} color={muzzle} />
+        <Part at={[side * 0.165, 1.462, 0.344]} size={[0.039, 0.049, 0.025]} color={ink} />
+        <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}>
+          <Part at={[0, -0.07, 0]} size={[0.115, 0.147, 0.13]} color={player.color} />
+          <Part at={[0, -0.203, 0.007]} size={[0.099, 0.117, 0.102]} color={fur} />
+        </group>
+        <group ref={side < 0 ? leftFoot : rightFoot} position={[side * 0.145, 0.47, 0]}>
+          <Part at={[0, -0.112, 0]} size={[0.093, 0.14, 0.09]} color={fur} />
+          <Part at={[0, -0.231, 0]} size={[0.101, 0.113, 0.096]} color={ivory} />
+          <Part at={[0, -0.364, 0.048]} size={[0.127, 0.093, 0.182]} color="#485d62" />
+        </group>
+      </group>)}
+    </group>
+    <Html center position={[0, 2.1, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+      <span ref={label} data-player-id={player.id} data-self={!!localPose} data-emote={expression ?? ''}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
+          background: localPose ? '#163b34ed' : '#fffaf0ee', color: localPose ? '#fffbee' : '#25463e',
+          padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
+        {expression && <span aria-label={expression} style={{ fontSize: 14 }}>{EXPRESSIONS[expression]}</span>}
+        {player.nickname}
+      </span>
+    </Html>
+  </group>;
+}
