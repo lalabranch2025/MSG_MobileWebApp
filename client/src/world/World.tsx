@@ -2,6 +2,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping, Vector3 } from 'three';
 import { MOVE_SPEED, moveWithinWorld } from '../../../shared/movement';
+import { SEAT_BY_ID } from '../../../shared/seats';
 import type { Player, Pose } from '../../../shared/protocol';
 import { Avatar } from './Avatar';
 import { CameraRig } from './CameraRig';
@@ -13,6 +14,7 @@ interface WorldProps {
   players: Player[];
   selfId: string | null;
   onMove: (pose: Pose) => void;
+  onSit: (seatId: string) => void;
   input: RefObject<{ x: number; z: number }>;
   resetView: number;
   correction?: (Pose & { sequence: number }) | null;
@@ -24,7 +26,7 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 
-function Scene({ players, selfId, onMove, input, resetView, correction, onReady, labelLayer, video, watching }:
+function Scene({ players, selfId, onMove, onSit, input, resetView, correction, onReady, labelLayer, video, watching }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const keys = useRef(new Set<string>());
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
@@ -35,18 +37,20 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
   const ready = useRef(false);
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const self = players.find(p => p.id === selfId);
+  const seat = self?.seatId ? SEAT_BY_ID.get(self.seatId) : undefined;
   const selfSpawn = useRef(self);
   selfSpawn.current = self;
 
-  // New server sessions may reuse a nickname with a different id or spawn.
+  // Seating, standing and reconnecting all start from an authoritative pose.
   useLayoutEffect(() => {
     const spawn = selfSpawn.current;
     if (spawn) pose.current = { x: spawn.x, z: spawn.z, yaw: spawn.yaw };
     keys.current.clear();
+    orbitHeading.current = null;
     movementBasis.current.active = false;
     dirty.current = false;
     lastSend.current = 0;
-  }, [self?.id]);
+  }, [self?.id, self?.seatId]);
   useLayoutEffect(() => {
     if (correction && selfId) {
       pose.current = { x: correction.x, z: correction.z, yaw: correction.yaw };
@@ -55,7 +59,7 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
   }, [correction, selfId]);
 
   useEffect(() => {
-    if (!selfId || watching) return;
+    if (!selfId || watching || seat) return;
     const clear = () => keys.current.clear();
     function down(e: KeyboardEvent) {
       if (!controls.has(e.code) || e.altKey || e.metaKey || e.ctrlKey || isTyping(e.target) || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
@@ -77,7 +81,7 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
       document.removeEventListener('focusin', focus);
       document.removeEventListener('visibilitychange', clear);
     };
-  }, [selfId, watching]);
+  }, [selfId, watching, seat]);
 
   useFrame(({ camera, viewport, setDpr }, delta) => {
     // Give slower GPUs headroom for video decoding while keeping UI and text at native resolution.
@@ -94,7 +98,7 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
         sample.frames = 0;
       }
     }
-    if (self && !watching) {
+    if (self && !watching && !seat) {
       const pressed = keys.current;
       const axis = (a: string, b: string) => Number(pressed.has(a) || pressed.has(b));
       const x = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft') + (input.current?.x || 0);
@@ -140,13 +144,13 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
 
   return <>
     <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} resetView={resetView}
-      watching={watching} orbitHeading={orbitHeading} />
+      watching={watching} orbitHeading={orbitHeading} seat={seat} />
     <color attach="background" args={['#101d32']} />
     <fog attach="fog" args={['#152941', 29, 78]} />
     <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
-    <Lounge video={video} inRoom={!!self} />
+    <Lounge video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} />
     {players.map(player => <Avatar key={player.id} player={player} labelLayer={labelLayer}
       localPose={player.id === selfId ? pose : undefined} />)}
   </>;

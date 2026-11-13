@@ -48,7 +48,8 @@ export default function App() {
       <div className="card-head"><h2 id="guide-title">이용 가이드</h2><button type="button" className="icon-button" aria-label="가이드 닫기" onClick={() => guide.current?.close()}><Icon name="close"/></button></div>
       <dl>
         <dt><Icon name="enter"/> 경기장 입장</dt><dd>라운지 입장은 터널에서 시작합니다. 바로 관람을 선택하면 전광판 앞 응원석에 도착합니다.</dd>
-        <dt><Icon name="keyboard"/> 이동과 시점</dt><dd>WASD나 방향키로 걸으세요. 입장 후 3D 화면에서 마우스 왼쪽 버튼을 누른 채 움직이면 아바타 주위를 둘러봅니다. 손을 떼면 그 각도로 계속 걸을 수 있어요. 카메라 버튼으로 전경을 보고 돌아오면 뒤따르는 시점으로 복귀합니다. 터치 화면은 방향 버튼을 사용하세요.</dd>
+        <dt><Icon name="keyboard"/> 이동과 시점</dt><dd>WASD나 방향키로 걷고, 3D 화면에서 왼쪽 드래그로 둘러보세요. 휠을 위로 굴리면 확대되고 아래로 굴리면 축소됩니다. 카메라 버튼으로 전경을 보고 돌아오면 후방 시점으로 복귀합니다. 터치 화면은 방향 버튼을 사용하세요.</dd>
+        <dt><Icon name="users"/> 착석</dt><dd>가까운 빈 의자를 누르면 그 자리에 앉습니다. 앉기 버튼이나 E 키로 가장 가까운 빈자리에 앉을 수도 있어요. 일어서기 버튼이나 E 키를 누르면 원래 서 있던 곳으로 돌아옵니다.</dd>
         <dt><Icon name="watch"/> 집중 보기</dt><dd>영상을 크게 보다가 응원석으로 돌아올 수 있습니다. 화면을 탭하면 조작부가 나타납니다. 전체 화면은 현재 보기를 기기 화면에 맞게 확대합니다.</dd>
         <dt><Icon name="users"/> 함께 보기</dt><dd>입장 후 초대 링크를 친구에게 보내세요. 두 보기 모두 오른쪽 아래에서 응원하고 채팅할 수 있습니다.</dd>
       </dl>

@@ -11,6 +11,7 @@ export interface Pose {
 
 export interface Player extends Pose {
   id: string;
+  seatId: string | null;
   nickname: string;
   color: string;
   emote: Emote | null;
@@ -43,6 +44,8 @@ export interface ClientToServerEvents {
   clock: (reply: (serverTime: number) => void) => void;
   leave: () => void;
   move: (pose: Pose) => void;
+  sit: (seatId: string) => void;
+  stand: () => void;
   chat: (text: string) => void;
   emote: (kind: Emote) => void;
 }

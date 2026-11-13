@@ -186,6 +186,19 @@ export function useLounge() {
     if (socket.current?.connected && wanted.current) socket.current.emit('move', pose)
   }, [])
 
+  const sit = useCallback((seatId: string) => {
+    if (socket.current?.connected && selfId) {
+      setError('')
+      socket.current.emit('sit', seatId)
+    }
+  }, [selfId])
+  const stand = useCallback(() => {
+    if (socket.current?.connected && selfId) {
+      setError('')
+      socket.current.emit('stand')
+    }
+  }, [selfId])
+
   function chat(text: string) {
     if (socket.current?.connected && selfId) {
       setError('')
@@ -199,5 +212,5 @@ export function useLounge() {
     }
   }
   return { status, room, expired, serverNow, players, selfId, nickname, joining, messages, error,
-    correction, join, leave, newRoom: leave, move, chat, emote }
+    correction, join, leave, newRoom: leave, move, sit, stand, chat, emote }
 }

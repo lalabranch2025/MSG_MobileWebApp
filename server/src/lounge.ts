@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { Server } from 'socket.io';
 import { MATCH } from '../../shared/match.js';
 import { CHEER_ZONE, isWalkable, MOVE_SPEED, spawnPosition } from '../../shared/movement.js';
+import { isSeatReachable, SEAT_BY_ID } from '../../shared/seats.js';
 import {
   CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,
   type Pose, type ServerToClientEvents, type WatchRoom,
@@ -67,7 +68,7 @@ interface RoomState {
 }
 
 function terraceSpawn(room: RoomState, slot: number) {
-  // Prefer a free seat beside the first arrivals. Dense crowds can share a position.
+  // Direct admission places guests in the aisle beside the first arrivals.
   const offsets = [-0.65, 0.65, -1.75, 1.75];
   const positions = [0, 0.95, -0.95].flatMap(dz =>
     offsets.map(dx => ({ x: CHEER_ZONE.x + dx, z: CHEER_ZONE.z + dz })));
@@ -111,17 +112,22 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     const canChat = withinRate(3, 1000);
     const canEmote = withinRate(2, 1000);
     const canMove = withinRate(24, 1000);
+    const canChangeSeat = withinRate(8, 1000);
     const canNotify = withinRate(3, 1000);
     let credit = maxCredit;
     let lastMove = performance.now();
     let ownKey: string | undefined;
     let room: RoomState | undefined;
+    // This legal, server-validated pose also becomes the restore position after disconnect.
+    let standingPose: Pose | null = null;
     const canClock = withinRate(8, 1000);
     const notice = (message: string) => { if (canNotify()) socket.emit('notice', message); };
     const leave = (canRestore: boolean) => {
       if (!room || !ownKey) return;
-      room.players.delete(socket.id);
       const session = room.sessions.get(ownKey);
+      if (standingPose && session) Object.assign(session.player, standingPose, { seatId: null });
+      standingPose = null;
+      room.players.delete(socket.id);
       if (canRestore && session) session.restoreUntil = now() + retentionMs;
       else room.sessions.delete(ownKey);
       if (room.players.size === 0) room.emptyUntil = now() + retentionMs;
@@ -160,7 +166,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       } else {
         const slot = room.nextSlot++;
         const start = request.direct === true ? terraceSpawn(room, slot) : spawnPosition(slot);
-        player = { id: socket.id, nickname, ...start, yaw: Math.PI,
+        player = { id: socket.id, nickname, ...start, yaw: Math.PI, seatId: null,
           color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0 };
       }
       room.players.set(socket.id, player);
@@ -176,9 +182,37 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     });
     socket.on('leave', () => leave(false));
     socket.on('disconnect', () => leave(true));
+    socket.on('sit', id => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || player.seatId || !canChangeSeat()) return;
+      const seat = SEAT_BY_ID.get(id);
+      if (!seat || !isSeatReachable(seat, player.x, player.z)) {
+        notice('의자에 조금 더 가까이 가 주세요.');
+        return;
+      }
+      // Check and assign synchronously, before the next socket event can claim this chair.
+      for (const occupant of room.players.values()) {
+        if (occupant.seatId === seat.id) { notice('다른 팬이 먼저 앉았어요.'); return; }
+      }
+      standingPose = { x: player.x, z: player.z, yaw: player.yaw };
+      const pose = { x: seat.x, z: seat.z, yaw: seat.yaw };
+      Object.assign(player, pose, { seatId: seat.id });
+      socket.emit('corrected', pose);
+      room.dirty = true;
+    });
+    socket.on('stand', () => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !standingPose || !canChangeSeat()) return;
+      Object.assign(player, standingPose, { seatId: null });
+      socket.emit('corrected', standingPose);
+      standingPose = null;
+      credit = maxCredit;
+      lastMove = performance.now();
+      room.dirty = true;
+    });
     socket.on('move', pose => {
       const player = room?.players.get(socket.id);
-      if (!room || !player || !canMove()) return;
+      if (!room || !player || player.seatId || !canMove()) return;
       const correct = () => socket.emit('corrected', { x: player.x, z: player.z, yaw: player.yaw });
       if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z) || !Number.isFinite(pose.yaw)) {
         correct(); return;

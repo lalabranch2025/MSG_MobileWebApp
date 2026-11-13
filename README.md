@@ -15,13 +15,15 @@ npm run dev
 
 입장 후 3D 화면에서 **마우스 왼쪽 버튼을 누른 채 드래그**하면 아바타 주위를 좌우·상하로 둘러봅니다. 버튼을 놓으면 각도가 유지되고 W로 현재 시선 방향을 향해 걷습니다. 카메라 버튼으로 전경을 보고 다시 돌아오면 기본 후방 시점으로 복귀합니다.
 
+**휠을 위로 굴리면 확대**, 아래로 굴리면 축소됩니다. 빈 의자 가까이에서 원하는 의자를 클릭하거나 탭하세요. **앉기** 버튼이나 **E** 키로는 가장 가까운 빈자리에 앉습니다. 앉아서도 친구와 응원하고 채팅할 수 있습니다. **일어서기**나 **E**를 누르면 의자에 앉기 전 위치로 돌아옵니다.
+
 친구에게 **초대 링크 복사**로 얻은 주소를 보냅니다. 같은 PC에서는 시크릿 창에 이 링크를 붙여 넣고 다른 닉네임으로 입장하세요. 루트 주소에서 새로 시작하면 별도의 방이 열립니다. **바로 관람**은 터널을 건너뛰고 응원석에서 시작합니다. **집중 보기**는 영상을 확대하고, **전체 화면**은 현재 보기를 화면 전체로 펼칩니다. 채팅과 응원은 두 보기 모두에서 사용할 수 있습니다. 실행 터미널에서 Ctrl+C를 누르면 서버가 종료됩니다.
 
 ## 구성과 실행 명령
 
 React·TypeScript·Vite 클라이언트에서 Three.js, React Three Fiber, Drei로 월드를 그립니다. Node.js·Socket.IO 서버가 참여자와 위치를 관리합니다. 설치와 실행은 루트의 npm 하나로 관리합니다.
 
-터널과 응원석의 원본 모델은 [north-end.glb](client/public/models/north-end.glb)입니다. Blender에서 열어 편집할 수 있습니다. 코드로 형태를 수정할 때는 [모델 생성기](scripts/build-stands.mjs)와 [공유 충돌 범위](shared/movement.ts)를 맞춘 뒤 루트에서 `node --import tsx scripts/build-stands.mjs`로 GLB를 다시 생성합니다.
+터널과 응원석의 원본 모델은 [north-end.glb](client/public/models/north-end.glb)입니다. Blender에서 열어 편집할 수 있습니다. 코드로 형태를 수정할 때는 [모델 생성기](scripts/build-stands.mjs), [좌석 위치](shared/seats.ts), [충돌 범위](shared/movement.ts)를 맞춘 뒤 루트에서 `node --import tsx scripts/build-stands.mjs`로 GLB를 다시 생성합니다.
 
 경기는 60초마다 반복됩니다. 패스와 슈팅 뒤 40초에 홈 팀이 득점합니다. [경기 정의](shared/match.json)를 앱과 [영상 생성기](scripts/build-match.py)가 함께 읽습니다. 시각이나 팀명을 바꾸면 Pillow·NumPy·FFmpeg가 있는 환경에서 `python scripts/build-match.py`로 MP4를 재생성하세요. 앱을 실행할 때는 저장소의 완성된 MP4를 사용합니다.
 

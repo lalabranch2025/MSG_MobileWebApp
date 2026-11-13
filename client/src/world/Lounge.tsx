@@ -1,8 +1,9 @@
-import { useLoader } from '@react-three/fiber';
+import { useLoader, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, Mesh, SRGBColorSpace, VideoTexture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BOARD, CHEER_STANDS, KIOSK, TUNNEL } from '../../../shared/movement';
+import { SEATS } from '../../../shared/seats';
 import { buildScenery } from './scenery';
 
 type Sign = 'board' | 'kiosk' | 'gate' | 'left-stand' | 'right-stand';
@@ -51,7 +52,9 @@ function signTexture(kind: Sign) {
   return texture;
 }
 
-export default function Lounge({ video, inRoom }: { video: HTMLVideoElement | null; inRoom: boolean }) {
+export default function Lounge({ video, inRoom, onSit }: {
+  video: HTMLVideoElement | null; inRoom: boolean; onSit?: (id: string) => void;
+}) {
   const { scene } = useLoader(GLTFLoader, '/models/north-end.glb');
   const geometry = useMemo(buildScenery, []);
   const broadcast = useMemo(() => {
@@ -80,11 +83,27 @@ export default function Lounge({ video, inRoom }: { video: HTMLVideoElement | nu
     geometry.dispose();
     for (const texture of [signs.board, signs.kiosk, signs.gate, ...signs.terraces]) texture.dispose();
   }, [geometry, signs]);
+  function pickChair(event: ThreeEvent<MouseEvent>) {
+    if (!onSit || event.delta >= 3 || event.button !== 0) return;
+    // Match the hit surface to the cushion or backrest of a chair.
+    if (event.intersections[0]?.object !== event.object) return;
+    const point = event.point;
+    let best = Infinity;
+    let id: string | undefined;
+    for (const seat of SEATS) {
+      const dx = point.x - seat.x, dz = point.z - seat.z;
+      if (Math.abs(dx) > (seat.id.startsWith('bench-') ? 0.46 : 0.32) ||
+          Math.abs(dz) > 0.34 || point.y < seat.y - 0.14 || point.y > seat.y + 0.50) continue;
+      const distance = dx * dx + dz * dz;
+      if (distance < best) { best = distance; id = seat.id; }
+    }
+    if (id) { event.stopPropagation(); onSit(id); }
+  }
   return <>
-    <mesh geometry={geometry} castShadow receiveShadow>
+    <mesh geometry={geometry} castShadow receiveShadow onClick={onSit ? pickChair : undefined}>
       <meshStandardMaterial vertexColors roughness={0.97} flatShading />
     </mesh>
-    <primitive object={concourse} position-x={TUNNEL.x} dispose={null} />
+    <primitive object={concourse} position-x={TUNNEL.x} dispose={null} onClick={onSit ? pickChair : undefined} />
     <mesh position={[TUNNEL.x, 4.44, TUNNEL.frontZ + 0.143]}>
       <planeGeometry args={[5.45, 0.4]} />
       <meshBasicMaterial map={signs.gate} toneMapped={false} />

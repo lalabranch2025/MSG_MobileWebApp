@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObjec
 import { MATCH } from '../../shared/match'
 import type { Emote } from '../../shared/protocol'
 import { inCheerZone, insideTunnel } from '../../shared/movement'
+import { nearestAvailableSeat, SEAT_BY_ID } from '../../shared/seats'
 import { Icon } from './ClubGraphics'
 import { ChatDrawer, type Lounge } from './RoomPanels'
 import type { useMatchPlayback } from './useMatchPlayback'
@@ -55,6 +56,34 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const watching = focus && active
   const joined = !!lounge.selfId
   const self = lounge.players.find(p => p.id === lounge.selfId)
+  const seat = self?.seatId ? SEAT_BY_ID.get(self.seatId) : undefined
+  const [worldNotice, setWorldNotice] = useState('')
+  useEffect(() => {
+    setWorldNotice(lounge.error)
+    if (!lounge.error) return
+    const timeout = window.setTimeout(() => setWorldNotice(''), 3500)
+    return () => window.clearTimeout(timeout)
+  }, [lounge.error])
+  const nearbySeat = self && !seat && !watching
+    ? nearestAvailableSeat(self.x, self.z, new Set(lounge.players.flatMap(p => p.seatId ? [p.seatId] : [])))
+    : undefined
+  const seatAction = useCallback(() => {
+    if (seat) lounge.stand()
+    else if (nearbySeat) lounge.sit(nearbySeat.id)
+  }, [seat, nearbySeat, lounge.sit, lounge.stand])
+  useEffect(() => {
+    if (watching || chat || more || (!nearbySeat && !seat)) return
+    function onKey(event: KeyboardEvent) {
+      if (event.code !== 'KeyE' || event.repeat || event.defaultPrevented || event.isComposing ||
+          event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return
+      if (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.closest('input, textarea, select, [role="textbox"]'))) return
+      event.preventDefault()
+      seatAction()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [watching, chat, more, nearbySeat, seat, seatAction])
   const reactions = lounge.players.filter(p => p.id !== lounge.selfId && p.emote !== null)
   const location = !self ? '경기장 미리보기' : insideTunnel(self.x, self.z) ? '선수 입장 터널' :
     inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
@@ -136,7 +165,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
     <div className="stage">
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
-          <World players={lounge.players} selfId={lounge.selfId} onMove={lounge.move} input={input} resetView={resetView}
+          <World players={lounge.players} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} resetView={resetView}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>
         </Suspense>
       </div>
@@ -146,14 +175,18 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
       <div className="stage-tools overlay-controls" inert={!shown} aria-hidden={!shown}>
         {watching ? <div className="play-title"><button className="glass-button back-button" type="button" aria-label="응원석으로" onClick={changeView}><Icon name="back"/><span>응원석으로</span></button>
           <div className="play-title-text"><strong>포레스트 FC · 코랄 SC</strong><small>가상 경기</small></div>
-        </div> : <span className="preview-tag"><i/>{location}</span>}
+        </div> : <span className="preview-tag"><i/>{seat?.label ?? location}</span>}
         <div className="view-buttons">
           {!watching && <button className="glass-button" type="button" disabled={!ready} aria-label="카메라 시점 전환" title="카메라 시점 전환" onClick={() => setResetView(v => v + 1)}><Icon name="camera" size={19}/></button>}
           {active && !watching && <button className="glass-button mode-switch" type="button" onClick={changeView}><Icon name="watch" size={18}/> 집중 보기</button>}
           <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
         </div>
       </div>
-      {joined && !watching && !chat && <TouchPad input={input}/>}
+      {joined && !watching && !chat && !seat && <TouchPad input={input}/>}
+      {joined && !watching && !chat && !more && (nearbySeat || seat) && <button className="glass-button seat-action" type="button"
+        aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>
+        <kbd aria-hidden="true">E</kbd>{seat ? '일어서기' : '앉기'}</button>}
+      {joined && !watching && !chat && worldNotice && <span className="world-notice" role="alert">{worldNotice}</span>}
       {active && (playback.blocked || playback.failed) && <div className="playback-prompt">
         {playback.failed && <span role="alert">경기 영상을 불러오지 못했어요.</span>}
         <button className="glass-button" type="button" onClick={playback.resume}><Icon name="watch"/>{playback.failed ? '재생 다시 시도' : '경기 보기'}</button>

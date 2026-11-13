@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MAX, NICKNAME_MAX } from '../shared/protocol.js';
 import type { ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
 import { inCheerZone, isWalkable } from '../shared/movement.js';
+import { isSeatReachable, nearestAvailableSeat, SEAT_BY_ID } from '../shared/seats.js';
 import { createLounge } from './src/lounge.js';
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -211,6 +212,69 @@ describe('real lounge sockets', () => {
     expect(returning.self).toMatchObject({ ...target, color: first.self.color });
     const now = await new Promise<number>(resolve => returning.socket.emit('clock', resolve));
     expect(now - returning.watch.startedAt).toBeGreaterThanOrEqual(20_000);
+  });
+
+  it('allows one occupant per chair in a room and allows the same chair in another room', async () => {
+    const host = await enter('하나', undefined, { direct: true });
+    const friend = await enter('둘', host.watch.id, { direct: true });
+    const other = await enter('별도방', undefined, { direct: true });
+    const seat = nearestAvailableSeat(host.self.x, host.self.z, new Set())!;
+    expect(isSeatReachable(seat, friend.self.x, friend.self.z)).toBe(true);
+    host.socket.emit('sit', seat.id);
+    friend.socket.emit('sit', seat.id);
+    other.socket.emit('sit', seat.id);
+    await vi.waitFor(() => {
+      expect(host.room.players.filter(p => p.seatId === seat.id)).toHaveLength(1);
+      expect(friend.room.players.filter(p => p.seatId === seat.id)).toHaveLength(1);
+      expect(other.room.players).toHaveLength(1);
+      expect(other.room.players[0]).toMatchObject({ id: other.self.id, seatId: seat.id });
+      expect([...host.room.notices, ...friend.room.notices]).toHaveLength(1);
+    });
+    const sitter = host.room.players.find(p => p.seatId === seat.id)!.id === host.self.id ? host : friend;
+    const waiter = sitter === host ? friend : host;
+    sitter.socket.emit('move', { x: sitter.self.x, z: sitter.self.z, yaw: 0 });
+    sitter.socket.emit('emote', 'cheer');
+    await vi.waitFor(() => expect(waiter.room.players.find(p => p.id === sitter.self.id))
+      .toMatchObject({ x: seat.x, z: seat.z, yaw: seat.yaw, seatId: seat.id, emote: 'cheer' }));
+    sitter.socket.emit('stand');
+    await vi.waitFor(() => expect(waiter.room.players.find(p => p.id === sitter.self.id))
+      .toMatchObject({ x: sitter.self.x, z: sitter.self.z, yaw: sitter.self.yaw, seatId: null }));
+    waiter.socket.emit('sit', seat.id);
+    await vi.waitFor(() => expect(sitter.room.players.find(p => p.id === waiter.self.id)?.seatId).toBe(seat.id));
+  });
+
+  it('releases seated players on disconnect and leaves their stand-up pose for a resumed session', async () => {
+    const host = await enter('첫손님', undefined, { direct: true });
+    const friend = await enter('다음손님', host.watch.id, { direct: true });
+    const seat = nearestAvailableSeat(host.self.x, host.self.z, new Set())!;
+    host.socket.emit('sit', seat.id);
+    await vi.waitFor(() => expect(friend.room.players.find(p => p.id === host.self.id)?.seatId).toBe(seat.id));
+    host.socket.disconnect();
+    await vi.waitFor(() => expect(friend.room.players).toHaveLength(1));
+    friend.socket.emit('sit', seat.id);
+    await vi.waitFor(() => expect(friend.room.players[0].seatId).toBe(seat.id));
+    const returning = await enter('복구', host.watch.id, { resumeKey: host.key });
+    expect(returning.self).toMatchObject({ nickname: host.self.nickname, x: host.self.x, z: host.self.z, seatId: null });
+    friend.socket.emit('leave');
+    await vi.waitFor(() => expect(returning.room.players).toHaveLength(1));
+    returning.socket.emit('sit', seat.id);
+    await vi.waitFor(() => expect(returning.room.players[0].seatId).toBe(seat.id));
+    const resumed = await enter('다시복귀', host.watch.id, { resumeKey: returning.key });
+    expect(resumed.self).toMatchObject({ x: host.self.x, z: host.self.z, seatId: null });
+  });
+
+  it('rejects unknown and distant seats without moving the player', async () => {
+    const first = await enter('터널팬');
+    const distant = SEAT_BY_ID.get('grandstand-0-0')!;
+    expect(isSeatReachable(distant, first.self.x, first.self.z)).toBe(false);
+    for (const id of ['없는자리', distant.id]) {
+      const rejected = new Promise<string>(resolve => first.socket.once('notice', resolve));
+      first.socket.emit('sit', id);
+      expect(await rejected).toBeTruthy();
+    }
+    first.socket.emit('emote', 'wave');
+    await vi.waitFor(() => expect(first.room.players[0]).toMatchObject({ ...first.self, emote: 'wave',
+      emoteAt: expect.any(Number), seatId: null }));
   });
 
   it('retains an empty room for five minutes and rejects expired or unknown invitations', async () => {

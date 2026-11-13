@@ -13,6 +13,7 @@ export function useMouseOrbit(
     let pointer: number | null = null;
     let x = 0, y = 0;
     let dragging = false;
+    let suppressClick = false;
 
     function release() {
       const id = pointer;
@@ -22,6 +23,7 @@ export function useMouseOrbit(
       if (id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     }
     function down(event: PointerEvent) {
+      if (pointer === null) suppressClick = false;
       if (event.pointerType !== 'mouse' || event.button !== 0 || pointer !== null) return;
       canvas.setPointerCapture(event.pointerId);
       pointer = event.pointerId;
@@ -41,8 +43,19 @@ export function useMouseOrbit(
       callback.current(dx, dy);
     }
     function end(event: PointerEvent) {
-      if (event.pointerId === pointer) release();
+      if (event.pointerId === pointer) {
+        suppressClick = event.type === 'pointerup' && dragging;
+        release();
+      }
     }
+    function click(event: MouseEvent) {
+      // A drag can finish at its starting pixel; Fiber's click delta would then be zero.
+      if (suppressClick && event.button === 0 && event.detail > 0) {
+        suppressClick = false;
+        event.stopImmediatePropagation();
+      }
+    }
+    canvas.addEventListener('click', click, true);
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', end);
@@ -50,6 +63,7 @@ export function useMouseOrbit(
     canvas.addEventListener('lostpointercapture', end);
     window.addEventListener('blur', release);
     return () => {
+      canvas.removeEventListener('click', click, true);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', end);

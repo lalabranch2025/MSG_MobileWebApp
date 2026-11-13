@@ -1,8 +1,9 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Ray, Vector3 } from 'three';
 import { BENCHES, BOARD, CHEER_STANDS, KIOSK, STAND, TREES, TUNNEL } from '../../../shared/movement';
 import type { Pose } from '../../../shared/protocol';
+import { SEATS, type Seat } from '../../../shared/seats';
 import { useMouseOrbit } from './useMouseOrbit';
 
 const overviewOffset = new Vector3(13, 17, 22);
@@ -10,6 +11,7 @@ const armLength = Math.hypot(4.1, 0.73);
 const defaultElevation = Math.atan2(0.73, 4.1);
 const sensitivity = 0.006; // radians per CSS pixel, independent of render resolution
 const boardCenter = new Vector3(BOARD.x, BOARD.centerY, BOARD.z + 0.27);
+const minZoom = 0.55, maxZoom = 2.2;
 
 // Test a handful of camera-height obstructions, independent of the art mesh's triangle count.
 function obstacle(x: number, z: number, width: number, depth: number, height: number, pad = 0.15) {
@@ -21,6 +23,17 @@ function obstacle(x: number, z: number, width: number, depth: number, height: nu
 const wallCenter = TUNNEL.width / 2 - TUNNEL.wall / 2;
 const wallZ = (TUNNEL.frontZ + TUNNEL.backZ) / 2;
 const wallDepth = TUNNEL.backZ - TUNNEL.frontZ;
+// A seated viewer is inside the stand footprint. Check the actual rows at their
+// individual heights rather than trapping the camera inside one tall bounding box.
+const stands = [...CHEER_STANDS.map(s => ({ ...s, height: 1.5 })), { ...STAND, height: 2.05 }].map(s => {
+  const inside = (p: Seat) => Math.abs(p.x - s.x) < s.width / 2 && Math.abs(p.z - s.z) < s.depth / 2;
+  const rows = new Map<number, number>();
+  for (const seat of SEATS.filter(inside)) rows.set(seat.z, seat.y);
+  return {
+    inside, block: obstacle(s.x, s.z, s.width, s.depth, s.height),
+    rows: [...rows].map(([z, y]) => obstacle(s.x, z, s.width, s.depth / rows.size, y + 0.39, 0.1)),
+  };
+});
 const obstructions = [
   obstacle(TUNNEL.x - wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
   obstacle(TUNNEL.x + wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
@@ -28,16 +41,15 @@ const obstructions = [
     new Vector3(TUNNEL.x - TUNNEL.width / 2 - 0.15, TUNNEL.ceiling - 0.16, TUNNEL.frontZ - 0.15),
     new Vector3(TUNNEL.x + TUNNEL.width / 2 + 0.15, TUNNEL.ceiling + 0.65, TUNNEL.backZ + 0.15),
   ),
-  ...CHEER_STANDS.map(s => obstacle(s.x, s.z, s.width, s.depth, 1.5)),
   ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
   obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
-  obstacle(STAND.x, STAND.z, STAND.width, STAND.depth, 2.05),
   obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2),
   ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
 ];
 
-export function CameraRig({ pose, joined, resetView, watching, orbitHeading }: {
+export function CameraRig({ pose, joined, resetView, watching, orbitHeading, seat }: {
   pose: RefObject<Pose>; joined: boolean; resetView: number; watching: boolean; orbitHeading: RefObject<number | null>;
+  seat?: Seat;
 }) {
   const initialToggle = useRef(resetView);
   const alternate = (resetView - initialToggle.current) % 2 !== 0;
@@ -48,8 +60,13 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading }: {
   const get = useThree(s => s.get);
   const set = useThree(s => s.set);
   const canvas = useThree(s => s.gl.domElement);
+  const barriers = useMemo(() => [
+    ...obstructions,
+    ...stands.flatMap(stand => seat && stand.inside(seat) ? stand.rows : [stand.block]),
+  ], [seat]);
   const rig = useRef({
     mode: '', heading: Math.PI, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
+    desiredZoom: 1, zoom: 1,
     target: new Vector3(), hit: new Vector3(), projected: new Vector3(), ray: new Ray(),
   });
   // Returning from the overview restores automatic chase. Focus viewing keeps the chosen angle.
@@ -64,6 +81,21 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading }: {
     orbitHeading.current = Math.atan2(Math.sin(heading), Math.cos(heading));
     rigState.elevation = MathUtils.clamp(rigState.elevation + dy * sensitivity, -0.28, 1.04);
   });
+  useEffect(() => {
+    if (watching) return;
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey || event.deltaY === 0) return;
+      event.preventDefault();
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
+        event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
+      const pixels = MathUtils.clamp(event.deltaY * unit, -800, 800);
+      const state = rig.current;
+      state.desiredZoom = MathUtils.clamp(state.desiredZoom * Math.exp(-pixels * 0.002), minZoom, maxZoom);
+      invalidate();
+    }
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', wheel);
+  }, [canvas, watching, invalidate]);
   useLayoutEffect(() => {
     if (!follow) return;
     const { camera: overview, size } = get();
@@ -78,6 +110,7 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading }: {
     const switched = state.mode !== mode;
     const blend = switched ? 1 : 1 - Math.exp(-8 * dt);
     const target = state.target;
+    state.zoom = MathUtils.lerp(state.zoom, state.desiredZoom, blend);
     if (follow && camera instanceof PerspectiveCamera) {
       // Preserve the full broadcast frame on narrow touch screens as well as desktop.
       const aspect = size.width / Math.max(1, size.height);
@@ -95,26 +128,28 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading }: {
         state.heading = orbitHeading.current;
       }
       const forwardX = Math.sin(state.heading), forwardZ = Math.cos(state.heading);
-      const anchor = state.ray.origin.set(player.x, 1.69, player.z);
+      const seatOffset = seat ? seat.y - 0.53 : 0;
+      const anchor = state.ray.origin.set(player.x, 1.69 + seatOffset, player.z);
       const horizontal = Math.cos(state.elevation);
       const behind = state.ray.direction.set(-forwardX * horizontal, Math.sin(state.elevation), -forwardZ * horizontal);
-      let clearance = armLength;
-      for (const bounds of obstructions) {
+      const requestedDistance = armLength / state.zoom;
+      let clearance = behind.y < 0 ? (anchor.y - 0.35) / -behind.y : Infinity;
+      for (const bounds of barriers) {
         if (bounds.containsPoint(anchor)) { clearance = 0; break; }
         if (state.ray.intersectBox(bounds, state.hit)) {
           clearance = Math.min(clearance, Math.max(0, anchor.distanceTo(state.hit) - 0.05));
         }
       }
       // Pull in immediately before a wall. When space opens, extend the arm gradually.
-      state.distance = Math.min(clearance, MathUtils.lerp(state.distance, clearance, blend));
+      state.distance = Math.min(clearance, MathUtils.lerp(state.distance, Math.min(requestedDistance, clearance), blend));
       const d = state.distance;
-      const compressed = 1 - MathUtils.smoothstep(d, 0.28, armLength);
+      const compressed = 1 - MathUtils.smoothstep(Math.min(clearance, requestedDistance) / requestedDistance, 0.28 / armLength, 1);
       camera.position.copy(anchor).addScaledVector(behind, d);
       // Leave headroom under the tunnel ceiling when the shortened arm lifts the view.
-      const lift = Math.min(1.14 * compressed, Math.max(0, 2.83 - camera.position.y));
+      const lift = Math.min(1.14 * compressed, Math.max(0, 2.83 + seatOffset - camera.position.y));
       camera.position.y += lift;
       const ahead = 1.55 * (1 - compressed);
-      target.set(player.x + forwardX * ahead, 2.72 - 1.63 * compressed, player.z + forwardZ * ahead);
+      target.set(player.x + forwardX * ahead, 2.72 + seatOffset - 1.63 * compressed, player.z + forwardZ * ahead);
       camera.lookAt(target);
     } else if (!follow && camera instanceof OrthographicCamera) {
       const focusX = closePreview ? TUNNEL.x : 0.55;
@@ -129,10 +164,10 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading }: {
         camera.left = -size.width / 2; camera.right = size.width / 2;
         camera.top = size.height / 2; camera.bottom = -size.height / 2;
       }
-      const zoom = Math.min(size.width / (closePreview ? 20.5 : 31.8), size.height / (closePreview ? 14.8 : 21.8));
+      const zoom = state.zoom * Math.min(size.width / (closePreview ? 20.5 : 31.8), size.height / (closePreview ? 14.8 : 21.8));
       camera.zoom = MathUtils.lerp(camera.zoom, zoom, blend);
       camera.updateProjectionMatrix();
-      if (Math.abs(camera.zoom - zoom) + Math.abs(target.x - focusX) + Math.abs(target.z - focusZ) > 0.005) invalidate();
+      if (Math.abs(camera.zoom - zoom) + Math.abs(target.x - focusX) + Math.abs(target.z - focusZ) + Math.abs(state.zoom - state.desiredZoom) > 0.005) invalidate();
     } else {
       return;
     }
