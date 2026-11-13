@@ -10,6 +10,7 @@
 | --- | --- |
 | client/src/App.tsx, styles.css | 입장, 채팅, 참가자, 터치 버튼, 반응형 레이아웃 |
 | client/src/world/ | Three.js 기본 도형, React Three Fiber 카메라, 아바타와 이동 |
+| client/public/models/, scripts/build-stands.mjs | 터널·응원석 GLB와 재생성용 원본 코드 |
 | client/src/useLounge.ts | Socket.IO 연결, 재입장, UI 상태 |
 | server/src/ | Node HTTP, 배포 파일 제공, 메모리 월드와 이벤트 검증 |
 | shared/ | 이벤트·자료형, 이동 속도·충돌 범위·생성 위치 |

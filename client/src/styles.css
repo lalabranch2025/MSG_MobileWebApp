@@ -121,6 +121,8 @@ input::placeholder { color: #768177; }
 .reaction-bar button { width: 35px; height: 35px; display: grid; place-items: center; border: 1px solid #628273; border-radius: 9px; color: #f4f5d7; background: #285445; }
 .reaction-bar button:hover { background: #3a6a54; }
 .reaction-bar button:active { transform: translateY(1px); }
+.reaction-bar button.cheer-action { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: auto; padding-inline: 9px; color: #173f35; background: #f6d096; border-color: #f6d096; font-size: 12px; font-weight: 700; }
+.reaction-bar button.cheer-action:hover { background: #ffe2ad; }
 .guide-dialog { color: var(--ink); width: min(410px, calc(100% - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 20px 60px #163d2736; }
 .guide-dialog::backdrop { background: #12382c66; }
 .panel-heading { justify-content: space-between; gap: 15px; }

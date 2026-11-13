@@ -84,7 +84,7 @@ export function buildScenery() {
   box(0.04, 0.08, -1.1, 0.75, 0.04, 5.6, '#bcce96');
   for (const z of [-2.95, -1.55, -0.15, 1.25]) box(0.04, 0.107, z, 0.49, 0.05, 0.63, '#eee2c3', 0, 0.05);
 
-  const fx = -5.75, fz = -0.85, fw = 8.05, fd = 4.5;
+  const fx = -6.27, fz = -0.85, fw = 7.0, fd = 4.5;
   box(fx, 0.09, fz, fw + 0.8, 0.06, fd + 0.76, '#6aa16b');
   for (let i = 0; i < 8; i++) box(fx - fw / 2 + (i + 0.5) * fw / 8, 0.13, fz, fw / 8, 0.025, fd, i % 2 ? '#72af73' : '#88bd7c');
   const lineY = 0.153;

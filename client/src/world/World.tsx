@@ -1,9 +1,10 @@
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { MathUtils, NoToneMapping, OrthographicCamera, PCFShadowMap, Vector3 } from 'three';
+import { NoToneMapping, PCFShadowMap, Vector3 } from 'three';
 import { MOVE_SPEED, moveWithinWorld } from '../../../shared/movement';
 import type { Player, Pose } from '../../../shared/protocol';
 import { Avatar } from './Avatar';
+import { CameraRig } from './CameraRig';
 import Lounge from './Lounge';
 
 interface WorldProps {
@@ -16,10 +17,6 @@ interface WorldProps {
   onReady?: () => void;
 }
 
-const cameraOffset = new Vector3(13, 17, 22);
-const horizontalLength = Math.hypot(cameraOffset.x, cameraOffset.z);
-const cameraSin = cameraOffset.x / horizontalLength;
-const cameraCos = cameraOffset.z / horizontalLength;
 const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
@@ -31,21 +28,18 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
   const lastSend = useRef(0);
   const dirty = useRef(false);
-  const initialCamera = useRef(true);
-  const cameraTarget = useRef(new Vector3());
+  const movementBasis = useRef({ active: false, rightX: 1, rightZ: 0, view: new Vector3() });
   const ready = useRef(false);
   const self = players.find(p => p.id === selfId);
   const selfSpawn = useRef(self);
   selfSpawn.current = self;
-  const { camera: rawCamera, size, invalidate } = useThree();
-  const camera = rawCamera as OrthographicCamera;
-  useEffect(() => { invalidate(); }, [resetView, invalidate]);
 
   // New server sessions may reuse a nickname with a different id or spawn.
   useLayoutEffect(() => {
     const spawn = selfSpawn.current;
     if (spawn) pose.current = { x: spawn.x, z: spawn.z, yaw: spawn.yaw };
     keys.current.clear();
+    movementBasis.current.active = false;
     dirty.current = false;
     lastSend.current = 0;
   }, [self?.id]);
@@ -81,21 +75,35 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
     };
   }, [selfId]);
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
     if (self) {
       const pressed = keys.current;
       const axis = (a: string, b: string) => Number(pressed.has(a) || pressed.has(b));
       const x = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft') + (input.current?.x || 0);
       const z = axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp') + (input.current?.z || 0);
       const length = Math.hypot(x, z);
+      const basis = movementBasis.current;
       if (length > 0.04) {
-        const dx = (x * cameraCos + z * cameraSin) / Math.max(1, length);
-        const dz = (z * cameraCos - x * cameraSin) / Math.max(1, length);
+        // A held arrow stays on its original screen-relative course while the camera
+        // rotates behind the player. A new gesture uses the new view.
+        if (!basis.active) {
+          const view = camera.getWorldDirection(basis.view);
+          const horizontal = Math.hypot(view.x, view.z);
+          if (horizontal > 0.001) {
+            basis.rightX = -view.z / horizontal;
+            basis.rightZ = view.x / horizontal;
+          }
+          basis.active = true;
+        }
+        const dx = (x * basis.rightX - z * basis.rightZ) / Math.max(1, length);
+        const dz = (x * basis.rightZ + z * basis.rightX) / Math.max(1, length);
         const distance = MOVE_SPEED * Math.min(delta, 0.09);
         const next = moveWithinWorld(pose.current.x, pose.current.z, dx * distance, dz * distance);
         const yaw = Math.atan2(dx, dz);
         dirty.current ||= next.x !== pose.current.x || next.z !== pose.current.z || yaw !== pose.current.yaw;
         pose.current = { ...next, yaw };
+      } else {
+        basis.active = false;
       }
       const now = performance.now();
       if (dirty.current && now - lastSend.current >= 100) {
@@ -104,34 +112,11 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
         lastSend.current = now;
       }
     }
-    const alternate = Boolean(resetView % 2);
-    const follow = !!self && !alternate;
-    const closePreview = !self && alternate;
-    const focusX = follow ? pose.current.x : closePreview ? -2.7 : 0;
-    const focusZ = follow ? pose.current.z : closePreview ? -2.2 : -0.25;
-    const focusY = follow ? 0.78 : 0.58;
-    const blend = initialCamera.current ? 1 : 1 - Math.exp(-5.4 * delta);
-    const target = cameraTarget.current;
-    target.x = MathUtils.lerp(target.x, focusX, blend);
-    target.y = MathUtils.lerp(target.y, focusY, blend);
-    target.z = MathUtils.lerp(target.z, focusZ, blend);
-    camera.position.copy(target).add(cameraOffset);
-    camera.lookAt(target);
-    const width = follow ? 13.1 : closePreview ? 18.4 : 28.5;
-    const height = follow ? 9.5 : closePreview ? 12.7 : 19.2;
-    const desiredZoom = Math.min(size.width / width, size.height / height);
-    const zoom = MathUtils.lerp(camera.zoom, desiredZoom, blend);
-    if (Math.abs(camera.zoom - zoom) > 0.0001) {
-      camera.zoom = zoom;
-      camera.updateProjectionMatrix();
-    }
-    if (!self && (Math.abs(zoom - desiredZoom) > 0.005 ||
-        Math.abs(target.x - focusX) + Math.abs(target.y - focusY) + Math.abs(target.z - focusZ) > 0.005)) invalidate();
-    initialCamera.current = false;
     if (!ready.current) { ready.current = true; onReady?.(); }
-  }, -1);
+  }, -2);
 
   return <>
+    <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} resetView={resetView} />
     <color attach="background" args={['#c4dfea']} />
     <hemisphereLight args={['#fff9ef', '#d6e2d8', 1.72]} />
     <directionalLight position={[-13, 22, 11]} intensity={2.02} color="#fff4df" castShadow

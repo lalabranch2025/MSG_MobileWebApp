@@ -108,7 +108,7 @@ export function createLounge(options: { clientOrigins?: string[] } = {}) {
       if (previous) io.sockets.sockets.get(previous)?.disconnect(true);
       const slot = nextSlot++;
       const player: Player = {
-        id: socket.id, nickname, ...spawnPosition(slot), yaw: 0.45,
+        id: socket.id, nickname, ...spawnPosition(slot), yaw: Math.PI,
         color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0,
       };
       players.set(socket.id, player);

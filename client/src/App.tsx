@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CHAT_MAX, NICKNAME_MAX, type Emote } from '../../shared/protocol'
+import { inCheerZone, insideTunnel } from '../../shared/movement'
 import { Brand, Crest, Icon } from './ClubGraphics'
 import { useLounge } from './useLounge'
 import './styles.css'
@@ -33,9 +34,9 @@ function Guide({ guideRef }: { guideRef: RefObject<HTMLDialogElement | null> }) 
   return <dialog className="guide-dialog" ref={guideRef} aria-labelledby="guide-title">
     <div className="panel-heading"><h2 id="guide-title">이용 가이드</h2><button type="button" className="plain-icon" aria-label="가이드 닫기" onClick={() => guideRef.current?.close()}><Icon name="close"/></button></div>
     <dl className="guide-list">
-      <div><dt><Icon name="enter"/> 입장</dt><dd>닉네임을 입력하고 라운지에 입장하세요.</dd></div>
+      <div><dt><Icon name="enter"/> 입장</dt><dd>선수 입장 터널에서 출발합니다. 앞쪽 출구를 지나 양쪽 응원석 사이로 걸어가세요.</dd></div>
       <div><dt><Icon name="keyboard"/> 이동</dt><dd>WASD나 방향키로 움직이세요. 터치 화면에서는 광장의 방향 버튼을 누르세요.</dd></div>
-      <div><dt><Icon name="camera"/> 시점</dt><dd>카메라 버튼으로 광장 전경과 가까운 시점을 전환하세요.</dd></div>
+      <div><dt><Icon name="camera"/> 시점</dt><dd>입장하면 카메라가 아바타 뒤를 따라갑니다. 카메라 버튼으로 광장 전경을 볼 수 있어요.</dd></div>
       <div><dt><Icon name="chat"/> 대화와 응원</dt><dd>라운지 채팅에 메시지를 쓰거나, 광장 아래의 감정 표현을 선택하세요.</dd></div>
     </dl>
   </dialog>
@@ -146,6 +147,10 @@ export default function App() {
   const guide = useRef<HTMLDialogElement>(null)
   const scene = useRef<HTMLElement>(null)
   const inRoom = Boolean(lounge.selfId)
+  const self = lounge.players.find(player => player.id === lounge.selfId)
+  let location = '클럽하우스 광장'
+  if (self && insideTunnel(self.x, self.z)) location = '선수 입장 터널'
+  if (self && inCheerZone(self.x, self.z)) location = '전광판 앞 응원 구역'
   useEffect(() => {
     const syncFullscreen = () => setExpanded(document.fullscreenElement === scene.current)
     document.addEventListener('fullscreenchange', syncFullscreen)
@@ -183,14 +188,14 @@ export default function App() {
                 <World players={lounge.players} selfId={lounge.selfId} onMove={lounge.move} input={input} resetView={resetView} onReady={onReady} correction={lounge.correction}/>
               </Suspense>
               <div className="stage-tools">
-                <span className="preview-tag"><i/>{inRoom ? '라운지 참여 중' : '월드 미리보기'}</span>
-                <div className="view-buttons"><button type="button" aria-label="카메라 시점 전환" title="카메라 시점 전환" onClick={() => setResetView(v => v + 1)}><Icon name="camera" size={17}/></button><button type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={expand}><Icon name={expanded ? 'shrink' : 'expand'} size={16}/></button></div>
+                <span className="preview-tag"><i/>{inRoom ? location : '월드 미리보기'}</span>
+                <div className="view-buttons"><button type="button" disabled={!ready} aria-label="카메라 시점 전환" title="카메라 시점 전환" onClick={() => setResetView(v => v + 1)}><Icon name="camera" size={17}/></button><button type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={expand}><Icon name={expanded ? 'shrink' : 'expand'} size={16}/></button></div>
               </div>
               {inRoom && <TouchPad input={input}/>}
             </div>
             <div className="world-caption">
               <div className="world-name"><div className="pin-tile"><Icon name="pin" size={22}/></div><div><div className="world-subtitle">FOOTBALL CLUBHOUSE</div><h2>클럽하우스 광장</h2></div></div>
-              {inRoom ? <div className="reaction-bar" aria-label="감정 표현">{reactions.map(({ kind, label }) => <button type="button" key={kind} title={label} aria-label={label} onClick={() => lounge.emote(kind)}><Icon name={kind} size={18}/></button>)}</div> : <span className="world-type"><Icon name="ball" size={14}/> 풋볼 라운지</span>}
+              {inRoom ? <div className="reaction-bar" aria-label="감정 표현">{reactions.map(({ kind, label }) => <button type="button" key={kind} className={kind === 'cheer' ? 'cheer-action' : undefined} title={label} aria-label={label} onClick={() => lounge.emote(kind)}><Icon name={kind} size={18}/>{kind === 'cheer' && <span>응원</span>}</button>)}</div> : <span className="world-type"><Icon name="ball" size={14}/> 풋볼 라운지</span>}
             </div>
           </section>
           <div className="controls-strip"><span className="controls-title"><Icon name="keyboard" size={18}/> 조작 방법</span><div className="desktop-move"><KeyGuide/><span>또는 방향키로 이동</span></div><span className="mobile-move">방향 버튼으로 이동</span><button className="details-button" type="button" onClick={() => guide.current?.showModal()}>자세히 <Icon name="arrow" size={14}/></button></div>

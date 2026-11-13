@@ -59,6 +59,7 @@ export function Avatar({ player, localPose, labelLayer }: {
       label.current.dataset.x = g.position.x.toFixed(3);
       label.current.dataset.z = g.position.z.toFixed(3);
       label.current.dataset.yaw = body.current.rotation.y.toFixed(3);
+      label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
       anim.labelledAt = t;
     }
   });
