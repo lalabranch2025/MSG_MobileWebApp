@@ -14,7 +14,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
-      args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+      // Prefer native graphics for joint video + WebGL; allow software fallback in headless CI.
+      args: ['--enable-unsafe-swiftshader'],
     },
   },
   webServer: {

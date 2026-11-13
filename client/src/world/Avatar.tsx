@@ -65,6 +65,10 @@ export function Avatar({ player, localPose, labelLayer }: {
   });
   const fur = '#c99565', muzzle = '#f3d2a6', ink = '#373a39', ivory = '#fff6de';
   return <group ref={root} position={[initial.current.x, 0.13, initial.current.z]} dispose={null}>
+    <mesh rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}>
+      <circleGeometry args={[1, 16]} />
+      <meshBasicMaterial color="#101b2d" transparent opacity={0.43} depthWrite={false} />
+    </mesh>
     <group ref={body} rotation-y={initial.current.yaw}>
       <Part at={[0, 0.84, 0]} size={[0.356, 0.371, 0.251]} color={player.color} />
       <Part at={[0, 1.088, 0]} size={[0.24, 0.084, 0.17]} color={ivory} />

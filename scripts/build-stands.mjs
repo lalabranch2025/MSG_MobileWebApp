@@ -18,8 +18,8 @@ const model = new Group()
 model.name = 'North_End'
 const matte = new MeshStandardMaterial({ vertexColors: true, roughness: 0.87 })
 const luminous = new MeshBasicMaterial({ vertexColors: true })
-const dark = '#203a3b', marine = '#174647', jade = '#14765e'
-const orange = '#f18649', white = '#f8ebc8', steel = '#789297'
+const dark = '#202f48', marine = '#213852', jade = '#32577c'
+const orange = '#549cff', white = '#d5e6ff', steel = '#8194aa'
 const xCenter = TUNNEL.x
 const front = TUNNEL.frontZ, rear = TUNNEL.backZ, length = rear - front
 const middle = (front + rear) / 2, half = TUNNEL.width / 2, wall = TUNNEL.wall
@@ -86,7 +86,7 @@ for (const side of [-1, 1]) {
   const inner = half - wall
   for (let i = 0; i < bays; i++) {
     const z = front + pitch * (i + 0.5)
-    box(side * inner, 2.17, z, 0.035, 4.08, pitch - 0.047, i % 2 ? '#29615c' : '#245653')
+    box(side * inner, 2.17, z, 0.035, 4.08, pitch - 0.047, i % 2 ? '#354961' : '#304159')
     box(side * (inner - 0.027), 0.68, z, 0.031, 1.02, pitch - 0.07, '#354f50')
     box(side * (inner - 0.035), 1.4, z, 0.037, 0.21, pitch - 0.075, jade)
     for (let slash = 0; slash < 3; slash++) {
@@ -118,8 +118,8 @@ finish('TunnelLining')
 for (let i = 0; i < bays; i++) {
   const z = front + pitch * (i + 0.5)
   for (const side of [-1, 1]) {
-    box(side * (half - wall - 0.055), 0.5, z, 0.09, 0.045, 0.78, '#ffe6ac')
-    box(side * 2.14, TUNNEL.ceiling + 0.12, z, 0.09, 0.046, pitch - 0.16, '#fff3c9')
+    box(side * (half - wall - 0.055), 0.5, z, 0.09, 0.045, 0.78, '#6bb4ff')
+    box(side * 2.14, TUNNEL.ceiling + 0.12, z, 0.09, 0.046, pitch - 0.16, '#a4d1ff')
   }
   box(0, TUNNEL.ceiling + 0.12, z, 1.18, 0.049, 0.17, '#fff4db')
 }

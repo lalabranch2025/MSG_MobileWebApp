@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 
-type SymbolName = 'world' | 'guide' | 'user' | 'users' | 'arrow' | 'enter' | 'keyboard' | 'chat' | 'expand' | 'shrink' | 'camera' | 'close' | 'ball' | 'pin' | 'send' | 'exit' | 'wave' | 'cheer' | 'heart' | 'up'
+type SymbolName = 'world' | 'guide' | 'user' | 'users' | 'arrow' | 'enter' | 'keyboard' | 'chat' | 'expand' | 'shrink' | 'camera' | 'close' | 'ball' | 'pin' | 'send' | 'exit' | 'wave' | 'cheer' | 'heart' | 'up' | 'watch' | 'back' | 'volume' | 'muted' | 'link' | 'check' | 'more'
 
 const paths: Record<SymbolName, ReactNode> = {
   world: <><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></>,
@@ -23,6 +23,13 @@ const paths: Record<SymbolName, ReactNode> = {
   cheer: <><path d="m3 10 15-5v13L3 14Zm3 5 2 5h3l-2-5m12-4h1"/></>,
   heart: <path d="M20.3 5.7a5.4 5.4 0 0 0-7.6 0l-.7.7-.7-.7a5.4 5.4 0 0 0-7.6 7.6L12 21l8.3-7.7a5.4 5.4 0 0 0 0-7.6Z"/>,
   up: <path d="m6 14 6-6 6 6"/>,
+  watch: <><rect x="2.5" y="4.5" width="19" height="14" rx="2.5"/><path d="m10 8.5 5 3-5 3z" fill="currentColor" strokeWidth="1"/><path d="M8 21h8"/></>,
+  back: <path d="m14.5 5-7 7 7 7"/>,
+  volume: <><path d="M3 9h4l5-5v16l-5-5H3z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></>,
+  muted: <><path d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 5 6m0-6-5 6"/></>,
+  link: <><path d="m9.5 14.5 5-5m-6.3 1.4-1.4 1.4a3.4 3.4 0 0 0 4.8 4.8l3.4-3.4m.8-.6 1.4-1.4a3.4 3.4 0 0 0-4.8-4.8L9 10.3"/></>,
+  check: <path d="m4 12 5 5L20 6"/>,
+  more: <><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></>,
 }
 
 export function Icon({ name, size = 18, style }: { name: SymbolName; size?: number; style?: CSSProperties }) {
@@ -31,7 +38,7 @@ export function Icon({ name, size = 18, style }: { name: SymbolName; size?: numb
 
 export function Brand() {
   return <span className="brand" aria-label="SportVerse">
-    <svg className="brand-mark" aria-hidden="true" viewBox="0 0 44 32"><path fill="#007758" d="M13 2h29l-5.4 7.2H18.4l-2.1 3H34L22.5 28H1.2l5.7-7.2h11.6l2.4-3.4H2.1z"/><path fill="#f69065" d="M30.2 22h7.1L31.8 29h-7.1z"/></svg>
+    <svg className="brand-mark" aria-hidden="true" viewBox="0 0 44 32"><path fill="#4294ff" d="M13 2h29l-5.4 7.2H18.4l-2.1 3H34L22.5 28H1.2l5.7-7.2h11.6l2.4-3.4H2.1z"/><path fill="#b4d8ff" d="M30.2 22h7.1L31.8 29h-7.1z"/></svg>
     <span className="wordmark" aria-hidden="true">SPORTVERSE</span>
   </span>
 }

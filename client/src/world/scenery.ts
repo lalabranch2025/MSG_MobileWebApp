@@ -141,11 +141,11 @@ export function buildScenery() {
   for (const side of [-1, 1]) {
     const x = b.x + side * 2.13;
     box(x, 0.17, b.z, 0.78, 0.21, 0.81, '#c3c5a7');
-    box(x, 1.3, b.z, 0.27, 2.28, 0.32, '#59717e');
+    box(x, 1.65, b.z, 0.27, 3, 0.32, '#59717e');
   }
-  box(b.x, 3.47, b.z, b.width + 0.25, 3.28, 0.52, dark);
-  box(b.x, 5.15, b.z, b.width + 0.35, 0.15, 0.67, '#617789');
-  box(b.x, 1.82, b.z, b.width + 0.12, 0.095, 0.61, '#a8bdba');
+  box(b.x, b.centerY, b.z, b.width + 0.21, b.height + 0.21, 0.52, '#15263d');
+  box(b.x, b.centerY + b.height / 2 + 0.12, b.z, b.width + 0.31, 0.12, 0.63, '#55647d');
+  box(b.x, b.centerY - b.height / 2 - 0.12, b.z, b.width + 0.18, 0.07, 0.58, '#366aa5');
   for (const [i, x] of [6.5, 7.87].entries()) {
     box(x, 0.16, -6.9, 0.34, 0.19, 0.36, '#d5ceac');
     pole(x, 2.12, -6.9, 0.045, 0.067, 4.03, white);

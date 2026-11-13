@@ -1,0 +1,186 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { MATCH } from '../../shared/match'
+import type { Emote } from '../../shared/protocol'
+import { inCheerZone, insideTunnel } from '../../shared/movement'
+import { Icon } from './ClubGraphics'
+import { ChatDrawer, type Lounge } from './RoomPanels'
+import type { useMatchPlayback } from './useMatchPlayback'
+
+const World = lazy(() => import('./world/World'))
+type Playback = ReturnType<typeof useMatchPlayback>
+const reactionLabels: Record<Emote, string> = { wave: '손을 흔들었어요', cheer: '응원했어요', heart: '하트를 보냈어요' }
+
+function TouchPad({ input }: { input: RefObject<{ x: number; z: number }> }) {
+  const stop = useCallback(() => { input.current = { x: 0, z: 0 } }, [input])
+  useEffect(() => {
+    window.addEventListener('blur', stop)
+    document.addEventListener('visibilitychange', stop)
+    return () => { stop(); window.removeEventListener('blur', stop); document.removeEventListener('visibilitychange', stop) }
+  }, [stop])
+  return <div className="touch-pad" aria-label="터치 이동">
+    {[
+      { label: '위로 이동', x: 0, z: -1, angle: 0, area: 'north' },
+      { label: '왼쪽으로 이동', x: -1, z: 0, angle: -90, area: 'west' },
+      { label: '아래로 이동', x: 0, z: 1, angle: 180, area: 'south' },
+      { label: '오른쪽으로 이동', x: 1, z: 0, angle: 90, area: 'east' },
+    ].map(dir => <button key={dir.area} type="button" aria-label={dir.label} style={{ gridArea: dir.area }}
+      onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); input.current = { x: dir.x, z: dir.z } }}
+      onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
+      <Icon name="up" size={19} style={{ transform: 'rotate(' + dir.angle + 'deg)' }}/>
+    </button>)}
+  </div>
+}
+
+function clockTime(s: number) {
+  const time = Math.max(0, Math.floor(s))
+  return Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0')
+}
+
+export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }: {
+  lounge: Lounge; playback: Playback; video: HTMLVideoElement | null; setVideo: (el: HTMLVideoElement | null) => void;
+  ready: boolean; onReady: () => void
+}) {
+  const input = useRef({ x: 0, z: 0 })
+  const stage = useRef<HTMLElement>(null)
+  const chatTrigger = useRef<HTMLButtonElement>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const [resetView, setResetView] = useState(0)
+  const [focus, setFocus] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [chat, setChat] = useState(false)
+  const [more, setMore] = useState(false)
+  const [controls, setControls] = useState(true)
+  const [keyboardUser, setKeyboardUser] = useState(false)
+  const active = Boolean(lounge.room)
+  const watching = focus && active
+  const joined = !!lounge.selfId
+  const self = lounge.players.find(p => p.id === lounge.selfId)
+  const reactions = lounge.players.filter(p => p.id !== lounge.selfId && p.emote !== null)
+  const location = !self ? '경기장 미리보기' : insideTunnel(self.x, self.z) ? '선수 입장 터널' :
+    inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
+  const pinned = chat || more || keyboardUser || playback.blocked || playback.failed
+  const shown = !watching || controls || pinned
+  const reveal = useCallback(() => {
+    setControls(true)
+    window.clearTimeout(timer.current)
+    if (watching && !pinned) timer.current = window.setTimeout(() => setControls(false), 3000)
+  }, [watching, pinned])
+  useEffect(() => { reveal(); return () => window.clearTimeout(timer.current) }, [reveal])
+  useEffect(() => {
+    if (!active) { setFocus(false); setChat(false); setMore(false); setKeyboardUser(false) }
+  }, [active])
+  useEffect(() => {
+    const sync = () => setExpanded(document.fullscreenElement === stage.current)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+  useEffect(() => {
+    if (!expanded) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previous }
+  }, [expanded])
+  useEffect(() => {
+    // iOS can resize only the visual viewport when the landscape keyboard opens.
+    const viewport = window.visualViewport
+    const el = stage.current
+    if (!expanded || !chat || !viewport || !el) return
+    const resize = () => el.style.setProperty('--available-height', viewport.height + 'px')
+    resize()
+    viewport.addEventListener('resize', resize)
+    return () => { viewport.removeEventListener('resize', resize); el.style.removeProperty('--available-height') }
+  }, [expanded, chat])
+  function closeChat() {
+    setChat(false)
+    chatTrigger.current?.focus({ preventScroll: true })
+  }
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+      if (chat) closeChat()
+      else if (more) setMore(false)
+      else if (expanded && !document.fullscreenElement) setExpanded(false)
+      else if (watching && !expanded) setFocus(false)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [chat, more, expanded, watching])
+  async function fullscreen() {
+    if (document.fullscreenElement === stage.current) {
+      await document.exitFullscreen()
+    } else if (expanded) setExpanded(false)
+    else {
+      try {
+        if (!stage.current?.requestFullscreen) { setExpanded(true); return }
+        await stage.current.requestFullscreen()
+      } catch { setExpanded(true) }
+    }
+  }
+  function changeView() {
+    input.current = { x: 0, z: 0 }
+    setFocus(!watching)
+    setMore(false)
+    setControls(true)
+    stage.current?.focus({ preventScroll: true })
+  }
+  return <section ref={stage} className={'world-card' + (expanded ? ' expanded' : '')}
+    data-view={watching ? 'focus' : 'world'} data-controls={shown ? 'shown' : 'hidden'} data-chat={chat && active ? 'open' : 'closed'}
+    aria-label="공동관람 화면" tabIndex={-1}
+    onPointerMove={e => { if (watching && e.pointerType === 'mouse') reveal() }}
+    onPointerDown={() => setKeyboardUser(false)}
+    onFocus={e => { if (watching && e.target.matches(':focus-visible')) reveal() }}
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeyboardUser(false) }}
+    onKeyDown={e => {
+      if (watching && (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ')) { setKeyboardUser(true); reveal() }
+    }}>
+    <div className="stage">
+      <div className="world-layer" aria-hidden={watching} inert={watching}>
+        <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
+          <World players={lounge.players} selfId={lounge.selfId} onMove={lounge.move} input={input} resetView={resetView}
+            onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>
+        </Suspense>
+      </div>
+      <video ref={setVideo} className="broadcast-video" playsInline preload="metadata" disablePictureInPicture
+        aria-label="포레스트 FC 대 코랄 SC 가상 축구 경기" aria-hidden={!watching}/>
+      {watching && <button className="video-hit-area" type="button" aria-label="관람 조작 표시" onClick={reveal}/>}
+      <div className="stage-tools overlay-controls" inert={!shown} aria-hidden={!shown}>
+        {watching ? <div className="play-title"><button className="glass-button back-button" type="button" aria-label="응원석으로" onClick={changeView}><Icon name="back"/><span>응원석으로</span></button>
+          <div className="play-title-text"><strong>포레스트 FC · 코랄 SC</strong><small>가상 경기</small></div>
+        </div> : <span className="preview-tag"><i/>{location}</span>}
+        <div className="view-buttons">
+          {!watching && <button className="glass-button" type="button" disabled={!ready} aria-label="카메라 시점 전환" title="카메라 시점 전환" onClick={() => setResetView(v => v + 1)}><Icon name="camera" size={19}/></button>}
+          {active && !watching && <button className="glass-button mode-switch" type="button" onClick={changeView}><Icon name="watch" size={18}/> 집중 보기</button>}
+          <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
+        </div>
+      </div>
+      {joined && !watching && !chat && <TouchPad input={input}/>}
+      {active && (playback.blocked || playback.failed) && <div className="playback-prompt">
+        {playback.failed && <span role="alert">경기 영상을 불러오지 못했어요.</span>}
+        <button className="glass-button" type="button" onClick={playback.resume}><Icon name="watch"/>{playback.failed ? '재생 다시 시도' : '경기 보기'}</button>
+      </div>}
+      {watching && <div className="reaction-notices" aria-live="polite">
+        {reactions.slice(-2).map(p => <div key={p.id + p.emoteAt} data-reaction={p.emote} data-testid="focus-reaction">
+          <Icon name={p.emote!} size={16}/><b>{p.nickname}</b> {reactionLabels[p.emote!]}
+        </div>)}
+      </div>}
+      {chat && active && <ChatDrawer lounge={lounge} close={closeChat}/>}
+      {active && <div className="stage-bottom overlay-controls" inert={!shown} aria-hidden={!shown}>
+        {watching && <div className="progress-row"><span className="live-label"><i/>LIVE</span>
+          <progress aria-label="가상 경기 진행" max={MATCH.duration} value={playback.seconds}/>
+          <span className="play-clock">{clockTime(playback.seconds)} / {clockTime(MATCH.duration)}</span>
+        </div>}
+        <div className="control-row">
+          <button className="glass-button sound-button" type="button" aria-label={playback.muted ? '소리 켜기' : '음소거'} title={playback.muted ? '소리 켜기' : '음소거'} onClick={playback.toggleMute}><Icon name={playback.muted ? 'muted' : 'volume'}/></button>
+          <div className="social-actions">
+            <button className="glass-button" type="button" aria-label="감정 표현" title="감정 표현" aria-expanded={more} onClick={() => { setMore(!more); setChat(false) }}><Icon name="more"/></button>
+            {more && <div className="reactions-menu">
+              {([{ kind: 'wave', label: '손 흔들기' }, { kind: 'heart', label: '하트' }] as const).map(item => <button type="button" key={item.kind} disabled={!joined} onClick={() => { lounge.emote(item.kind); setMore(false); reveal() }}><Icon name={item.kind} size={17}/>{item.label}</button>)}
+            </div>}
+            <button className="glass-button cheer-action" type="button" aria-label="응원하기" disabled={!joined} onClick={() => { lounge.emote('cheer'); reveal() }}><Icon name="cheer" size={18}/><span>응원</span></button>
+            <button className="glass-button" type="button" ref={chatTrigger} aria-label="채팅" title="채팅" aria-expanded={chat} aria-controls="watch-chat" onClick={() => { setChat(!chat); setMore(false) }}><Icon name="chat" size={18}/><span>채팅</span></button>
+          </div>
+        </div>
+      </div>}
+    </div>
+  </section>
+}

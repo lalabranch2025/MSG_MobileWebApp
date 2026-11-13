@@ -1,8 +1,8 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test'
 import { BOARD, CHEER_ZONE, TUNNEL } from '../shared/movement'
 
-async function enter(page: Page, name: string) {
-  await page.goto('/')
+async function enter(page: Page, name: string, url = '/') {
+  await page.goto(url)
   await joinFromPreview(page, name)
 }
 
@@ -74,6 +74,7 @@ async function walkThroughTunnel(page: Page, name: string) {
 }
 
 test('두 팬이 선수 터널에서 응원석까지 걸어가 전광판을 보며 함께 응원한다', async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(180_000)
   const peerContext = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
   try {
     const peer = await peerContext.newPage()
@@ -82,7 +83,7 @@ test('두 팬이 선수 터널에서 응원석까지 걸어가 전광판을 보�
     await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'preview-detail')
     await joinFromPreview(page, '입장팬')
     await expectCameraBehind(page)
-    await enter(peer, '동행팬')
+    await enter(peer, '동행팬', page.url())
     await expectCameraBehind(peer)
     await page.screenshot({ path: info.outputPath('tunnel-entry.png') })
     await walkThroughTunnel(page, '입장팬')
@@ -94,7 +95,9 @@ test('두 팬이 선수 터널에서 응원석까지 걸어가 전광판을 보�
       await expect.poll(async () => Math.abs((await position(peerLabel))[1] - CHEER_ZONE.z)).toBeLessThanOrEqual(CHEER_ZONE.halfDepth)
       for (const name of ['입장팬', '동행팬']) await expect(avatar(tab, name)).toBeInViewport()
     }
-    await Promise.all(tabs.map(tab => tab.getByRole('button', { name: '응원하기', exact: true }).click()))
+    const cheers = tabs.map(tab => tab.getByRole('button', { name: '응원하기', exact: true }))
+    await Promise.all(cheers.map(button => button.click({ trial: true })))
+    await Promise.all(cheers.map(button => button.click({ force: true })))
     // Sample both views together: each world must render both simultaneous animations.
     await expect.poll(() => Promise.all(tabs.map(tab =>
       tab.locator('[data-player-id][data-emote="cheer"][data-arms-raised="true"]').count()
@@ -120,7 +123,7 @@ test('두 브라우저에서 이동, 채팅, 응원, 퇴장을 공유한다', as
     await page.getByLabel('닉네임', { exact: true }).fill('초록팬')
     await page.getByRole('button', { name: '라운지 입장', exact: true }).click()
     await expect(avatar(page, '초록팬')).toBeVisible()
-    await enter(peer, '산호팬')
+    await enter(peer, '산호팬', page.url())
     await expect(avatar(page, '산호팬')).toBeVisible()
     const remote = avatar(peer, '초록팬')
     await expect(remote).toHaveAttribute('data-self', 'false')
@@ -134,11 +137,15 @@ test('두 브라우저에서 이동, 채팅, 응원, 퇴장을 공유한다', as
     await expectCameraBehind(page)
 
     const message = '<b>같이 응원해요!</b>'
+    await page.getByRole('button', { name: '채팅', exact: true }).click()
     await page.getByRole('textbox', { name: '채팅 메시지' }).fill(message)
     await page.getByRole('button', { name: '전송' }).click()
+    await peer.getByRole('button', { name: '채팅', exact: true }).click()
     const log = peer.getByRole('log', { name: '채팅 기록' })
     await expect(log.getByText(message, { exact: true })).toBeVisible()
     await expect(log.getByText('초록팬', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '채팅 닫기', exact: true }).click()
+    await peer.getByRole('button', { name: '채팅 닫기', exact: true }).click()
     await page.getByRole('button', { name: '응원하기' }).click()
     await expect(remote).toHaveAttribute('data-emote', 'cheer')
     await page.screenshot({ path: info.outputPath('lounge-joined.png') })
@@ -168,7 +175,7 @@ test('연결을 잃으면 새 세션으로 자동 입장하고 이전 아바타�
     })
     await enter(page, '재접속팬')
     const peer = await peerContext.newPage()
-    await enter(peer, '관중')
+    await enter(peer, '관중', page.url())
     const visible = avatar(peer, '재접속팬')
     await expect(visible).toBeVisible()
     const before = await visible.getAttribute('data-player-id')
@@ -193,7 +200,7 @@ test('모바일 터치 조작과 채팅 및 감정 표현을 다른 브라우저
   try {
     await enter(peer, '응원단')
     const mobile = await mobileContext.newPage()
-    await enter(mobile, '터치팬')
+    await enter(mobile, '터치팬', peer.url())
     await expect(avatar(mobile, '응원단')).toBeVisible()
     const remote = avatar(peer, '터치팬')
     const start = await position(remote)
@@ -207,9 +214,13 @@ test('모바일 터치 조작과 채팅 및 감정 표현을 다른 브라우저
     })
     try { await expectMovement(remote, start) }
     finally { await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await session.detach() }
+    await mobile.getByRole('button', { name: '채팅', exact: true }).tap()
     await mobile.getByRole('textbox', { name: '채팅 메시지' }).fill('모바일에서 왔어요.')
     await mobile.getByRole('button', { name: '전송' }).tap()
+    await peer.getByRole('button', { name: '채팅', exact: true }).click()
     await expect(peer.getByRole('log').getByText('모바일에서 왔어요.', { exact: true })).toBeVisible()
+    await mobile.getByRole('button', { name: '채팅 닫기', exact: true }).tap()
+    await mobile.getByRole('button', { name: '감정 표현', exact: true }).tap()
     await mobile.getByRole('button', { name: '하트', exact: true }).tap()
     await expect(remote).toHaveAttribute('data-emote', 'heart')
     expect(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

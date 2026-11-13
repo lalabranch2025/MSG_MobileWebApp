@@ -6,7 +6,7 @@ import type { Pose } from '../../../shared/protocol';
 
 const overviewOffset = new Vector3(13, 17, 22);
 const armLength = 4.1;
-const boardCenter = new Vector3(BOARD.x, 3.47, BOARD.z + 0.27);
+const boardCenter = new Vector3(BOARD.x, BOARD.centerY, BOARD.z + 0.27);
 
 // Test a handful of camera-height obstructions, independent of the art mesh's triangle count.
 function obstacle(x: number, z: number, width: number, depth: number, height: number, pad = 0.15) {
@@ -23,7 +23,7 @@ const obstructions = [
   obstacle(TUNNEL.x + wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
   obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
   obstacle(STAND.x, STAND.z, STAND.width, STAND.depth, 2.05),
-  obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, 5.25),
+  obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2),
   ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
 ];
 
@@ -57,6 +57,14 @@ export function CameraRig({ pose, joined, resetView }: {
     const blend = switched ? 1 : 1 - Math.exp(-8 * dt);
     const target = state.target;
     if (follow && camera instanceof PerspectiveCamera) {
+      // Preserve the full broadcast frame on narrow touch screens as well as desktop.
+      const aspect = size.width / Math.max(1, size.height);
+      const fov = Math.max(58, MathUtils.radToDeg(2 * Math.atan(0.64 / aspect)));
+      if (camera.aspect !== aspect || Math.abs(camera.fov - fov) > 0.01) {
+        camera.aspect = aspect;
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
       const player = pose.current;
       const angle = player.yaw - state.heading;
       state.heading += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
@@ -76,7 +84,7 @@ export function CameraRig({ pose, joined, resetView }: {
       const compressed = 1 - MathUtils.smoothstep(d, 0.28, armLength);
       camera.position.set(player.x + behind.x * d, 2.42 + 0.78 * compressed, player.z + behind.z * d);
       const ahead = 1.55 * (1 - compressed);
-      target.set(player.x + forwardX * ahead, 1.66 - 0.57 * compressed, player.z + forwardZ * ahead);
+      target.set(player.x + forwardX * ahead, 2.72 - 1.63 * compressed, player.z + forwardZ * ahead);
       camera.lookAt(target);
     } else if (!follow && camera instanceof OrthographicCamera) {
       const focusX = closePreview ? TUNNEL.x : 0.55;

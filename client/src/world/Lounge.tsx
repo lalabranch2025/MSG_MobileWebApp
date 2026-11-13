@@ -1,6 +1,6 @@
 import { useLoader } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { CanvasTexture, Mesh, SRGBColorSpace } from 'three';
+import { CanvasTexture, Mesh, SRGBColorSpace, VideoTexture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BOARD, CHEER_STANDS, KIOSK, TUNNEL } from '../../../shared/movement';
 import { buildScenery } from './scenery';
@@ -24,27 +24,12 @@ function signTexture(kind: Sign) {
   };
 
   if (kind === 'board') {
-    g.fillStyle = '#18332e';
-    g.fillRect(0, 92, width, 317);
-    for (let y = 106; y < 400; y += 12) {
-      for (let x = 12; x < width; x += 12) {
-        g.fillStyle = '#254139';
-        g.fillRect(x, y, 2, 2);
-      }
-    }
-    lettering('S P O R T V E R S E', 512, 48, 49);
-    g.fillStyle = '#6bc29a';
-    g.fillRect(34, 127, 13, 67);
-    g.fillStyle = '#f18d5d';
-    g.fillRect(width - 47, 127, 13, 67);
-    lettering('FOREST FC', 255, 155, 60, '#a5e7ba');
-    lettering('CORAL SC', 769, 155, 60, '#ffb48e');
-    lettering('2', 257, 304, 223);
-    lettering('–', 512, 299, 80, '#7c9d8f');
-    lettering('1', 766, 304, 223);
-    g.fillStyle = '#e58c53';
-    g.fillRect(0, 412, width, 5);
-    lettering('2ND HALF     /     67:24', 512, 461, 45);
+    const sky = g.createLinearGradient(0, 0, width, height);
+    sky.addColorStop(0, '#22486e'); sky.addColorStop(1, '#101a30');
+    g.fillStyle = sky; g.fillRect(0, 0, width, height);
+    lettering('S P O R T V E R S E', 512, 82, 35, '#b5d6ff');
+    lettering('NORTH END', 512, 225, 122);
+    lettering('F O R E S T    F C     /     C O R A L    S C', 512, 354, 34, '#cde3fa');
   } else if (kind === 'gate') {
     lettering('N O R T H    E N D     /     응 원 석', 512, 42, 54);
     for (const x of [48, 96, 868, 916]) {
@@ -66,9 +51,16 @@ function signTexture(kind: Sign) {
   return texture;
 }
 
-export default function Lounge() {
+export default function Lounge({ video, inRoom }: { video: HTMLVideoElement | null; inRoom: boolean }) {
   const { scene } = useLoader(GLTFLoader, '/models/north-end.glb');
   const geometry = useMemo(buildScenery, []);
+  const broadcast = useMemo(() => {
+    if (!video || !inRoom) return null;
+    const texture = new VideoTexture(video);
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+  }, [video, inRoom]);
+  useEffect(() => () => broadcast?.dispose(), [broadcast]);
   // Clone only the scene graph; the loader cache owns the shared GLB GPU resources.
   const concourse = useMemo(() => {
     const instance = scene.clone(true);
@@ -102,17 +94,17 @@ export default function Lounge() {
       <planeGeometry args={[stand.width - 0.14, 0.39]} />
       <meshBasicMaterial map={signs.terraces[index]} toneMapped={false} />
     </mesh>)}
-    <mesh position={[BOARD.x, 3.47, BOARD.z + 0.267]}>
-      <planeGeometry args={[5.92, 2.94]} />
-      <meshBasicMaterial map={signs.board} toneMapped={false} />
+    <mesh position={[BOARD.x, BOARD.centerY, BOARD.z + 0.265]}>
+      <planeGeometry args={[BOARD.width + 0.10, BOARD.height + 0.10]} />
+      <meshBasicMaterial color="#4294ff" toneMapped={false} />
+    </mesh>
+    <mesh position={[BOARD.x, BOARD.centerY, BOARD.z + 0.27]}>
+      <planeGeometry args={[BOARD.width, BOARD.height]} />
+      <meshBasicMaterial key={broadcast ? 'live' : 'poster'} map={broadcast ?? signs.board} toneMapped={false} />
     </mesh>
     <mesh position={[KIOSK.x, 2.44, KIOSK.z + 0.202]}>
       <planeGeometry args={[2.47, 0.55]} />
       <meshBasicMaterial map={signs.kiosk} toneMapped={false} />
-    </mesh>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position-y={-0.949} receiveShadow>
-      <planeGeometry args={[180, 180]} />
-      <shadowMaterial transparent opacity={0.17} />
     </mesh>
   </>;
 }

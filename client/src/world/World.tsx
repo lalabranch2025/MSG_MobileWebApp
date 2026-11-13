@@ -1,6 +1,6 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { NoToneMapping, PCFShadowMap, Vector3 } from 'three';
+import { NoToneMapping, Vector3 } from 'three';
 import { MOVE_SPEED, moveWithinWorld } from '../../../shared/movement';
 import type { Player, Pose } from '../../../shared/protocol';
 import { Avatar } from './Avatar';
@@ -8,6 +8,8 @@ import { CameraRig } from './CameraRig';
 import Lounge from './Lounge';
 
 interface WorldProps {
+  video: HTMLVideoElement | null;
+  watching: boolean;
   players: Player[];
   selfId: string | null;
   onMove: (pose: Pose) => void;
@@ -22,7 +24,7 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 
-function Scene({ players, selfId, onMove, input, resetView, correction, onReady, labelLayer }:
+function Scene({ players, selfId, onMove, input, resetView, correction, onReady, labelLayer, video, watching }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const keys = useRef(new Set<string>());
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
@@ -30,6 +32,7 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
   const dirty = useRef(false);
   const movementBasis = useRef({ active: false, rightX: 1, rightZ: 0, view: new Vector3() });
   const ready = useRef(false);
+  const frameBudget = useRef({ seconds: 0, frames: 0 });
   const self = players.find(p => p.id === selfId);
   const selfSpawn = useRef(self);
   selfSpawn.current = self;
@@ -51,7 +54,7 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
   }, [correction, selfId]);
 
   useEffect(() => {
-    if (!selfId) return;
+    if (!selfId || watching) return;
     const clear = () => keys.current.clear();
     function down(e: KeyboardEvent) {
       if (!controls.has(e.code) || e.altKey || e.metaKey || e.ctrlKey || isTyping(e.target) || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
@@ -73,10 +76,24 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
       document.removeEventListener('focusin', focus);
       document.removeEventListener('visibilitychange', clear);
     };
-  }, [selfId]);
+  }, [selfId, watching]);
 
-  useFrame(({ camera }, delta) => {
-    if (self) {
+  useFrame(({ camera, viewport, setDpr }, delta) => {
+    // Give slower GPUs headroom for video decoding while keeping UI and text at native resolution.
+    if (self && !watching && !document.hidden && delta < 1) {
+      const sample = frameBudget.current;
+      sample.seconds += delta;
+      sample.frames++;
+      if (sample.seconds >= 2) {
+        const frameMs = 1000 * sample.seconds / sample.frames;
+        const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        if (frameMs > 42 && viewport.dpr > 0.75) setDpr(Math.max(0.75, viewport.dpr - 0.25));
+        if (frameMs < 18 && viewport.dpr < maxDpr) setDpr(Math.min(maxDpr, viewport.dpr + 0.25));
+        sample.seconds = 0;
+        sample.frames = 0;
+      }
+    }
+    if (self && !watching) {
       const pressed = keys.current;
       const axis = (a: string, b: string) => Number(pressed.has(a) || pressed.has(b));
       const x = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft') + (input.current?.x || 0);
@@ -117,12 +134,12 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
 
   return <>
     <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} resetView={resetView} />
-    <color attach="background" args={['#c4dfea']} />
-    <hemisphereLight args={['#fff9ef', '#d6e2d8', 1.72]} />
-    <directionalLight position={[-13, 22, 11]} intensity={2.02} color="#fff4df" castShadow
-      shadow-mapSize={[1024, 1024]} shadow-camera-left={-17} shadow-camera-right={17}
-      shadow-camera-top={16} shadow-camera-bottom={-16} shadow-normalBias={0.035} shadow-bias={-0.0002} />
-    <Lounge />
+    <color attach="background" args={['#101d32']} />
+    <fog attach="fog" args={['#152941', 29, 78]} />
+    <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
+    <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
+    <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
+    <Lounge video={video} inRoom={!!self} />
     {players.map(player => <Avatar key={player.id} player={player} labelLayer={labelLayer}
       localPose={player.id === selfId ? pose : undefined} />)}
   </>;
@@ -142,10 +159,10 @@ class GraphicsBoundary extends Component<{ children: ReactNode }, { failed: bool
 export default function World(props: WorldProps) {
   // Guests already in the room may mount before Fiber connects its event target.
   const labelLayer = useRef<HTMLDivElement>(null!);
-  return <div ref={labelLayer} aria-label="스포츠 라운지 3D 월드" style={{ width: '100%', height: '100%', position: 'relative', background: '#c4dfea' }}>
+  return <div ref={labelLayer} aria-label="스포츠 라운지 3D 월드" style={{ width: '100%', height: '100%', position: 'relative', background: '#101d32' }}>
     <GraphicsBoundary>
       <Canvas orthographic camera={{ position: [13, 17, 22], zoom: 24, near: 0.1, far: 130 }}
-        frameloop={props.players.length ? 'always' : 'demand'} dpr={[1, 1.5]} shadows={{ type: PCFShadowMap }}
+        frameloop={props.watching ? 'never' : props.players.length ? 'always' : 'demand'} dpr={[1, 1.5]}
         gl={{ antialias: true, alpha: false, toneMapping: NoToneMapping }}
         fallback={<GraphicsError />}>
         <Scene {...props} labelLayer={labelLayer} />

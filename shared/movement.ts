@@ -28,7 +28,7 @@ export const TREES = [
 
 export const STAND = { x: -5.95, z: -5.32, width: 7.2, depth: 3.05 };
 export const KIOSK = { x: 8.05, z: 3.04, width: 3.15, depth: 2.15 };
-export const BOARD = { x: 2.45, z: -6.22, width: 6.0 };
+export const BOARD = { x: 2.45, z: -6.22, width: 8.32, centerY: 5.05, height: 4.68 };
 export const BENCHES = [[-4.9, 6.45], [8.35, -1.65]] as const;
 
 const tunnelWallX = (TUNNEL.width - TUNNEL.wall) / 2;
