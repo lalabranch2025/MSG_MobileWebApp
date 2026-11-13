@@ -28,6 +28,7 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const keys = useRef(new Set<string>());
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
+  const orbitHeading = useRef<number | null>(null);
   const lastSend = useRef(0);
   const dirty = useRef(false);
   const movementBasis = useRef({ active: false, rightX: 1, rightZ: 0, view: new Vector3() });
@@ -103,7 +104,12 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
       if (length > 0.04) {
         // A held arrow stays on its original screen-relative course while the camera
         // rotates behind the player. A new gesture uses the new view.
-        if (!basis.active) {
+        if (orbitHeading.current !== null) {
+          // While freely looking around, a held movement key follows the player's view.
+          basis.rightX = -Math.cos(orbitHeading.current);
+          basis.rightZ = Math.sin(orbitHeading.current);
+          basis.active = true;
+        } else if (!basis.active) {
           const view = camera.getWorldDirection(basis.view);
           const horizontal = Math.hypot(view.x, view.z);
           if (horizontal > 0.001) {
@@ -133,7 +139,8 @@ function Scene({ players, selfId, onMove, input, resetView, correction, onReady,
   }, -2);
 
   return <>
-    <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} resetView={resetView} />
+    <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} resetView={resetView}
+      watching={watching} orbitHeading={orbitHeading} />
     <color attach="background" args={['#101d32']} />
     <fog attach="fog" args={['#152941', 29, 78]} />
     <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
