@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { Server } from 'socket.io';
-import { isWalkable, MOVE_SPEED, spawnPosition } from '../../shared/movement.js';
+import { MATCH } from '../../shared/match.js';
+import { CHEER_ZONE, isWalkable, MOVE_SPEED, spawnPosition } from '../../shared/movement.js';
 import {
   CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,
-  type Pose, type ServerToClientEvents,
+  type Pose, type ServerToClientEvents, type WatchRoom,
 } from '../../shared/protocol.js';
 import { createHttpServer } from './http.js';
 
@@ -54,7 +55,28 @@ function validPath(from: Pose, to: Pose, distance: number) {
   return true;
 }
 
-export function createLounge(options: { clientOrigins?: string[] } = {}) {
+const retentionMs = 5 * 60_000;
+
+interface RoomState {
+  info: WatchRoom;
+  players: Map<string, Player>;
+  sessions: Map<string, { player: Player; restoreUntil: number }>;
+  emptyUntil: number;
+  nextSlot: number;
+  dirty: boolean;
+}
+
+function terraceSpawn(room: RoomState, slot: number) {
+  // Prefer a free seat beside the first arrivals. Dense crowds can share a position.
+  const offsets = [-0.65, 0.65, -1.75, 1.75];
+  const positions = [0, 0.95, -0.95].flatMap(dz =>
+    offsets.map(dx => ({ x: CHEER_ZONE.x + dx, z: CHEER_ZONE.z + dz })));
+  return positions.find(p => isWalkable(p.x, p.z)
+    && ![...room.players.values()].some(other => Math.hypot(other.x - p.x, other.z - p.z) < 0.78))
+    ?? positions[slot % positions.length];
+}
+
+export function createLounge(options: { clientOrigins?: string[]; now?: () => number } = {}) {
   const http = createHttpServer();
   const origins = new Set(options.clientOrigins ?? []);
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
@@ -63,18 +85,24 @@ export function createLounge(options: { clientOrigins?: string[] } = {}) {
     maxHttpBufferSize: 8_192,
     serveClient: false,
   });
-  const players = new Map<string, Player>();
-  // Only the owning tab receives this key. Rejoin can replace a half-open socket
-  // immediately instead of displaying two avatars until its heartbeat times out.
-  const owners = new Map<string, string>();
-  let dirty = false;
-  let nextSlot = 0;
-  // Batch movement from all clients; a quiet room sends no periodic snapshots.
+  const rooms = new Map<string, RoomState>();
+  const now = options.now ?? Date.now;
+  // The room clock survives brief disconnects; an expired invitation never creates a new room.
   const timer = setInterval(() => {
-    for (const p of players.values()) {
-      if (p.emote && Date.now() - p.emoteAt >= 3000) { p.emote = null; dirty = true; }
+    const time = now();
+    for (const [id, room] of rooms) {
+      if (room.emptyUntil <= time) { rooms.delete(id); continue; }
+      for (const [key, session] of room.sessions) {
+        if (session.restoreUntil <= time) room.sessions.delete(key);
+      }
+      for (const p of room.players.values()) {
+        if (p.emote && time - p.emoteAt >= 3000) { p.emote = null; room.dirty = true; }
+      }
+      if (room.dirty) {
+        io.to(id).emit('players', [...room.players.values()]);
+        room.dirty = false;
+      }
     }
-    if (dirty) { io.emit('players', [...players.values()]); dirty = false; }
   }, 100);
   timer.unref();
 
@@ -87,44 +115,70 @@ export function createLounge(options: { clientOrigins?: string[] } = {}) {
     let credit = maxCredit;
     let lastMove = performance.now();
     let ownKey: string | undefined;
+    let room: RoomState | undefined;
+    const canClock = withinRate(8, 1000);
     const notice = (message: string) => { if (canNotify()) socket.emit('notice', message); };
-    const leave = () => {
-      if (players.delete(socket.id)) dirty = true;
-      if (ownKey) owners.delete(ownKey);
+    const leave = (canRestore: boolean) => {
+      if (!room || !ownKey) return;
+      room.players.delete(socket.id);
+      const session = room.sessions.get(ownKey);
+      if (canRestore && session) session.restoreUntil = now() + retentionMs;
+      else room.sessions.delete(ownKey);
+      if (room.players.size === 0) room.emptyUntil = now() + retentionMs;
+      room.dirty = true;
+      void socket.leave(room.info.id);
+      room = undefined;
       ownKey = undefined;
-      void socket.leave('lounge');
     };
-    socket.emit('players', [...players.values()]);
-    socket.on('join', (raw, resumeKey) => {
+    socket.on('clock', reply => {
+      if (typeof reply === 'function' && canClock()) reply(now());
+    });
+    socket.on('join', request => {
       if (!canJoin()) { socket.emit('notice', '잠시 후 다시 입장해 주세요.'); return; }
-      const nickname = cleanText(raw, NICKNAME_MAX);
+      const nickname = cleanText(request?.nickname, NICKNAME_MAX);
       if (!nickname || /[<>]/u.test(nickname)) {
         socket.emit('notice', '닉네임은 1~16자로 입력하고 꺾쇠와 제어 문자는 빼 주세요.');
         return;
       }
-      const current = players.get(socket.id);
-      if (current && ownKey) { socket.emit('joined', current, ownKey); return; }
-      const previous = typeof resumeKey === 'string' ? owners.get(resumeKey) : undefined;
-      if (previous) io.sockets.sockets.get(previous)?.disconnect(true);
-      const slot = nextSlot++;
-      const player: Player = {
-        id: socket.id, nickname, ...spawnPosition(slot), yaw: Math.PI,
-        color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0,
-      };
-      players.set(socket.id, player);
-      ownKey = randomUUID();
-      owners.set(ownKey, socket.id);
+      const current = room?.players.get(socket.id);
+      if (current && ownKey && room) { socket.emit('joined', current, ownKey, room.info, now()); return; }
+      if (request.roomId !== undefined) {
+        const invited = rooms.get(request.roomId);
+        if (!invited || invited.emptyUntil <= now()) { socket.emit('roomExpired'); return; }
+        room = invited;
+      } else {
+        const info = { id: randomUUID(), matchId: MATCH.id, startedAt: now() };
+        room = { info, players: new Map(), sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false };
+        rooms.set(info.id, room);
+      }
+      const saved = request.resumeKey ? room.sessions.get(request.resumeKey) : undefined;
+      const returning = saved && saved.restoreUntil > now() ? saved.player : undefined;
+      let player: Player;
+      if (returning) {
+        io.sockets.sockets.get(returning.id)?.disconnect(true);
+        player = { ...returning, id: socket.id, emote: null, emoteAt: 0 };
+      } else {
+        const slot = room.nextSlot++;
+        const start = request.direct === true ? terraceSpawn(room, slot) : spawnPosition(slot);
+        player = { id: socket.id, nickname, ...start, yaw: Math.PI,
+          color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0 };
+      }
+      room.players.set(socket.id, player);
+      ownKey = returning && request.resumeKey ? request.resumeKey : randomUUID();
+      room.sessions.set(ownKey, { player, restoreUntil: Infinity });
+      room.emptyUntil = Infinity;
       credit = maxCredit;
       lastMove = performance.now();
-      void socket.join('lounge');
-      socket.emit('joined', player, ownKey);
-      dirty = true;
+      void socket.join(room.info.id);
+      socket.emit('joined', player, ownKey, room.info, now());
+      socket.emit('players', [...room.players.values()]);
+      room.dirty = true;
     });
-    socket.on('leave', leave);
-    socket.on('disconnect', leave);
+    socket.on('leave', () => leave(false));
+    socket.on('disconnect', () => leave(true));
     socket.on('move', pose => {
-      const player = players.get(socket.id);
-      if (!player || !canMove()) return;
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !canMove()) return;
       const correct = () => socket.emit('corrected', { x: player.x, z: player.z, yaw: player.yaw });
       if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z) || !Number.isFinite(pose.yaw)) {
         correct(); return;
@@ -139,24 +193,24 @@ export function createLounge(options: { clientOrigins?: string[] } = {}) {
       player.x = pose.x;
       player.z = pose.z;
       player.yaw = Math.atan2(Math.sin(pose.yaw), Math.cos(pose.yaw));
-      dirty = true;
+      room.dirty = true;
     });
     socket.on('chat', raw => {
-      const player = players.get(socket.id);
-      if (!player) return;
+      const player = room?.players.get(socket.id);
+      if (!room || !player) return;
       if (!canChat()) { notice('메시지를 너무 빠르게 보냈어요. 잠시 후 다시 보내 주세요.'); return; }
       const text = cleanText(raw, CHAT_MAX);
       if (!text) { notice('메시지는 1~240자로 입력해 주세요.'); return; }
-      io.to('lounge').emit('message', {
-        id: randomUUID(), playerId: player.id, nickname: player.nickname, text, at: Date.now(),
+      io.to(room.info.id).emit('message', {
+        id: randomUUID(), playerId: player.id, nickname: player.nickname, text, at: now(),
       });
     });
     socket.on('emote', emote => {
-      const player = players.get(socket.id);
-      if (!player || !canEmote() || !EMOTES.includes(emote)) return;
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !canEmote() || !EMOTES.includes(emote)) return;
       player.emote = emote;
-      player.emoteAt = Date.now();
-      dirty = true;
+      player.emoteAt = now();
+      room.dirty = true;
     });
   });
   return {

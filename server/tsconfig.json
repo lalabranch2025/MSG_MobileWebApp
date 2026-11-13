@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
-    "strict": true, "skipLibCheck": true, "types": ["node"], "rootDir": "..",
+    "strict": true, "skipLibCheck": true, "resolveJsonModule": true, "types": ["node"], "rootDir": "..",
     "outDir": "../dist"
   },
   "include": ["src/**/*.ts", "../shared/**/*.ts"],

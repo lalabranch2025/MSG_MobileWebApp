@@ -25,8 +25,22 @@ export interface ChatMessage {
   at: number;
 }
 
+export interface WatchRoom {
+  id: string;
+  matchId: string;
+  startedAt: number;
+}
+
+export interface JoinRequest {
+  nickname: string;
+  roomId?: string;
+  resumeKey?: string;
+  direct?: boolean;
+}
+
 export interface ClientToServerEvents {
-  join: (nickname: string, resumeKey?: string) => void;
+  join: (request: JoinRequest) => void;
+  clock: (reply: (serverTime: number) => void) => void;
   leave: () => void;
   move: (pose: Pose) => void;
   chat: (text: string) => void;
@@ -34,7 +48,8 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
-  joined: (player: Player, resumeKey: string) => void;
+  joined: (player: Player, resumeKey: string, room: WatchRoom, serverTime: number) => void;
+  roomExpired: () => void;
   players: (players: Player[]) => void;
   corrected: (pose: Pose) => void;
   message: (message: ChatMessage) => void;

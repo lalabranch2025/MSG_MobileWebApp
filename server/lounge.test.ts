@@ -2,8 +2,8 @@ import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MAX, NICKNAME_MAX } from '../shared/protocol.js';
-import type { ChatMessage, ClientToServerEvents, Emote, Player, Pose, ServerToClientEvents } from '../shared/protocol.js';
-import { isWalkable } from '../shared/movement.js';
+import type { ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
+import { inCheerZone, isWalkable } from '../shared/movement.js';
 import { createLounge } from './src/lounge.js';
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -12,9 +12,11 @@ describe('real lounge sockets', () => {
   let lounge: ReturnType<typeof createLounge>;
   let address: string;
   const sockets: Client[] = [];
+  let elapsed: number;
 
   beforeEach(async () => {
-    lounge = createLounge({ clientOrigins: ['https://club.example'] });
+    elapsed = 0;
+    lounge = createLounge({ clientOrigins: ['https://club.example'], now: () => Date.now() + elapsed });
     await new Promise<void>((resolve) => lounge.http.listen(0, '127.0.0.1', resolve));
     address = 'http://127.0.0.1:' + (lounge.http.address() as AddressInfo).port;
   });
@@ -33,32 +35,36 @@ describe('real lounge sockets', () => {
     return socket;
   }
 
-  async function enter(nickname: string) {
+  async function enter(nickname: string, roomId?: string, extra: Partial<JoinRequest> = {}) {
     const socket = makeClient();
     const room = { players: [] as Player[], messages: [] as ChatMessage[], notices: [] as string[] };
     socket.on('players', players => { room.players = players; });
     socket.on('message', message => room.messages.push(message));
     socket.on('notice', text => room.notices.push(text));
-    const joined = new Promise<Player>(resolve => socket.once('joined', resolve));
+    const joined = new Promise<{ self: Player; key: string; watch: WatchRoom }>(resolve =>
+      socket.once('joined', (self, key, watch) => resolve({ self, key, watch })));
     socket.connect();
-    socket.emit('join', nickname);
-    return { socket, room, self: await joined };
+    socket.emit('join', { nickname, roomId, ...extra });
+    return { socket, room, ...await joined };
   }
 
-  it('serves health and sends an initial roster to a spectator', async () => {
+  it('serves health and sends no private roster to a spectator', async () => {
     const health = await fetch(address + '/health');
     expect(health.status).toBe(200);
     expect(await health.json()).toMatchObject({ status: 'ok' });
     const alice = await enter('초록');
     const observer = makeClient('https://club.example');
-    const first = new Promise<Player[]>(resolve => observer.once('players', resolve));
-    observer.connect();
-    expect((await first).map(player => player.id)).toEqual([alice.self.id]);
+    const rosters: Player[][] = [];
+    observer.on('players', players => rosters.push(players));
+    await new Promise<void>(resolve => observer.once('connect', resolve).connect());
+    const bob = await enter('동행', alice.watch.id);
+    await vi.waitFor(() => expect(bob.room.players).toHaveLength(2));
+    expect(rosters).toEqual([]);
   });
 
   it('syncs joins, movement, a text message, an emote, leave and disconnect', async () => {
     const alice = await enter('  초록  ');
-    const bob = await enter('주황');
+    const bob = await enter('주황', alice.watch.id);
     expect(alice.self.nickname).toBe('초록');
     await vi.waitFor(() => {
       expect(alice.room.players).toHaveLength(2);
@@ -82,7 +88,7 @@ describe('real lounge sockets', () => {
     bob.socket.emit('leave');
     await vi.waitFor(() => expect(alice.room.players.map(p => p.id)).toEqual([alice.self.id]));
     const rejoined = new Promise<Player>(resolve => bob.socket.once('joined', resolve));
-    bob.socket.emit('join', '다시온팬');
+    bob.socket.emit('join', { nickname: '다시온팬', roomId: alice.watch.id });
     await rejoined;
     await vi.waitFor(() => expect(alice.room.players).toHaveLength(2));
     alice.socket.disconnect();
@@ -95,16 +101,16 @@ describe('real lounge sockets', () => {
     const socket = makeClient();
     socket.connect();
     const notice = new Promise<string>(resolve => socket.once('notice', resolve));
-    socket.emit('join', nickname);
+    socket.emit('join', { nickname });
     expect(await notice).toBeTruthy();
     const joined = new Promise<Player>(resolve => socket.once('joined', resolve));
-    socket.emit('join', '팬');
+    socket.emit('join', { nickname: '팬' });
     expect((await joined).nickname).toBe('팬');
   });
 
   it('keeps the server pose when a destination is impossible', async () => {
     const alice = await enter('수비');
-    const bob = await enter('관중');
+    const bob = await enter('관중', alice.watch.id);
     const correction = new Promise<Pose>(resolve => alice.socket.once('corrected', resolve));
     alice.socket.emit('move', { x: alice.self.x + 40, z: alice.self.z, yaw: 0 });
     expect(await correction).toMatchObject({ x: alice.self.x, z: alice.self.z });
@@ -113,18 +119,12 @@ describe('real lounge sockets', () => {
   });
 
   it('replaces a half-open connection without duplicating its avatar', async () => {
-    const first = makeClient();
-    const key = new Promise<string>(resolve => first.once('joined', (_player, resumeKey) => resolve(resumeKey)));
-    first.connect().emit('join', '복귀팬');
-    const resumeKey = await key;
-    const peer = await enter('관중');
-    const next = makeClient();
-    const joined = new Promise<Player>(resolve => next.once('joined', resolve));
-    next.connect().emit('join', '복귀팬', resumeKey);
-    const fresh = await joined;
+    const first = await enter('복귀팬');
+    const peer = await enter('관중', first.watch.id);
+    const next = await enter('복귀팬', first.watch.id, { resumeKey: first.key });
     await vi.waitFor(() => {
-      expect(peer.room.players.map(p => p.id).sort()).toEqual([peer.self.id, fresh.id].sort());
-      expect(first.connected).toBe(false);
+      expect(peer.room.players.map(p => p.id).sort()).toEqual([peer.self.id, next.self.id].sort());
+      expect(first.socket.connected).toBe(false);
     });
   });
 
@@ -139,7 +139,7 @@ describe('real lounge sockets', () => {
 
   it('drops unsupported emotes before broadcasting player state', async () => {
     const alice = await enter('팬');
-    const bob = await enter('관중');
+    const bob = await enter('관중', alice.watch.id);
     // Simulate input arriving from a client without the project's TypeScript types.
     alice.socket.emit('emote', 'unsupported' as Emote);
     alice.socket.emit('move', { x: alice.self.x, z: alice.self.z, yaw: 1 });
@@ -151,7 +151,7 @@ describe('real lounge sockets', () => {
 
   it('enforces the chat size limit', async () => {
     const alice = await enter('팬');
-    const bob = await enter('관중');
+    const bob = await enter('관중', alice.watch.id);
     alice.socket.emit('chat', 'x'.repeat(CHAT_MAX + 1));
     await vi.waitFor(() => expect(alice.room.notices).toHaveLength(1));
     alice.socket.emit('chat', '응원합니다');
@@ -160,7 +160,7 @@ describe('real lounge sockets', () => {
 
   it('limits a burst of chat messages', async () => {
     const alice = await enter('팬');
-    const bob = await enter('관중');
+    const bob = await enter('관중', alice.watch.id);
     for (const message of ['하나', '둘', '셋', '넷']) alice.socket.emit('chat', message);
     await vi.waitFor(() => {
       expect(alice.room.notices.length).toBeGreaterThan(0);
@@ -174,5 +174,61 @@ describe('real lounge sockets', () => {
     socket.connect();
     expect(await denied).toBeInstanceOf(Error);
     expect(socket.connected).toBe(false);
+  });
+
+  it('keeps concurrent rooms and direct-view seats isolated', async () => {
+    const home = await enter('방장', undefined, { direct: true });
+    const other = await enter('다른방');
+    const friend = await enter('친구', home.watch.id, { direct: true });
+    expect(other.watch.id).not.toBe(home.watch.id);
+    expect(friend.watch).toEqual(home.watch);
+    for (const p of [home.self, friend.self]) {
+      expect(inCheerZone(p.x, p.z) && isWalkable(p.x, p.z)).toBe(true);
+    }
+    expect(home.self.x).not.toBe(friend.self.x);
+    home.socket.emit('chat', '우리 방에만');
+    home.socket.emit('emote', 'cheer');
+    other.socket.emit('emote', 'heart');
+    await vi.waitFor(() => {
+      expect(friend.room.messages.map(m => m.text)).toEqual(['우리 방에만']);
+      expect(friend.room.players.find(p => p.id === home.self.id)?.emote).toBe('cheer');
+      expect(other.room.players).toHaveLength(1);
+      expect(other.room.players[0].emote).toBe('heart');
+    });
+    expect(other.room.messages).toEqual([]);
+    expect(friend.room.players.some(p => p.id === other.self.id)).toBe(false);
+  });
+
+  it('restores the original clock and last validated pose after a disconnect', async () => {
+    const first = await enter('귀환', undefined, { direct: true });
+    const target = { x: first.self.x + 0.3, z: first.self.z, yaw: 0.55 };
+    first.socket.emit('move', target);
+    await vi.waitFor(() => expect(first.room.players[0]).toMatchObject(target));
+    first.socket.disconnect();
+    elapsed += 20_000;
+    const returning = await enter('귀환', first.watch.id, { resumeKey: first.key });
+    expect(returning.watch).toEqual(first.watch);
+    expect(returning.self).toMatchObject({ ...target, color: first.self.color });
+    const now = await new Promise<number>(resolve => returning.socket.emit('clock', resolve));
+    expect(now - returning.watch.startedAt).toBeGreaterThanOrEqual(20_000);
+  });
+
+  it('retains an empty room for five minutes and rejects expired or unknown invitations', async () => {
+    const host = await enter('첫관람');
+    // A successful clock ACK on the same socket acts as an ordered leave barrier.
+    host.socket.emit('leave');
+    await new Promise<number>(resolve => host.socket.emit('clock', resolve));
+    elapsed += 299_000;
+    const guest = await enter('늦은친구', host.watch.id);
+    expect(guest.watch.startedAt).toBe(host.watch.startedAt);
+    guest.socket.emit('leave');
+    await new Promise<number>(resolve => guest.socket.emit('clock', resolve));
+    elapsed += 300_001;
+    for (const roomId of [host.watch.id, '없는초대']) {
+      const visitor = makeClient();
+      const expired = new Promise<void>(resolve => visitor.once('roomExpired', resolve));
+      visitor.connect().emit('join', { nickname: '방문자', roomId });
+      await expired;
+    }
   });
 });

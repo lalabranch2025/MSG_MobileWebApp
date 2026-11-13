@@ -1,16 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import type {
-  ChatMessage, ClientToServerEvents, Emote, Player, Pose, ServerToClientEvents,
+  ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 type Status = 'connecting' | 'online' | 'offline'
 
+const sessionKey = 'sportverse.watch.session'
+const invitedRoom = () => new URL(window.location.href).searchParams.get('room') ?? undefined
+
+function setRoomUrl(id?: string) {
+  const url = new URL(window.location.href)
+  if (id === undefined) url.searchParams.delete('room')
+  else url.searchParams.set('room', id)
+  window.history.replaceState(window.history.state, '', url)
+}
+
+function restoreTab(): JoinRequest | null {
+  try {
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    // New tabs opened by a friend can inherit the opener's sessionStorage. Only
+    // restore a previous identity when this tab is actually revisiting its page.
+    if (navigation?.type === 'navigate') return null
+    const value = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null')
+    return value && typeof value.nickname === 'string' && typeof value.resumeKey === 'string'
+      && typeof value.roomId === 'string' && invitedRoom() === value.roomId ? value : null
+  } catch { return null }
+}
+
+function persistIntent(intent: JoinRequest | null) {
+  try {
+    if (intent) sessionStorage.setItem(sessionKey, JSON.stringify(intent))
+    else sessionStorage.removeItem(sessionKey)
+  } catch { /* Socket reconnect still works when tab storage is unavailable. */ }
+}
+
 export function useLounge() {
   const socket = useRef<LoungeSocket | null>(null)
-  const wantedName = useRef<string | null>(null)
-  const resumeKey = useRef<string | undefined>(undefined)
+  const wanted = useRef<JoinRequest | null>(null)
+  const [room, setRoom] = useState<WatchRoom | null>(null)
+  const [expired, setExpired] = useState(false)
+  const clockOffset = useRef(Date.now() - performance.now())
+  const serverNow = useCallback(() => performance.now() + clockOffset.current, [])
   const awaitingJoin = useRef(false)
   const [status, setStatus] = useState<Status>('connecting')
   const [players, setPlayers] = useState<Player[]>([])
@@ -22,18 +54,35 @@ export function useLounge() {
   const [correction, setCorrection] = useState<(Pose & { sequence: number }) | null>(null)
 
   useEffect(() => {
+    wanted.current = restoreTab()
     const connection: LoungeSocket = io(import.meta.env.VITE_SERVER_URL || undefined, {
       autoConnect: false,
       reconnectionDelayMax: 4000,
     })
     socket.current = connection
+    let lastClockSample = -Infinity
+    const syncClock = () => {
+      if (!connection.connected) return
+      const sent = performance.now()
+      const id = connection.id
+      connection.timeout(3500).emit('clock', (error, serverTime) => {
+        if (error || !Number.isFinite(serverTime) || id !== connection.id || sent < lastClockSample) return
+        const received = performance.now()
+        if (received - sent > 1200) return
+        clockOffset.current = serverTime - (sent + received) / 2
+        lastClockSample = sent
+      })
+    }
+    const visible = () => { if (document.visibilityState === 'visible') syncClock() }
     connection.on('connect', () => {
       setStatus('online')
       setError('')
-      if (wantedName.current) {
+      lastClockSample = -Infinity
+      syncClock()
+      if (wanted.current) {
         awaitingJoin.current = true
         setJoining(true)
-        connection.emit('join', wantedName.current, resumeKey.current)
+        connection.emit('join', wanted.current)
       }
     })
     const offline = () => {
@@ -47,14 +96,18 @@ export function useLounge() {
     connection.on('disconnect', offline)
     connection.on('connect_error', offline)
     connection.io.on('reconnect_attempt', () => setStatus('connecting'))
-    connection.on('players', setPlayers)
-    connection.on('joined', (player, key) => {
-      if (!wantedName.current) return
-      resumeKey.current = key
+    connection.on('players', roster => { if (wanted.current) setPlayers(roster) })
+    connection.on('joined', (player, key, joinedRoom, serverTime) => {
+      if (!wanted.current) return
+      if (lastClockSample === -Infinity) clockOffset.current = serverTime - performance.now()
+      wanted.current = { nickname: player.nickname, resumeKey: key, roomId: joinedRoom.id }
+      persistIntent(wanted.current)
+      setRoomUrl(joinedRoom.id)
+      setRoom(joinedRoom)
+      setExpired(false)
       awaitingJoin.current = false
       setSelfId(player.id)
       setNickname(player.nickname)
-      wantedName.current = player.nickname
       setPlayers(others => [...others.filter(other => other.id !== player.id), player])
       setJoining(false)
       setError('')
@@ -63,19 +116,37 @@ export function useLounge() {
       setCorrection(previous => ({ ...pose, sequence: (previous?.sequence ?? 0) + 1 }))
     })
     connection.on('message', message => {
-      if (wantedName.current) setMessages(items => [...items.slice(-99), message])
+      if (wanted.current) setMessages(items => [...items.slice(-99), message])
+    })
+    connection.on('roomExpired', () => {
+      wanted.current = null
+      persistIntent(null)
+      awaitingJoin.current = false
+      setExpired(true)
+      setRoom(null)
+      setSelfId(null)
+      setNickname(null)
+      setPlayers([])
+      setMessages([])
+      setJoining(false)
+      setError('초대방이 만료되었거나 링크가 올바르지 않습니다. 새 방을 열어 주세요.')
     })
     connection.on('notice', message => {
       setError(message)
       if (awaitingJoin.current) {
         awaitingJoin.current = false
-        wantedName.current = null
+        wanted.current = null
+        persistIntent(null)
         setJoining(false)
         setNickname(null)
       }
     })
+    document.addEventListener('visibilitychange', visible)
+    const interval = window.setInterval(syncClock, 15_000)
     connection.connect()
     return () => {
+      document.removeEventListener('visibilitychange', visible)
+      window.clearInterval(interval)
       connection.io.off('reconnect_attempt')
       connection.removeAllListeners()
       connection.disconnect()
@@ -83,26 +154,28 @@ export function useLounge() {
     }
   }, [])
 
-  function join(name: string) {
+  function join(name: string, direct = false) {
     const connection = socket.current
     if (!connection?.connected || awaitingJoin.current) return
-    wantedName.current = name.trim()
+    wanted.current = { nickname: name.trim(), roomId: invitedRoom(), direct }
     awaitingJoin.current = true
     setError('')
     setJoining(true)
-    connection.emit('join', name.trim())
+    connection.emit('join', wanted.current)
   }
 
   function leave() {
-    wantedName.current = null
-    resumeKey.current = undefined
+    wanted.current = null
+    persistIntent(null)
+    setRoomUrl()
     awaitingJoin.current = false
-    const id = socket.current?.id
     if (socket.current?.connected) socket.current.emit('leave')
+    setRoom(null)
+    setExpired(false)
     setSelfId(null)
     setNickname(null)
     setJoining(false)
-    setPlayers(others => others.filter(player => player.id !== id))
+    setPlayers([])
     setMessages([])
     setError('')
     setCorrection(null)
@@ -110,7 +183,7 @@ export function useLounge() {
 
   // World limits updates to 10 Hz. Deliver the final pose even when the avatar stops.
   const move = useCallback((pose: Pose) => {
-    if (socket.current?.connected && wantedName.current) socket.current.emit('move', pose)
+    if (socket.current?.connected && wanted.current) socket.current.emit('move', pose)
   }, [])
 
   function chat(text: string) {
@@ -125,5 +198,6 @@ export function useLounge() {
       socket.current.emit('emote', kind)
     }
   }
-  return { status, players, selfId, nickname, joining, messages, error, correction, join, leave, move, chat, emote }
+  return { status, room, expired, serverNow, players, selfId, nickname, joining, messages, error,
+    correction, join, leave, newRoom: leave, move, chat, emote }
 }
