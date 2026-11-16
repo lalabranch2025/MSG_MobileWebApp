@@ -183,7 +183,7 @@ kbd { padding: 2px 4px; color: #c7d5e6; background: #1b2634; font: 650 10px/1.2 
   .masthead-inner { min-height: 60px; gap: 20px; }
 }
 @media (pointer: coarse), (max-width: 650px) {
-  .touch-pad { position: absolute; z-index: 5; bottom: max(8px, env(safe-area-inset-bottom)); left: max(8px, env(safe-area-inset-left)); display: grid; grid-template-areas: ". north ." "west south east"; gap: 1px; touch-action: none; }
+  .touch-pad { position: absolute; z-index: 5; bottom: max(8px, env(safe-area-inset-bottom)); left: max(8px, env(safe-area-inset-left)); display: grid; grid-template-areas: ". north jump" "west south east"; gap: 1px; touch-action: none; }
   .touch-pad button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #aac8e75c; border-radius: 8px; background: #0b1729bd; color: white; touch-action: none; }
   .touch-pad button:active { background: #1d5ba4; }
   [data-view="world"] .sound-button { position: absolute; left: max(8px, env(safe-area-inset-left)); bottom: max(104px, calc(env(safe-area-inset-bottom) + 96px)); }

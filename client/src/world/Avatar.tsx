@@ -2,7 +2,7 @@ import { Html } from '@react-three/drei/web/Html.js';
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
-import type { Player, Pose } from '../../../shared/protocol';
+import { JUMP_DURATION_MS, type Player, type Pose } from '../../../shared/protocol';
 import { SEAT_BY_ID } from '../../../shared/seats';
 
 const sphere = new SphereGeometry(1, 12, 9);
@@ -18,8 +18,8 @@ function Part({ at, size, color, square = false }: { at: Point; size: Point; col
 }
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
-export function Avatar({ player, localPose, labelLayer }: {
-  player: Player; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
+export function Avatar({ player, localPose, labelLayer, serverNow }: {
+  serverNow: () => number; player: Player; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
 }) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
@@ -48,7 +48,9 @@ export function Avatar({ player, localPose, labelLayer }: {
     const alpha = localPose && !seat && anim.sit < 0.01 ? 1 : 1 - Math.exp(-14 * dt);
     g.position.x += dx * alpha;
     g.position.z += dz * alpha;
-    g.position.y = MathUtils.damp(g.position.y, rootY, 15, dt);
+    const phase = player.jumpAt == null ? 1 : MathUtils.clamp((serverNow() - player.jumpAt) / JUMP_DURATION_MS, 0, 1);
+    const jumping = !seat && phase > 0 && phase < 1;
+    g.position.y = jumping ? rootY + 4 * 0.85 * phase * (1 - phase) : MathUtils.damp(g.position.y, rootY, 15, dt);
     groundShadow.current.position.y = 0.145 - g.position.y;
     const angle = target.yaw - body.current.rotation.y;
     body.current.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 19);
@@ -71,6 +73,7 @@ export function Avatar({ player, localPose, labelLayer }: {
     rightArm.current.rotation.z = expression === 'wave' ? 2.5 + Math.sin(t * 13) * 0.45 : expression === 'cheer' ? 2.5 : 0.19;
     // Data on the projected nameplate describes the actual drawn mesh for browser checks.
     if (label.current && t - anim.labelledAt > 0.08) {
+      label.current.dataset.y = g.position.y.toFixed(3);
       label.current.dataset.x = g.position.x.toFixed(3);
       label.current.dataset.z = g.position.z.toFixed(3);
       label.current.dataset.yaw = body.current.rotation.y.toFixed(3);

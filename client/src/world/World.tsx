@@ -11,6 +11,7 @@ import Lounge from './Lounge';
 interface WorldProps {
   video: HTMLVideoElement | null;
   watching: boolean;
+  serverNow: () => number;
   players: Player[];
   selfId: string | null;
   onMove: (pose: Pose) => void;
@@ -26,7 +27,7 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 
-function Scene({ players, selfId, onMove, onSit, input, resetView, correction, onReady, labelLayer, video, watching }:
+function Scene({ players, selfId, onMove, onSit, input, resetView, correction, onReady, labelLayer, video, watching, serverNow }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const keys = useRef(new Set<string>());
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
@@ -151,7 +152,7 @@ function Scene({ players, selfId, onMove, onSit, input, resetView, correction, o
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
     <Lounge video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} />
-    {players.map(player => <Avatar key={player.id} player={player} labelLayer={labelLayer}
+    {players.map(player => <Avatar key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
       localPose={player.id === selfId ? pose : undefined} />)}
   </>;
 }

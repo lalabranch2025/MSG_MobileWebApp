@@ -11,7 +11,7 @@ const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
 const reactionLabels: Record<Emote, string> = { wave: '손을 흔들었어요', cheer: '응원했어요', heart: '하트를 보냈어요' }
 
-function TouchPad({ input }: { input: RefObject<{ x: number; z: number }> }) {
+function TouchPad({ input, jump }: { jump: () => void; input: RefObject<{ x: number; z: number }> }) {
   const stop = useCallback(() => { input.current = { x: 0, z: 0 } }, [input])
   useEffect(() => {
     window.addEventListener('blur', stop)
@@ -19,6 +19,7 @@ function TouchPad({ input }: { input: RefObject<{ x: number; z: number }> }) {
     return () => { stop(); window.removeEventListener('blur', stop); document.removeEventListener('visibilitychange', stop) }
   }, [stop])
   return <div className="touch-pad" aria-label="터치 이동">
+    <button type="button" style={{ gridArea: 'jump' }} onClick={jump}>점프</button>
     {[
       { label: '위로 이동', x: 0, z: -1, angle: 0, area: 'north' },
       { label: '왼쪽으로 이동', x: -1, z: 0, angle: -90, area: 'west' },
@@ -84,6 +85,18 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [watching, chat, more, nearbySeat, seat, seatAction])
+  useEffect(() => {
+    if (!joined || watching || chat || more || seat) return
+    function jumpOnSpace(e: KeyboardEvent) {
+      if (e.code !== 'Space' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented ||
+          document.querySelector('dialog[open]') || (e.target instanceof Element &&
+          e.target.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"]'))) return
+      e.preventDefault()
+      if (!e.repeat) lounge.jump()
+    }
+    window.addEventListener('keydown', jumpOnSpace)
+    return () => window.removeEventListener('keydown', jumpOnSpace)
+  }, [joined, watching, chat, more, seat, lounge.jump])
   const reactions = lounge.players.filter(p => p.id !== lounge.selfId && p.emote !== null)
   const location = !self ? '경기장 미리보기' : insideTunnel(self.x, self.z) ? '선수 입장 터널' :
     inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
@@ -165,7 +178,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
     <div className="stage">
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
-          <World players={lounge.players} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} resetView={resetView}
+          <World serverNow={lounge.serverNow} players={lounge.players} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} resetView={resetView}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>
         </Suspense>
       </div>
@@ -182,7 +195,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
           <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
         </div>
       </div>
-      {joined && !watching && !chat && !seat && <TouchPad input={input}/>}
+      {joined && !watching && !chat && !seat && <TouchPad input={input} jump={lounge.jump}/>}
       {joined && !watching && !chat && !more && (nearbySeat || seat) && <button className="glass-button seat-action" type="button"
         aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>
         <kbd aria-hidden="true">E</kbd>{seat ? '일어서기' : '앉기'}</button>}

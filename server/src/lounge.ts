@@ -6,7 +6,7 @@ import { MATCH } from '../../shared/match.js';
 import { CHEER_ZONE, isWalkable, MOVE_SPEED, spawnPosition } from '../../shared/movement.js';
 import { isSeatReachable, SEAT_BY_ID } from '../../shared/seats.js';
 import {
-  CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,
+  JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,
   type Pose, type ServerToClientEvents, type WatchRoom,
 } from '../../shared/protocol.js';
 import { createHttpServer } from './http.js';
@@ -162,11 +162,11 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       let player: Player;
       if (returning) {
         io.sockets.sockets.get(returning.id)?.disconnect(true);
-        player = { ...returning, id: socket.id, emote: null, emoteAt: 0 };
+        player = { ...returning, id: socket.id, jumpAt: null, emote: null, emoteAt: 0 };
       } else {
         const slot = room.nextSlot++;
         const start = request.direct === true ? terraceSpawn(room, slot) : spawnPosition(slot);
-        player = { id: socket.id, nickname, ...start, yaw: Math.PI, seatId: null,
+        player = { id: socket.id, nickname, ...start, yaw: Math.PI, jumpAt: null, seatId: null,
           color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0 };
       }
       room.players.set(socket.id, player);
@@ -182,9 +182,18 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     });
     socket.on('leave', () => leave(false));
     socket.on('disconnect', () => leave(true));
+    socket.on('jump', () => {
+      const player = room?.players.get(socket.id);
+      const at = now();
+      if (!room || !player || player.seatId ||
+          (player.jumpAt !== null && at - player.jumpAt < JUMP_DURATION_MS)) return;
+      player.jumpAt = at;
+      io.to(room.info.id).emit('jumped', player.id, at);
+    });
     socket.on('sit', id => {
       const player = room?.players.get(socket.id);
       if (!room || !player || player.seatId || !canChangeSeat()) return;
+      if (player.jumpAt !== null && now() - player.jumpAt < JUMP_DURATION_MS) return;
       const seat = SEAT_BY_ID.get(id);
       if (!seat || !isSeatReachable(seat, player.x, player.z)) {
         notice('의자에 조금 더 가까이 가 주세요.');

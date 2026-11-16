@@ -112,6 +112,9 @@ export function useLounge() {
       setJoining(false)
       setError('')
     })
+    connection.on('jumped', (id, at) => {
+      if (wanted.current) setPlayers(items => items.map(p => p.id === id ? { ...p, jumpAt: at } : p))
+    })
     connection.on('corrected', pose => {
       setCorrection(previous => ({ ...pose, sequence: (previous?.sequence ?? 0) + 1 }))
     })
@@ -186,6 +189,10 @@ export function useLounge() {
     if (socket.current?.connected && wanted.current) socket.current.emit('move', pose)
   }, [])
 
+  const jump = useCallback(() => {
+    if (socket.current?.connected && selfId) socket.current.emit('jump')
+  }, [selfId])
+
   const sit = useCallback((seatId: string) => {
     if (socket.current?.connected && selfId) {
       setError('')
@@ -212,5 +219,5 @@ export function useLounge() {
     }
   }
   return { status, room, expired, serverNow, players, selfId, nickname, joining, messages, error,
-    correction, join, leave, newRoom: leave, move, sit, stand, chat, emote }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote }
 }
