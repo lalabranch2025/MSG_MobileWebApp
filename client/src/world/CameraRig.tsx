@@ -48,9 +48,11 @@ const obstructions = [
   ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
 ];
 
-export function CameraRig({ pose, joined, overview, firstPerson, watching, orbitHeading, seat, jumpAt, serverNow }: {
+export function CameraRig({ pose, joined, overview, firstPerson, watching, orbitHeading, seat, jumpAt, serverNow,
+  touchSensitivity, boardLookRequest }: {
   pose: RefObject<Pose>; joined: boolean; overview: boolean; firstPerson: boolean; watching: boolean;
   orbitHeading: RefObject<number | null>; seat?: Seat; jumpAt: number | null; serverNow: () => number;
+  touchSensitivity: number; boardLookRequest: number;
 }) {
   const follow = joined && !overview;
   const eyes = follow && firstPerson;
@@ -66,7 +68,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   ], [seat]);
   const rig = useRef({
     mode: '', heading: Math.PI, pitch: 0, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
-    desiredZoom: 1, zoom: 1,
+    desiredZoom: 1, zoom: 1, boardDistance: 0,
     target: new Vector3(), hit: new Vector3(), projected: new Vector3(), ray: new Ray(),
   });
   // Returning to third person restores the chase camera. Focus viewing keeps the chosen angle.
@@ -74,14 +76,32 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
     orbitHeading.current = null;
     rig.current.elevation = defaultElevation;
     rig.current.pitch = 0;
+    rig.current.boardDistance = 0;
     return () => { orbitHeading.current = null; };
   }, [follow, eyes, orbitHeading]);
-  usePointerLook(canvas, follow && !watching, (dx, dy) => {
+  useLayoutEffect(() => { rig.current.boardDistance = 0; }, [seat]);
+  const lastBoardLook = useRef(boardLookRequest);
+  useLayoutEffect(() => {
+    if (lastBoardLook.current === boardLookRequest) return;
+    lastBoardLook.current = boardLookRequest;
+    if (!seat || !follow || watching) return;
+    const dx = boardCenter.x - seat.x, dz = boardCenter.z - seat.z;
+    const distance = Math.hypot(dx, dz);
+    orbitHeading.current = Math.atan2(dx, dz);
+    if (eyes) {
+      rig.current.pitch = Math.atan2(boardCenter.y - avatarEyeY(seat, null, serverNow), distance);
+    } else {
+      rig.current.elevation = defaultElevation;
+      rig.current.boardDistance = distance;
+    }
+  }, [boardLookRequest, seat, follow, watching, eyes, orbitHeading, serverNow]);
+  usePointerLook(canvas, follow && !watching, (dx, dy, pointerType) => {
     const rigState = rig.current;
-    const heading = (orbitHeading.current ?? rigState.heading) - dx * sensitivity;
+    const rate = sensitivity * (pointerType === 'touch' ? touchSensitivity : 1);
+    const heading = (orbitHeading.current ?? rigState.heading) - dx * rate;
     orbitHeading.current = Math.atan2(Math.sin(heading), Math.cos(heading));
-    if (eyes) rigState.pitch = MathUtils.clamp(rigState.pitch - dy * sensitivity, -1.35, 1.35);
-    else rigState.elevation = MathUtils.clamp(rigState.elevation + dy * sensitivity, -0.28, 1.04);
+    if (eyes) rigState.pitch = MathUtils.clamp(rigState.pitch - dy * rate, -1.35, 1.35);
+    else rigState.elevation = MathUtils.clamp(rigState.elevation + dy * rate, -0.28, 1.04);
   });
   useEffect(() => {
     if (watching) return;
@@ -160,8 +180,13 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
         // Leave headroom under the tunnel ceiling when the shortened arm lifts the view.
         const lift = Math.min(1.14 * compressed, Math.max(0, 2.83 + seatOffset - camera.position.y));
         camera.position.y += lift;
-        const ahead = 1.55 * (1 - compressed);
-        target.set(player.x + forwardX * ahead, 2.72 + seatOffset - 1.63 * compressed, player.z + forwardZ * ahead);
+        // The board becomes the orbit's reference point. A subsequent drag offsets it
+        // normally, and the same collision-safe camera arm remains behind the avatar.
+        const ahead = state.boardDistance || 1.55 * (1 - compressed);
+        const targetY = state.boardDistance
+          ? boardCenter.y - Math.tan(state.elevation - defaultElevation) * ahead
+          : 2.72 + seatOffset - 1.63 * compressed;
+        target.set(player.x + forwardX * ahead, targetY, player.z + forwardZ * ahead);
       }
       camera.lookAt(target);
     } else if (!follow && camera instanceof OrthographicCamera) {

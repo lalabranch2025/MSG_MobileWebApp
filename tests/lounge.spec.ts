@@ -209,10 +209,17 @@ test('모바일 터치 조작과 채팅 및 감정 표현을 다른 브라우저
     await expect(avatar(mobile, '응원단')).toBeVisible()
     const remote = avatar(peer, '터치팬')
     const start = await position(remote)
+    await expect(mobile.getByRole('group', { name: '이동 스틱', exact: true })).toBeVisible()
+    await mobile.getByRole('button', { name: '조작 설정', exact: true }).tap()
+    await mobile.getByLabel(/^이동 방식/).selectOption('buttons')
+    await mobile.getByLabel(/^이동 패드 위치/).selectOption('right')
+    await mobile.getByRole('button', { name: '가이드 닫기', exact: true }).tap()
+    await expect(mobile.getByRole('group', { name: '이동 스틱', exact: true })).toHaveCount(0)
     const right = mobile.getByRole('button', { name: '오른쪽으로 이동' })
     await right.scrollIntoViewIfNeeded()
     const box = await right.boundingBox()
     if (!box) throw new Error('터치 이동 버튼 위치를 찾을 수 없습니다.')
+    expect(box.x).toBeGreaterThan((await mobile.locator('canvas').boundingBox())!.width / 2)
     const session = await mobileContext.newCDPSession(mobile)
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],

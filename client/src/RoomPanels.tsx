@@ -3,6 +3,7 @@ import { CHAT_MAX, NICKNAME_MAX } from '../../shared/protocol'
 import { MATCH, scoreAt } from '../../shared/match'
 import { Crest, Icon } from './ClubGraphics'
 import type { Lounge } from './useLounge'
+import './friendLocator.css'
 
 export function MatchCard({ seconds, joined }: { seconds: number; joined: boolean }) {
   const [home, away] = scoreAt(seconds)
@@ -48,7 +49,7 @@ export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }
   </section>
 }
 
-export function RoomCard({ lounge }: { lounge: Lounge }) {
+export function RoomCard({ lounge, onLocate }: { lounge: Lounge; onLocate?: (playerId: string) => void }) {
   const [copy, setCopy] = useState<'idle' | 'done' | 'manual'>('idle')
   const linkField = useRef<HTMLInputElement>(null)
   const inviteURL = new URL('/', window.location.origin)
@@ -65,7 +66,17 @@ export function RoomCard({ lounge }: { lounge: Lounge }) {
   }, [copy])
   return <section className="card entry-card" aria-label="나의 관람방">
     <div className="card-head"><h2><Icon name="users" size={18}/> 나의 관람방</h2><span className="member-count">{lounge.players.length}명</span></div>
-    <ul className="members">{lounge.players.map(p => <li key={p.id}><i style={{ background: p.color }}/><span>{p.nickname}</span>{p.id === lounge.selfId && <small>나</small>}</li>)}</ul>
+    <ul className="members">{lounge.players.map(p => {
+      if (p.id === lounge.selfId || !onLocate) return <li key={p.id}><i style={{ background: p.color }}/><span>{p.nickname}</span>{p.id === lounge.selfId && <small>나</small>}</li>
+      const sameName = lounge.players.some(other => other.id !== p.id && other.id !== lounge.selfId && other.nickname === p.nickname)
+      const suffix = sameName ? '#' + (p.participantId ?? p.id).slice(-4) : undefined
+      return <li key={p.id} className="locatable-member">
+        <button type="button" className="locate-member" aria-label={p.nickname + ' 방향 찾기'} title={p.nickname + ' 방향 찾기'}
+          aria-description={suffix} onClick={() => onLocate(p.id)}>
+          <i style={{ background: p.color }}/><span>{p.nickname}</span>{suffix && <small>{suffix}</small>}<Icon name="pin" size={15}/>
+        </button>
+      </li>
+    })}</ul>
     <button className="primary-button" type="button" aria-label="초대 링크 복사" onClick={copyLink}><Icon name={copy === 'done' ? 'check' : 'link'} size={17}/>{copy === 'done' ? '링크를 복사했어요' : '초대 링크 복사'}</button>
     {copy === 'manual' && <label className="copy-field">아래 링크를 복사해 주세요<input value={link} readOnly ref={linkField} onClick={e => e.currentTarget.select()}/></label>}
     <button className="leave-button" type="button" aria-label="나가기" onClick={lounge.leave}><Icon name="exit" size={15}/> 관람방 나가기</button>

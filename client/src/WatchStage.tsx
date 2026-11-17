@@ -1,10 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { MATCH } from '../../shared/match'
-import type { Emote } from '../../shared/protocol'
+import type { Emote, Player } from '../../shared/protocol'
 import { inCheerZone, insideTunnel } from '../../shared/northEnd'
 import { nearestAvailableSeat, SEAT_BY_ID } from '../../shared/seats'
 import { Icon } from './ClubGraphics'
 import { ChatDrawer, VoiceSettings } from './RoomPanels'
+import { TouchMovement } from './TouchMovement'
+import type { TouchPreferences } from './TouchSettings'
 import type { Lounge } from './useLounge'
 import type { useMatchPlayback } from './useMatchPlayback'
 
@@ -12,36 +14,16 @@ const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
 const reactionLabels: Record<Emote, string> = { wave: '손을 흔들었어요', cheer: '응원했어요', heart: '하트를 보냈어요' }
 
-function TouchPad({ input, jump }: { jump: () => void; input: RefObject<{ x: number; z: number }> }) {
-  const stop = useCallback(() => { input.current = { x: 0, z: 0 } }, [input])
-  useEffect(() => {
-    window.addEventListener('blur', stop)
-    document.addEventListener('visibilitychange', stop)
-    return () => { stop(); window.removeEventListener('blur', stop); document.removeEventListener('visibilitychange', stop) }
-  }, [stop])
-  return <div className="touch-pad" aria-label="터치 이동">
-    <button type="button" style={{ gridArea: 'jump' }} onClick={jump}>점프</button>
-    {[
-      { label: '위로 이동', x: 0, z: -1, angle: 0, area: 'north' },
-      { label: '왼쪽으로 이동', x: -1, z: 0, angle: -90, area: 'west' },
-      { label: '아래로 이동', x: 0, z: 1, angle: 180, area: 'south' },
-      { label: '오른쪽으로 이동', x: 1, z: 0, angle: 90, area: 'east' },
-    ].map(dir => <button key={dir.area} type="button" aria-label={dir.label} style={{ gridArea: dir.area }}
-      onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); input.current = { x: dir.x, z: dir.z } }}
-      onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
-      <Icon name="up" size={19} style={{ transform: 'rotate(' + dir.angle + 'deg)' }}/>
-    </button>)}
-  </div>
-}
-
 function clockTime(s: number) {
   const time = Math.max(0, Math.floor(s))
   return Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0')
 }
 
-export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }: {
+export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, touch, guideOpen, focus, setFocus, locateRequest, locatedFriend }: {
   lounge: Lounge; playback: Playback; video: HTMLVideoElement | null; setVideo: (el: HTMLVideoElement | null) => void;
   ready: boolean; onReady: () => void
+  touch: TouchPreferences; guideOpen: boolean; focus: boolean; setFocus: (focus: boolean) => void
+  locateRequest: { playerId: string } | null; locatedFriend?: Player
 }) {
   const input = useRef({ x: 0, z: 0 })
   const stage = useRef<HTMLElement>(null)
@@ -53,7 +35,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const firstPerson = cameraView.selfId === lounge.selfId && cameraView.firstPerson
   const overview = cameraView.selfId === lounge.selfId && cameraView.overview
   const nextPerspective = firstPerson ? '3인칭' : '1인칭'
-  const [focus, setFocus] = useState(false)
+  const [boardLookRequest, setBoardLookRequest] = useState(0)
   const [expanded, setExpanded] = useState(false)
   const [chat, setChat] = useState(false)
   const [more, setMore] = useState(false)
@@ -125,7 +107,10 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   useEffect(() => { reveal(); return () => window.clearTimeout(timer.current) }, [reveal])
   useEffect(() => {
     if (!active) { setFocus(false); setChat(false); setMore(false); setVoiceSettingsOpen(false); setKeyboardUser(false) }
-  }, [active])
+  }, [active, setFocus])
+  useEffect(() => {
+    if (locateRequest) stage.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [locateRequest])
   useEffect(() => {
     const sync = () => setExpanded(document.fullscreenElement === stage.current)
     document.addEventListener('fullscreenchange', sync)
@@ -188,7 +173,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
     stage.current?.focus({ preventScroll: true })
   }
   return <section ref={stage} className={'world-card' + (expanded ? ' expanded' : '')}
-    data-view={watching ? 'focus' : 'world'} data-controls={shown ? 'shown' : 'hidden'} data-chat={chat && active ? 'open' : 'closed'}
+    data-view={watching ? 'focus' : 'world'} data-movement-side={touch.side} data-controls={shown ? 'shown' : 'hidden'} data-chat={chat && active ? 'open' : 'closed'}
     aria-label="공동관람 화면" tabIndex={-1}
     onPointerMove={e => { if (watching && e.pointerType === 'mouse') reveal() }}
     onPointerDown={() => setKeyboardUser(false)}
@@ -201,6 +186,8 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
           <World serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} overview={overview} firstPerson={firstPerson}
+            touchSensitivity={touch.sensitivity} boardLookRequest={boardLookRequest} previewSeat={!chat && !more && !voiceSettingsOpen && !guideOpen ? nearbySeat : undefined}
+            locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>
         </Suspense>
       </div>
@@ -210,7 +197,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
       <div className="stage-tools overlay-controls" inert={!shown} aria-hidden={!shown}>
         {watching ? <div className="play-title"><button className="glass-button back-button" type="button" aria-label="응원석으로" onClick={changeView}><Icon name="back"/><span>응원석으로</span></button>
           <div className="play-title-text"><strong>{MATCH.homeKo} · {MATCH.awayKo}</strong><small>가상 경기</small></div>
-        </div> : <span className="preview-tag"><i/>{seat?.label ?? location}</span>}
+        </div> : null}
         <div className="view-buttons">
           {joined && !watching && <button className="glass-button" type="button" disabled={!ready}
             aria-label={nextPerspective + '으로 전환'} title={nextPerspective + '으로 전환'}
@@ -222,10 +209,14 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
           <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
         </div>
       </div>
-      {joined && !watching && !chat && !seat && <TouchPad input={input} jump={lounge.jump}/>}
-      {joined && !watching && !chat && !more && (nearbySeat || seat) && <button className="glass-button seat-action" type="button"
-        aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>
-        <kbd aria-hidden="true">E</kbd>{seat ? '일어서기' : '앉기'}</button>}
+      {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && <TouchMovement input={input} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
+      {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat) && <div className="seat-action">
+        <button className="glass-button" type="button" aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'}
+          aria-description={seat?.label ?? nearbySeat?.label} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>
+          <kbd aria-hidden="true">E</kbd><span>{seat ? '일어서기' : '앉기'}{nearbySeat && <small>{nearbySeat.label.replace(' 응원석', '')}</small>}</span>
+        </button>
+        {seat && !overview && <button type="button" className="glass-button" onClick={() => setBoardLookRequest(n => n + 1)}>전광판 바라보기</button>}
+      </div>}
       {joined && !watching && !chat && worldNotice && <span className="world-notice" role="alert">{worldNotice}</span>}
       {active && (playback.blocked || playback.failed) && <div className="playback-prompt">
         {playback.failed && <span role="alert">경기 영상을 불러오지 못했어요.</span>}
@@ -270,5 +261,6 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
       </div>}
       {active && <VoiceSettings lounge={lounge} dialog={voiceDialog} onClose={() => setVoiceSettingsOpen(false)}/>}
     </div>
+    {!watching && <span className="preview-tag"><i/>{seat?.label ?? location}</span>}
   </section>
 }

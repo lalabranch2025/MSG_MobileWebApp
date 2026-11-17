@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { CanvasTexture, Mesh, SRGBColorSpace, VideoTexture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BOARD, CHEER_STANDS, KIOSK, TUNNEL } from '../../../shared/northEnd';
-import { SEATS } from '../../../shared/seats';
+import { SEATS, type Seat } from '../../../shared/seats';
 import { buildScenery } from './scenery';
 
 type Sign = 'board' | 'kiosk' | 'gate' | 'left-stand' | 'right-stand';
@@ -52,8 +52,8 @@ function signTexture(kind: Sign) {
   return texture;
 }
 
-export default function Lounge({ video, inRoom, onSit }: {
-  video: HTMLVideoElement | null; inRoom: boolean; onSit?: (id: string) => void;
+export default function Lounge({ video, inRoom, onSit, previewSeat }: {
+  video: HTMLVideoElement | null; inRoom: boolean; onSit?: (id: string) => void; previewSeat?: Seat;
 }) {
   const { scene } = useLoader(GLTFLoader, '/models/north-end.glb');
   const geometry = useMemo(buildScenery, []);
@@ -104,6 +104,10 @@ export default function Lounge({ video, inRoom, onSit }: {
       <meshStandardMaterial vertexColors roughness={0.97} flatShading />
     </mesh>
     <primitive object={concourse} position-x={TUNNEL.x} dispose={null} onClick={onSit ? pickChair : undefined} />
+    {previewSeat && <mesh position={[previewSeat.x, previewSeat.y + 0.035, previewSeat.z]} rotation-x={-Math.PI / 2}>
+      <ringGeometry args={[0.33, 0.39, 4, 1, Math.PI / 4]} />
+      <meshBasicMaterial color="#adf6ff" toneMapped={false} />
+    </mesh>}
     <mesh position={[TUNNEL.x, 4.44, TUNNEL.frontZ + 0.143]}>
       <planeGeometry args={[5.45, 0.4]} />
       <meshBasicMaterial map={signs.gate} toneMapped={false} />

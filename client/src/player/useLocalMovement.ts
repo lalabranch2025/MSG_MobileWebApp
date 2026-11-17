@@ -53,7 +53,9 @@ export function useLocalMovement({ self, selfId, enabled, input, correction, onM
       keys.current.add(e.code);
     }
     function up(e: KeyboardEvent) { keys.current.delete(e.code); }
-    function focus(e: FocusEvent) { if (isTyping(e.target)) clear(); }
+    function focus(e: FocusEvent) {
+      if (isTyping(e.target) || (e.target instanceof Element && e.target.closest('dialog[open], [role="dialog"][aria-modal="true"]'))) clear();
+    }
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', clear);

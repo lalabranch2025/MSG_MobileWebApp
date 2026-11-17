@@ -200,10 +200,12 @@ test('모바일에서 화면을 눌러 둘러보고, 이동 중에도 다른 손
     expect(await readActor(actor)).toEqual(origin)
     expect(await page.evaluate(() => window.scrollY)).toBe(originalScroll)
 
-    // Hold the movement pad first. The second contact on the world must still be able to look.
-    const pad = { ...await pointOn(page.getByRole('button', { name: '위로 이동' })), id: 1 }
+    // Hold the stick forwards. The second contact on the world must still be able to look.
+    const centre = { ...await pointOn(page.getByRole('group', { name: '이동 스틱', exact: true })), id: 1 }
+    const pad = { ...centre, y: centre.y - 26 }
     const beforeHeading = Math.atan2(origin.x - settled.x, origin.z - settled.z)
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pad] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [centre] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pad] })
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pad, look] })
     await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pad, horizontal] })
     await expect.poll(async () => {
@@ -228,6 +230,41 @@ test('모바일에서 화면을 눌러 둘러보고, 이동 중에도 다른 손
     await expect.poll(async () => Math.abs(await boardY() - beforeTilt)).toBeGreaterThan(0.12)
     await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).tap()
     await expect(canvas).toHaveAttribute('data-camera-mode', 'follow')
+    await session.detach()
+  } finally { await phone.close() }
+})
+
+test('모바일 스틱을 살짝 밀면 천천히 대각선으로 걷고 손을 떼거나 터치가 취소되면 멈춘다', async ({ browser, baseURL }) => {
+  const phone = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, baseURL })
+  try {
+    const page = await phone.newPage()
+    const canvas = await enterTerrace(page, '스틱팬')
+    await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).tap()
+    await expect(canvas).toHaveAttribute('data-camera-mode', 'first-person')
+    const actor = page.locator('[data-self="true"]')
+    await expect(actor).toHaveAttribute('data-x', /\d/)
+    const stick = page.getByRole('group', { name: '이동 스틱', exact: true })
+    await stick.scrollIntoViewIfNeeded()
+    const centre = await pointOn(stick)
+    const session = await phone.newCDPSession(page)
+    async function walk(pixels: number, release: 'touchEnd' | 'touchCancel') {
+      const start = await readActor(actor)
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [centre] })
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: centre.x + pixels, y: centre.y - pixels }] })
+      try { await page.waitForTimeout(600) }
+      finally { await session.send('Input.dispatchTouchEvent', { type: release, touchPoints: [] }) }
+      // Avatar labels expose the actual pose at ~10 Hz.
+      await page.waitForTimeout(200)
+      const stopped = await readActor(actor)
+      await page.waitForTimeout(200)
+      expect(await readActor(actor)).toEqual(stopped)
+      expect(stopped.x - start.x).toBeGreaterThan(0.12)
+      expect(start.z - stopped.z).toBeGreaterThan(0.12)
+      return Math.hypot(stopped.x - start.x, stopped.z - start.z)
+    }
+    const gentle = await walk(6, 'touchEnd')
+    const full = await walk(23, 'touchCancel')
+    expect(full).toBeGreaterThan(gentle * 2)
     await session.detach()
   } finally { await phone.close() }
 })
@@ -265,12 +302,14 @@ test('1인칭에서는 눈높이에서 둘러보고 착석하며 전경과 3인�
   } finally { await page.keyboard.up('KeyW') }
   expect((await readCamera(canvas)).z).toBeLessThan(turned.z)
 
-  const sit = page.getByRole('button', { name: '앉기', exact: true })
-  const seatTitle = await sit.getAttribute('title')
-  const seat = SEATS.find(item => item.label === seatTitle)
-  if (!seat) throw new Error('앉을 수 있는 의자를 찾을 수 없습니다.')
-  await sit.click()
+  await page.getByRole('button', { name: '앉기', exact: true }).click()
   await expect(page.getByRole('button', { name: '일어서기', exact: true })).toBeVisible()
+  // The final movement update can change the nearest chair before the click.
+  // The first-person camera must follow the seat actually confirmed by the server.
+  await expect(self).toHaveAttribute('data-seat-id', /.+/)
+  const seatId = await self.getAttribute('data-seat-id')
+  const seat = SEATS.find(item => item.id === seatId)
+  if (!seat) throw new Error('착석한 좌석을 찾을 수 없습니다.')
   await expect.poll(async () => {
     const position = await readCamera(canvas)
     return Math.hypot(position.x - seat.x, position.z - seat.z)

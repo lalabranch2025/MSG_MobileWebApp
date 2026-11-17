@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 export function usePointerLook(
-  canvas: HTMLCanvasElement, enabled: boolean, onDrag: (dx: number, dy: number) => void,
+  canvas: HTMLCanvasElement, enabled: boolean, onDrag: (dx: number, dy: number, pointerType: string) => void,
 ) {
   const callback = useRef(onDrag);
   useLayoutEffect(() => { callback.current = onDrag; }, [onDrag]);
@@ -43,7 +43,7 @@ export function usePointerLook(
       canvas.style.cursor = 'grabbing';
       x = event.clientX;
       y = event.clientY;
-      callback.current(dx, dy);
+      callback.current(dx, dy, event.pointerType);
     }
     function end(event: PointerEvent) {
       if (event.pointerId === pointer) {

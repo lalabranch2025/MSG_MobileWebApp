@@ -21,6 +21,23 @@ test('같은 방에서 PC 스페이스바와 모바일 점프 버튼의 이륙�
     }
     await page.locator('canvas').click({ position: { x: 140, y: 100 } })
     await Promise.all([observe(page, '데스크톱팬'), observe(mobile, '데스크톱팬'), page.keyboard.press('Space')])
-    await Promise.all([observe(page, '모바일팬'), observe(mobile, '모바일팬'), mobile.getByRole('button', { name: '점프', exact: true }).tap()])
+    const stick = mobile.getByRole('group', { name: '이동 스틱', exact: true })
+    await stick.scrollIntoViewIfNeeded()
+    const stickBox = await stick.boundingBox()
+    const jumpBox = await mobile.getByRole('button', { name: '점프', exact: true }).boundingBox()
+    if (!stickBox || !jumpBox) throw new Error('모바일 이동 스틱과 점프 버튼을 찾을 수 없습니다.')
+    const moving = { x: stickBox.x + stickBox.width * 0.7, y: stickBox.y + stickBox.height / 2, id: 1 }
+    const jumping = { x: jumpBox.x + jumpBox.width / 2, y: jumpBox.y + jumpBox.height / 2, id: 2 }
+    const session = await phone.newCDPSession(mobile)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [moving] })
+    try {
+      await Promise.all([
+        observe(page, '모바일팬'), observe(mobile, '모바일팬'),
+        session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [moving, jumping] }),
+      ])
+    } finally {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await session.detach()
+    }
   } finally { await phone.close() }
 })

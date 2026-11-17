@@ -129,7 +129,7 @@ test('모바일 가로 전체화면에서 채팅을 닫고 같은 영상을 계�
     await page.screenshot({path:info.outputPath('mobile-landscape.png')})
     await page.getByRole('button',{name:'전체 화면 닫기',exact:true}).tap()
     await page.getByRole('button',{name:'응원석으로',exact:true}).tap()
-    await expect(page.getByRole('button',{name:'위로 이동'})).toBeVisible()
+    await expect(page.getByRole('group',{name:'이동 스틱',exact:true})).toBeVisible()
   } finally { await ctx.close() }
 })
 
