@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
+import { useProximityVoice } from './useProximityVoice'
 import type {
   ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
@@ -53,6 +54,7 @@ export function useLounge() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [error, setError] = useState('')
   const [correction, setCorrection] = useState<(Pose & { sequence: number }) | null>(null)
+  const voice = useProximityVoice(socket, selfId, players)
 
   useEffect(() => {
     wanted.current = restoreTab()
@@ -169,6 +171,7 @@ export function useLounge() {
   }
 
   function leave() {
+    voice.stop()
     wanted.current = null
     persistIntent(null)
     setRoomUrl()
@@ -219,6 +222,6 @@ export function useLounge() {
       socket.current.emit('emote', kind)
     }
   }
-  return { status, room, expired, serverNow, players, selfId, nickname, joining, messages, error,
+  return { status, room, expired, serverNow, players, selfId, nickname, joining, messages, error, voice,
     correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote }
 }

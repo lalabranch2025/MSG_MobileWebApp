@@ -11,6 +11,7 @@ import {
   type Pose, type ServerToClientEvents, type WatchRoom,
 } from '../../shared/protocol.js';
 import { createHttpServer } from './http.js';
+import { createIceServers, RoomVoice } from './voice.js';
 
 const jerseys = ['#2a9778', '#e17458', '#507cac', '#b98740', '#966bb2', '#358d99'];
 const maxCredit = MOVE_SPEED * 0.45;
@@ -61,6 +62,7 @@ const retentionMs = 5 * 60_000;
 
 interface RoomState {
   info: WatchRoom;
+  voice: RoomVoice;
   players: Map<string, Player>;
   sessions: Map<string, { player: Player; restoreUntil: number }>;
   emptyUntil: number;
@@ -79,6 +81,7 @@ function terraceSpawn(room: RoomState, slot: number) {
 }
 
 export function createLounge(options: { clientOrigins?: string[]; now?: () => number } = {}) {
+  const iceServers = createIceServers();
   const http = createHttpServer();
   const origins = new Set(options.clientOrigins ?? []);
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
@@ -115,6 +118,8 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     const canMove = withinRate(24, 1000);
     const canChangeSeat = withinRate(8, 1000);
     const canNotify = withinRate(3, 1000);
+    const canEnableVoice = withinRate(6, 3000);
+    const canSignal = withinRate(256, 1000);
     let credit = maxCredit;
     let lastMove = performance.now();
     let ownKey: string | undefined;
@@ -125,6 +130,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     const notice = (message: string) => { if (canNotify()) socket.emit('notice', message); };
     const leave = (canRestore: boolean) => {
       if (!room || !ownKey) return;
+      room.voice.disable(socket.id);
       const session = room.sessions.get(ownKey);
       if (standingPose && session) Object.assign(session.player, standingPose, { seatId: null });
       standingPose = null;
@@ -155,7 +161,8 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         room = invited;
       } else {
         const info = { id: randomUUID(), matchId: MATCH.id, startedAt: now() };
-        room = { info, players: new Map(), sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false };
+        room = { info, voice: new RoomVoice(io, iceServers), players: new Map(),
+          sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false };
         rooms.set(info.id, room);
       }
       const saved = request.resumeKey ? room.sessions.get(request.resumeKey) : undefined;
@@ -183,6 +190,19 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     });
     socket.on('leave', () => leave(false));
     socket.on('disconnect', () => leave(true));
+    socket.on('voiceSet', (enabled, ack) => {
+      const player = room?.players.get(socket.id);
+      const accepted = Boolean(room && player && typeof enabled === 'boolean' && (!enabled || canEnableVoice()));
+      if (typeof ack === 'function') ack(accepted);
+      if (!accepted || !room || !player) return;
+      if (enabled) room.voice.enable(player, room.players);
+      else room.voice.disable(player.id);
+    });
+    socket.on('voiceSignal', (pairId, signal) => {
+      if (room && typeof pairId === 'string' && pairId.length === 36 && canSignal()) {
+        room.voice.relay(socket.id, pairId, signal);
+      }
+    });
     socket.on('jump', () => {
       const player = room?.players.get(socket.id);
       const at = now();
@@ -207,6 +227,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       standingPose = { x: player.x, z: player.z, yaw: player.yaw };
       const pose = { x: seat.x, z: seat.z, yaw: seat.yaw };
       Object.assign(player, pose, { seatId: seat.id });
+      room.voice.updatePosition(player, room.players);
       socket.emit('corrected', pose);
       room.dirty = true;
     });
@@ -214,6 +235,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       const player = room?.players.get(socket.id);
       if (!room || !player || !standingPose || !canChangeSeat()) return;
       Object.assign(player, standingPose, { seatId: null });
+      room.voice.updatePosition(player, room.players);
       socket.emit('corrected', standingPose);
       standingPose = null;
       credit = maxCredit;
@@ -237,6 +259,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       player.x = pose.x;
       player.z = pose.z;
       player.yaw = Math.atan2(Math.sin(pose.yaw), Math.cos(pose.yaw));
+      room.voice.updatePosition(player, room.players);
       room.dirty = true;
     });
     socket.on('chat', raw => {

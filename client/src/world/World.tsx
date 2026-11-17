@@ -2,8 +2,9 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, useRef, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
 import { SEAT_BY_ID } from '../../../shared/seats';
-import type { Player, Pose } from '../../../shared/protocol';
+import type { ChatMessage, Player, Pose } from '../../../shared/protocol';
 import { Avatar } from '../player/Avatar';
+import { useChatBubbles } from '../player/useChatBubbles';
 import { useLocalMovement } from '../player/useLocalMovement';
 import { CameraRig } from './CameraRig';
 import Lounge from './Lounge';
@@ -13,6 +14,7 @@ interface WorldProps {
   watching: boolean;
   serverNow: () => number;
   players: Player[];
+  messages: ChatMessage[];
   selfId: string | null;
   onMove: (pose: Pose) => void;
   onSit: (seatId: string) => void;
@@ -22,11 +24,12 @@ interface WorldProps {
   onReady?: () => void;
 }
 
-function Scene({ players, selfId, onMove, onSit, input, resetView, correction, onReady, labelLayer, video, watching, serverNow }:
+function Scene({ players, messages, selfId, onMove, onSit, input, resetView, correction, onReady, labelLayer, video, watching, serverNow }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const ready = useRef(false);
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const self = players.find(p => p.id === selfId);
+  const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
   const seat = self?.seatId ? SEAT_BY_ID.get(self.seatId) : undefined;
   const { pose, orbitHeading, updateMovement } = useLocalMovement({
     self, selfId, enabled: !watching && !seat, input, correction, onMove,
@@ -61,7 +64,7 @@ function Scene({ players, selfId, onMove, onSit, input, resetView, correction, o
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
     <Lounge video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} />
     {players.map(player => <Avatar key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
-      localPose={player.id === selfId ? pose : undefined} />)}
+      bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
   </>;
 }
 

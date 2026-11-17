@@ -1,9 +1,10 @@
 import { Html } from '@react-three/drei/web/Html.js';
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
-import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
-import { JUMP_DURATION_MS, type Player, type Pose } from '../../../shared/protocol';
+import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
+import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { SEAT_BY_ID } from '../../../shared/seats';
+import './chatBubble.css';
 
 const sphere = new SphereGeometry(1, 12, 9);
 const cube = new BoxGeometry(1, 1, 1);
@@ -18,8 +19,9 @@ function Part({ at, size, color, square = false }: { at: Point; size: Point; col
 }
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
-export function Avatar({ player, localPose, labelLayer, serverNow }: {
-  serverNow: () => number; player: Player; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
+const labelHeight = 2.1;
+export function Avatar({ player, bubble, localPose, labelLayer, serverNow }: {
+  serverNow: () => number; player: Player; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
 }) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
@@ -31,6 +33,8 @@ export function Avatar({ player, localPose, labelLayer, serverNow }: {
   const rightKnee = useRef<Group>(null!);
   const groundShadow = useRef<Mesh>(null!);
   const label = useRef<HTMLSpanElement>(null);
+  const bubbleAnchor = useRef<HTMLDivElement>(null);
+  const screenPosition = useRef(new Vector3());
   const seat = player.seatId ? SEAT_BY_ID.get(player.seatId) : undefined;
   // The bottom of the shorts is 0.40m above the model origin.
   const rootY = seat ? seat.y - 0.40 : 0.13;
@@ -38,7 +42,7 @@ export function Avatar({ player, localPose, labelLayer, serverNow }: {
   const animation = useRef({ gait: 0, walk: 0, sit: seat ? 1 : 0, labelledAt: -Infinity });
   // The server expires expressions for everyone, even if device clocks differ.
   const expression = player.emote;
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock, camera, size }, dt) => {
     const target = seat ?? localPose?.current ?? player;
     const g = root.current;
     const anim = animation.current;
@@ -80,6 +84,18 @@ export function Avatar({ player, localPose, labelLayer, serverNow }: {
       label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
       anim.labelledAt = t;
     }
+    if (bubble && bubbleAnchor.current) {
+      const projected = screenPosition.current.copy(g.position);
+      projected.y += labelHeight;
+      projected.project(camera);
+      const x = (projected.x + 1) * size.width / 2;
+      const y = (1 - projected.y) * size.height / 2;
+      const anchor = bubbleAnchor.current;
+      anchor.dataset.offscreen = String(x < 0 || x > size.width || y < 0 || y > size.height);
+      anchor.dataset.below = String(y < 85);
+      anchor.style.setProperty('--bubble-left-limit', (8 - x).toFixed(1) + 'px');
+      anchor.style.setProperty('--bubble-right-space', (size.width - x - 8).toFixed(1) + 'px');
+    }
   });
   const fur = '#c99565', muzzle = '#f3d2a6', ink = '#373a39', ivory = '#fff6de';
   return <group ref={root} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
@@ -113,14 +129,19 @@ export function Avatar({ player, localPose, labelLayer, serverNow }: {
         </group>
       </group>)}
     </group>
-    <Html portal={labelLayer} center position={[0, 2.1, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-      <span ref={label} data-player-id={player.id} data-self={!!localPose} data-emote={expression ?? ''} data-seat-id={seat?.id}
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
-          background: localPose ? '#163b34ed' : '#fffaf0ee', color: localPose ? '#fffbee' : '#25463e',
-          padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
-        {expression && <span aria-label={expression} style={{ fontSize: 14 }}>{EXPRESSIONS[expression]}</span>}
-        {player.nickname}
-      </span>
+    <Html portal={labelLayer} center position={[0, labelHeight, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+      <div ref={bubbleAnchor} className="avatar-label-anchor">
+        <span ref={label} data-player-id={player.id} data-self={!!localPose} data-emote={expression ?? ''} data-seat-id={seat?.id}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
+            background: localPose ? '#163b34ed' : '#fffaf0ee', color: localPose ? '#fffbee' : '#25463e',
+            padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
+          {expression && <span aria-label={expression} style={{ fontSize: 14 }}>{EXPRESSIONS[expression]}</span>}
+          {player.nickname}
+        </span>
+        {bubble && <div className="avatar-speech" aria-hidden="true">
+          <span className="avatar-speech-text">{bubble.text}</span>
+        </div>}
+      </div>
     </Html>
   </group>;
 }

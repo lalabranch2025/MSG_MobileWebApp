@@ -57,6 +57,9 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const active = Boolean(lounge.room)
   const watching = focus && active
   const joined = !!lounge.selfId
+  const voice = lounge.voice
+  const speaking = voice.status === 'on'
+  const micLabel = speaking ? '근거리 음성 끄기' : voice.status === 'requesting' ? '마이크 연결 취소' : '근거리 음성 켜기'
   const self = lounge.players.find(p => p.id === lounge.selfId)
   const seat = self?.seatId ? SEAT_BY_ID.get(self.seatId) : undefined
   const [worldNotice, setWorldNotice] = useState('')
@@ -101,7 +104,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const reactions = lounge.players.filter(p => p.id !== lounge.selfId && p.emote !== null)
   const location = !self ? '경기장 미리보기' : insideTunnel(self.x, self.z) ? '선수 입장 터널' :
     inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
-  const pinned = chat || more || keyboardUser || playback.blocked || playback.failed
+  const pinned = chat || more || keyboardUser || playback.blocked || playback.failed || voice.status === 'requesting' || Boolean(voice.error)
   const shown = !watching || controls || pinned
   const reveal = useCallback(() => {
     setControls(true)
@@ -179,7 +182,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
     <div className="stage">
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
-          <World serverNow={lounge.serverNow} players={lounge.players} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} resetView={resetView}
+          <World serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} resetView={resetView}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>
         </Suspense>
       </div>
@@ -217,7 +220,17 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
           <span className="play-clock">{clockTime(playback.seconds)} / {clockTime(MATCH.duration)}</span>
         </div>}
         <div className="control-row">
-          <button className="glass-button sound-button" type="button" aria-label={playback.muted ? '소리 켜기' : '음소거'} title={playback.muted ? '소리 켜기' : '음소거'} onClick={playback.toggleMute}><Icon name={playback.muted ? 'muted' : 'volume'}/></button>
+          <div className="audio-controls">
+            <button className="glass-button sound-button" type="button" aria-label={playback.muted ? '소리 켜기' : '음소거'} title={playback.muted ? '경기 소리 켜기' : '경기 음소거'} onClick={playback.toggleMute}><Icon name={playback.muted ? 'muted' : 'volume'}/></button>
+            <button className="glass-button mic-button" type="button" disabled={!joined}
+              aria-label={micLabel} aria-pressed={speaking} title={micLabel}
+              aria-description={speaking ? `연결된 주변 참가자 ${voice.connectedCount}명` : undefined}
+              onClick={() => { if (voice.status === 'requesting') voice.stop(); else voice.toggle(); reveal() }}>
+              <Icon name={speaking ? 'mic' : 'micOff'}/>
+              <span>{speaking ? `대화 ${voice.connectedCount}명` : voice.status === 'requesting' ? '연결 중' : '음성'}</span>
+            </button>
+            {voice.error && <p className="voice-error" role="alert">{voice.error}</p>}
+          </div>
           <div className="social-actions">
             <button className="glass-button" type="button" aria-label="감정 표현" title="감정 표현" aria-expanded={more} onClick={() => { setMore(!more); setChat(false) }}><Icon name="more"/></button>
             {more && <div className="reactions-menu">

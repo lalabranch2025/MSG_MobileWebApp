@@ -1,3 +1,5 @@
+import type { VoicePeer, VoiceSignal } from './voice.js';
+
 export const NICKNAME_MAX = 16;
 export const JUMP_DURATION_MS = 650;
 export const CHAT_MAX = 240;
@@ -51,6 +53,8 @@ export interface ClientToServerEvents {
   stand: () => void;
   chat: (text: string) => void;
   emote: (kind: Emote) => void;
+  voiceSet: (enabled: boolean, ack: (accepted: boolean) => void) => void;
+  voiceSignal: (pairId: string, signal: VoiceSignal) => void;
 }
 
 export interface ServerToClientEvents {
@@ -61,4 +65,7 @@ export interface ServerToClientEvents {
   corrected: (pose: Pose) => void;
   message: (message: ChatMessage) => void;
   notice: (text: string) => void;
+  voicePeer: (peer: VoicePeer) => void;
+  voicePeerLeft: (pairId: string) => void;
+  voiceSignal: (pairId: string, signal: VoiceSignal) => void;
 }

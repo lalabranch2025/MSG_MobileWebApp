@@ -3,6 +3,7 @@ import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MAX, NICKNAME_MAX } from '../shared/protocol.js';
 import type { ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
+import type { VoicePeer, VoiceSignal } from '../shared/voice.js';
 import { isWalkable } from '../shared/movement.js';
 import { inCheerZone } from '../shared/northEnd.js';
 import { isSeatReachable, nearestAvailableSeat, SEAT_BY_ID } from '../shared/seats.js';
@@ -49,6 +50,120 @@ describe('real lounge sockets', () => {
     socket.emit('join', { nickname, roomId, ...extra });
     return { socket, room, ...await joined };
   }
+
+  function observeVoice(socket: Client) {
+    const peers: VoicePeer[] = [];
+    const closed: string[] = [];
+    const signals: VoiceSignal[] = [];
+    socket.on('voicePeer', peer => peers.push(peer));
+    socket.on('voicePeerLeft', id => closed.push(id));
+    socket.on('voiceSignal', (_id, signal) => signals.push(signal));
+    return { peers, closed, signals };
+  }
+
+  function setVoice(socket: Client, enabled: boolean) {
+    return new Promise<boolean>(resolve => socket.emit('voiceSet', enabled, resolve));
+  }
+
+  it('pairs only nearby opted-in room members and relays validated signals to the paired socket', async () => {
+    const host = await enter('터널호스트');
+    const friend = await enter('터널친구', host.watch.id);
+    const distant = await enter('응원석', host.watch.id, { direct: true });
+    const outsider = await enter('다른방');
+    const observer = makeClient();
+    await new Promise<void>(resolve => observer.once('connect', resolve).connect());
+    const hostLog = observeVoice(host.socket);
+    const friendLog = observeVoice(friend.socket);
+    const farLog = observeVoice(distant.socket);
+    const outsideLog = observeVoice(outsider.socket);
+    expect(await setVoice(observer, true)).toBe(false);
+    for (const socket of [host.socket, distant.socket, outsider.socket]) expect(await setVoice(socket, true)).toBe(true);
+    expect(hostLog.peers).toHaveLength(0);
+    expect(await setVoice(friend.socket, true)).toBe(true);
+    await vi.waitFor(() => {
+      expect(friendLog.peers).toHaveLength(1);
+      expect(hostLog.peers).toHaveLength(1);
+    });
+    const id = friendLog.peers[0].pairId;
+    expect(hostLog.peers).toMatchObject([{ pairId: id, playerId: friend.self.id, initiator: false }]);
+    expect(friendLog.peers).toMatchObject([{ pairId: id, playerId: host.self.id, initiator: true }]);
+    const offer = { type: 'offer', sdp: 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n' } as const;
+    const answer = { ...offer, type: 'answer' } as const;
+    const ice = { type: 'candidate', candidate: { candidate: 'candidate:1 1 UDP 1 127.0.0.1 12345 typ host', sdpMid: '0' } } as const;
+    for (const unpaired of [distant.socket, outsider.socket]) {
+      unpaired.emit('voiceSignal', id, ice);
+      await new Promise(resolve => unpaired.emit('clock', resolve));
+    }
+    friend.socket.emit('voiceSignal', id, { type: 'offer', sdp: offer.sdp + 'm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' });
+    friend.socket.emit('voiceSignal', id, { type: 'candidate', candidate: { candidate: 'not an ICE candidate' } });
+    friend.socket.emit('voiceSignal', id, answer);
+    host.socket.emit('voiceSignal', id, offer);
+    friend.socket.emit('voiceSignal', id, offer);
+    host.socket.emit('voiceSignal', id, answer);
+    host.socket.emit('voiceSignal', id, ice);
+    await vi.waitFor(() => {
+      expect(hostLog.signals).toEqual([offer]);
+      expect(friendLog.signals).toEqual([answer, ice]);
+    });
+    expect(farLog).toEqual({ peers: [], closed: [], signals: [] });
+    expect(outsideLog).toEqual({ peers: [], closed: [], signals: [] });
+  });
+
+  it('tears down voice at the four-unit boundary and requires new consent after reconnect', async () => {
+    const host = await enter('가까운팬');
+    const friend = await enter('걸어가는팬', host.watch.id);
+    const hostLog = observeVoice(host.socket);
+    const friendLog = observeVoice(friend.socket);
+    await setVoice(host.socket, true);
+    await setVoice(friend.socket, true);
+    await vi.waitFor(() => expect(friendLog.peers).toHaveLength(1));
+    const first = friendLog.peers[0].pairId;
+    // A bad move is corrected without modifying either peer, then both walk within their travel credit.
+    const rejected = new Promise<Pose>(resolve => friend.socket.once('corrected', resolve));
+    friend.socket.emit('move', { ...friend.self, x: 20 });
+    await rejected;
+    expect(friendLog.closed).toEqual([]);
+    const leftX = 0.45;
+    host.socket.emit('move', { ...host.self, x: leftX });
+    friend.socket.emit('move', { ...friend.self, x: leftX + 4 });
+    await vi.waitFor(() => {
+      expect(friendLog.closed).toEqual([first]);
+      expect(hostLog.closed).toEqual([first]);
+    });
+    friend.socket.emit('move', { ...friend.self, x: leftX + 3.9 });
+    await vi.waitFor(() => expect(friendLog.peers).toHaveLength(2));
+    const second = friendLog.peers[1].pairId;
+    expect(second).not.toBe(first);
+    const ice = { type: 'candidate', candidate: { candidate: '', sdpMid: '0' } } as const;
+    friend.socket.emit('voiceSignal', first, ice);
+    friend.socket.emit('voiceSignal', second, ice);
+    await vi.waitFor(() => expect(hostLog.signals).toEqual([ice]));
+    friend.socket.disconnect();
+    await vi.waitFor(() => expect(hostLog.closed).toEqual([first, second]));
+    const returned = await enter('다시', host.watch.id, { resumeKey: friend.key });
+    expect(hostLog.peers).toHaveLength(2);
+    await setVoice(returned.socket, true);
+    await vi.waitFor(() => expect(hostLog.peers).toHaveLength(3));
+    await setVoice(returned.socket, false);
+    await vi.waitFor(() => expect(hostLog.closed).toHaveLength(3));
+    await setVoice(returned.socket, true);
+    await vi.waitFor(() => expect(hostLog.peers).toHaveLength(4));
+    returned.socket.emit('leave');
+    await vi.waitFor(() => expect(hostLog.closed).toHaveLength(4));
+  });
+
+  it('recomputes voice peers when sitting or standing moves a player across the radius', async () => {
+    const host = await enter('직행', undefined, { direct: true });
+    const friend = await enter('근처', host.watch.id, { direct: true });
+    const log = observeVoice(friend.socket);
+    await setVoice(host.socket, true);
+    await setVoice(friend.socket, true);
+    await vi.waitFor(() => expect(log.peers).toHaveLength(1));
+    host.socket.emit('sit', 'terrace-0-1-0');
+    await vi.waitFor(() => expect(log.closed).toEqual([log.peers[0].pairId]));
+    host.socket.emit('stand');
+    await vi.waitFor(() => expect(log.peers).toHaveLength(2));
+  });
 
   it('serves health and sends no private roster to a spectator', async () => {
     const health = await fetch(address + '/health');

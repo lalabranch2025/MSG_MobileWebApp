@@ -23,6 +23,20 @@ npm start
 
 `VITE_` 변수는 브라우저용 파일에 포함되므로 공개 가능한 값만 사용합니다. [환경 변수 예시](../.env.example)
 
+## 근거리 음성 테스트
+
+브라우저는 사용자가 음성 버튼을 누를 때 마이크 권한을 요청합니다. 한 PC에서 시험할 때는 `localhost` 또는 `127.0.0.1`로 열고 두 창을 같은 초대방에 입장시키세요. 서로 다른 기기는 앞단의 HTTPS 프록시를 통해 같은 주소로 접속합니다. 인증서는 두 기기에서 신뢰되고 접속한 호스트 이름과 일치해야 합니다.
+
+| Node 서버 환경 변수 | 용도 |
+| --- | --- |
+| `VOICE_STUN_URLS` | 브라우저가 외부에서 연결 가능한 주소를 찾도록 도울 STUN 서버 주소. 여러 개면 쉼표로 구분합니다. |
+| `VOICE_TURN_URLS` | 직접 연결이 어려울 때 음성을 중계할 TURN 서버 주소. 운영 중인 서버의 `turn:` 또는 `turns:` 주소를 씁니다. |
+| `VOICE_TURN_SECRET` | coturn의 `use-auth-secret` 방식에서 양 서버에 설정하는 동일한 비밀값. Node가 발급한 한 시간짜리 자격 증명만 브라우저로 전달됩니다. |
+
+모두 비워두면 브라우저는 중계 없이 직접 연결을 시도합니다. 서로 다른 네트워크의 시험에는 실제 도달 가능한 TURN 서비스와 자격 증명이 필요할 수 있습니다. 릴레이 동작을 확인하려면 Wi-Fi와 모바일 데이터에서 같은 방에 입장하고, 브라우저의 WebRTC 연결 통계에서 선택된 경로의 candidate type이 `relay`인지 확인합니다. [WebRTC TURN 안내](https://webrtc.org/getting-started/turn-server)
+
+두 사람 모두 음성을 켜고 가까워질 때 상대 숫자가 늘고 서로 들리는지, 한 사람이 터널로 가면 끊기는지 확인하세요. 경기 음소거·집중 보기 전환 후에도 상대가 들리는지, 마이크를 끄거나 나가면 전송이 멈추는지도 확인합니다.
+
 ## 공개 전 확인
 
 1. 오래 실행되는 Node 프로세스와 WebSocket을 지원하는 웹 서비스를 준비합니다. 한 인스턴스로 시작합니다. 호스팅을 결정할 때 예상 트래픽과 사용 시간에 맞춰 휴면 조건·재기동 시간·요금을 확인합니다. [Render 무료 운영 조건](https://render.com/docs/free) · [Render WebSocket](https://render.com/docs/websocket) · [Railway 요금](https://docs.railway.com/pricing/plans)
