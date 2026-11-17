@@ -1,5 +1,7 @@
 import type { VoicePeer, VoiceSignal } from '../../../shared/voice'
 
+type LinkAudio = { sendEnabled: boolean; receiveGain: number }
+
 // One server-issued pair represents one encounter. A fresh approach or rejoin
 // gets its own pair ID, so delayed signaling cannot affect the next call.
 export class VoiceLink {
@@ -18,7 +20,7 @@ export class VoiceLink {
     private peer: VoicePeer,
     microphone: MediaStreamTrack,
     private context: AudioContext,
-    initialGain: number,
+    initialAudio: LinkAudio,
     private send: (signal: VoiceSignal) => void,
     private changed: () => void,
     private failed: () => void,
@@ -29,8 +31,8 @@ export class VoiceLink {
       this.outgoing = microphone.clone()
       this.output = context.createGain()
       const output = this.output
-      output.gain.value = initialGain
-      this.setGain(initialGain)
+      output.gain.value = initialAudio.receiveGain
+      this.setAudio(initialAudio)
       output.connect(context.destination)
       this.timeout = window.setTimeout(failed, 40_000)
       this.pc.addTrack(this.outgoing, new MediaStream([this.outgoing]))
@@ -71,15 +73,15 @@ export class VoiceLink {
 
   get connected() { return this.pc.connectionState === 'connected' }
 
-  setGain(value: number) {
+  setAudio({ sendEnabled, receiveGain }: LinkAudio) {
     if (!this.outgoing || !this.output) return
-    this.outgoing.enabled = value > 0
+    this.outgoing.enabled = sendEnabled
     // Silence immediately at the boundary. Smooth the audible volume changes
     // between successive server positions to avoid clicks during movement.
     const now = this.context.currentTime
     this.output.gain.cancelScheduledValues(now)
-    if (value === 0) this.output.gain.setValueAtTime(0, now)
-    else this.output.gain.setTargetAtTime(value, now, 0.025)
+    if (receiveGain === 0) this.output.gain.setValueAtTime(0, now)
+    else this.output.gain.setTargetAtTime(receiveGain, now, 0.025)
   }
 
   private enqueue(action: () => Promise<void>) {

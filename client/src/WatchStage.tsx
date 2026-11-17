@@ -4,7 +4,7 @@ import type { Emote } from '../../shared/protocol'
 import { inCheerZone, insideTunnel } from '../../shared/northEnd'
 import { nearestAvailableSeat, SEAT_BY_ID } from '../../shared/seats'
 import { Icon } from './ClubGraphics'
-import { ChatDrawer } from './RoomPanels'
+import { ChatDrawer, VoiceSettings } from './RoomPanels'
 import type { Lounge } from './useLounge'
 import type { useMatchPlayback } from './useMatchPlayback'
 
@@ -46,12 +46,14 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const input = useRef({ x: 0, z: 0 })
   const stage = useRef<HTMLElement>(null)
   const chatTrigger = useRef<HTMLButtonElement>(null)
+  const voiceDialog = useRef<HTMLDialogElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const [resetView, setResetView] = useState(0)
   const [focus, setFocus] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [chat, setChat] = useState(false)
   const [more, setMore] = useState(false)
+  const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false)
   const [controls, setControls] = useState(true)
   const [keyboardUser, setKeyboardUser] = useState(false)
   const active = Boolean(lounge.room)
@@ -59,6 +61,11 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const joined = !!lounge.selfId
   const voice = lounge.voice
   const speaking = voice.status === 'on'
+  const mutedInRoom = lounge.players.filter(p => p.id !== lounge.selfId && voice.mutedParticipants.has(p.participantId ?? p.id)).length
+  const muteSummary = [
+    voice.micMuted && '내 마이크 음소거 중',
+    voice.incomingMuted ? '모든 참가자 음소거 중' : mutedInRoom > 0 && `참가자 ${mutedInRoom}명 음소거 중`,
+  ].filter(Boolean).join(', ')
   const micLabel = speaking ? '근거리 음성 끄기' : voice.status === 'requesting' ? '마이크 연결 취소' : '근거리 음성 켜기'
   const self = lounge.players.find(p => p.id === lounge.selfId)
   const seat = self?.seatId ? SEAT_BY_ID.get(self.seatId) : undefined
@@ -104,7 +111,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const reactions = lounge.players.filter(p => p.id !== lounge.selfId && p.emote !== null)
   const location = !self ? '경기장 미리보기' : insideTunnel(self.x, self.z) ? '선수 입장 터널' :
     inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
-  const pinned = chat || more || keyboardUser || playback.blocked || playback.failed || voice.status === 'requesting' || Boolean(voice.error)
+  const pinned = chat || more || voiceSettingsOpen || keyboardUser || playback.blocked || playback.failed || voice.status === 'requesting' || Boolean(voice.error)
   const shown = !watching || controls || pinned
   const reveal = useCallback(() => {
     setControls(true)
@@ -113,7 +120,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   }, [watching, pinned])
   useEffect(() => { reveal(); return () => window.clearTimeout(timer.current) }, [reveal])
   useEffect(() => {
-    if (!active) { setFocus(false); setChat(false); setMore(false); setKeyboardUser(false) }
+    if (!active) { setFocus(false); setChat(false); setMore(false); setVoiceSettingsOpen(false); setKeyboardUser(false) }
   }, [active])
   useEffect(() => {
     const sync = () => setExpanded(document.fullscreenElement === stage.current)
@@ -139,6 +146,13 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   function closeChat() {
     setChat(false)
     chatTrigger.current?.focus({ preventScroll: true })
+  }
+  function openVoiceSettings() {
+    input.current = { x: 0, z: 0 }
+    setChat(false)
+    setMore(false)
+    voiceDialog.current?.showModal()
+    setVoiceSettingsOpen(true)
   }
   useEffect(() => {
     const escape = (e: KeyboardEvent) => {
@@ -224,11 +238,15 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
             <button className="glass-button sound-button" type="button" aria-label={playback.muted ? '소리 켜기' : '음소거'} title={playback.muted ? '경기 소리 켜기' : '경기 음소거'} onClick={playback.toggleMute}><Icon name={playback.muted ? 'muted' : 'volume'}/></button>
             <button className="glass-button mic-button" type="button" disabled={!joined}
               aria-label={micLabel} aria-pressed={speaking} title={micLabel}
-              aria-description={speaking ? `연결된 주변 참가자 ${voice.connectedCount}명` : undefined}
+              aria-description={speaking ? [`연결된 주변 참가자 ${voice.connectedCount}명`, muteSummary].filter(Boolean).join(', ') : undefined}
               onClick={() => { if (voice.status === 'requesting') voice.stop(); else voice.toggle(); reveal() }}>
-              <Icon name={speaking ? 'mic' : 'micOff'}/>
+              <Icon name={speaking && !voice.micMuted ? 'mic' : 'micOff'}/>
               <span>{speaking ? `대화 ${voice.connectedCount}명` : voice.status === 'requesting' ? '연결 중' : '음성'}</span>
             </button>
+            <button className="glass-button voice-settings-trigger" type="button" aria-label="음성 설정"
+              title={muteSummary ? '음성 설정 · ' + muteSummary : '음성 설정'} aria-description={muteSummary || undefined}
+              data-muted={Boolean(muteSummary)} aria-haspopup="dialog" aria-expanded={voiceSettingsOpen} aria-controls="voice-settings"
+              onClick={openVoiceSettings}><Icon name="settings"/><span>음성 설정{muteSummary && <small>음소거 중</small>}</span></button>
             {voice.error && <p className="voice-error" role="alert">{voice.error}</p>}
           </div>
           <div className="social-actions">
@@ -241,6 +259,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
           </div>
         </div>
       </div>}
+      {active && <VoiceSettings lounge={lounge} dialog={voiceDialog} onClose={() => setVoiceSettingsOpen(false)}/>}
     </div>
   </section>
 }

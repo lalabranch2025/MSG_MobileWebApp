@@ -54,7 +54,7 @@ export function useLounge() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [error, setError] = useState('')
   const [correction, setCorrection] = useState<(Pose & { sequence: number }) | null>(null)
-  const voice = useProximityVoice(socket, selfId, players)
+  const voice = useProximityVoice(socket, selfId, players, room?.id ?? null)
 
   useEffect(() => {
     wanted.current = restoreTab()

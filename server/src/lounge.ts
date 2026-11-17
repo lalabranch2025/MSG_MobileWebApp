@@ -174,7 +174,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       } else {
         const slot = room.nextSlot++;
         const start = request.direct === true ? terraceSpawn(room, slot) : spawnPosition(slot);
-        player = { id: socket.id, nickname, ...start, yaw: Math.PI, jumpAt: null, seatId: null,
+        player = { id: socket.id, participantId: randomUUID(), nickname, ...start, yaw: Math.PI, jumpAt: null, seatId: null,
           color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0 };
       }
       room.players.set(socket.id, player);

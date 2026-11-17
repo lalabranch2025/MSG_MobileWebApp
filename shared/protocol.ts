@@ -14,6 +14,8 @@ export interface Pose {
 
 export interface Player extends Pose {
   id: string;
+  /** Public guest identity within the room, retained when a socket reconnects. */
+  participantId: string;
   jumpAt: number | null;
   seatId: string | null;
   nickname: string;

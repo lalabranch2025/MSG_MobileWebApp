@@ -6,7 +6,9 @@ import { VoiceLink } from './voice/VoiceLink'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 type Status = 'off' | 'requesting' | 'on'
-type Controls = { toggle: () => void; stop: () => void; updateGains: () => void }
+type Controls = { toggle: () => void; stop: () => void; updateAudio: () => void }
+type MuteSettings = { micMuted: boolean; incomingMuted: boolean; mutedParticipants: ReadonlySet<string> }
+const defaultMutes: MuteSettings = { micMuted: false, incomingMuted: false, mutedParticipants: new Set() }
 
 function microphoneError(error: unknown) {
   if (error instanceof DOMException) {
@@ -19,16 +21,29 @@ function microphoneError(error: unknown) {
 
 export function useProximityVoice(
   socketRef: RefObject<LoungeSocket | null>, selfId: string | null, players: Player[],
+  roomId: string | null,
 ) {
   const controls = useRef<Controls | null>(null)
   const roster = useRef(players)
+  const [mutes, setMutes] = useState(defaultMutes)
+  const preferences = useRef(defaultMutes)
   const [status, setStatus] = useState<Status>('off')
   const [error, setError] = useState('')
   const [connectedCount, setConnectedCount] = useState(0)
 
+  const applyMutes = useCallback((next: MuteSettings) => {
+    preferences.current = next
+    controls.current?.updateAudio()
+    setMutes(next)
+  }, [])
+
+  useEffect(() => {
+    applyMutes(defaultMutes)
+  }, [roomId, applyMutes])
+
   useEffect(() => {
     const socket = socketRef.current
-    if (!socket || !selfId) return
+    if (!socket || !selfId || !roomId) return
     let phase: Status = 'off'
     let attempt = 0
     let advertised = false
@@ -38,10 +53,15 @@ export function useProximityVoice(
 
     const refreshCount = () => setConnectedCount([...links.values()].filter(link => link.connected).length)
 
-    function gainFor(playerId: string) {
+    function audioFor(playerId: string) {
       const self = roster.current.find(player => player.id === selfId)
       const peer = roster.current.find(player => player.id === playerId)
-      return self && peer ? voiceGain(Math.hypot(peer.x - self.x, peer.z - self.z)) : 0
+      const gain = self && peer ? voiceGain(Math.hypot(peer.x - self.x, peer.z - self.z)) : 0
+      const { micMuted, incomingMuted, mutedParticipants } = preferences.current
+      return {
+        sendEnabled: gain > 0 && !micMuted,
+        receiveGain: peer && !incomingMuted && !mutedParticipants.has(peer.participantId ?? peer.id) ? gain : 0,
+      }
     }
 
     function stop(reason = '') {
@@ -87,6 +107,7 @@ export function useProximityVoice(
             microphone = stream
             const track = stream.getAudioTracks()[0]
             if (!track || track.readyState !== 'live') throw new Error('No live microphone')
+            track.enabled = !preferences.current.micMuted
             track.onended = () => stop('마이크 연결이 끊겼습니다. 다시 연결한 뒤 켜 주세요.')
           }
         })
@@ -121,7 +142,7 @@ export function useProximityVoice(
         setError('주변 참가자와 음성이 연결되지 않았습니다. 음성을 껐다가 다시 켜 주세요.')
       }
       try {
-        const link = new VoiceLink(peer, track, context, gainFor(peer.playerId),
+        const link = new VoiceLink(peer, track, context, audioFor(peer.playerId),
           signal => { if (socket?.connected && socket.id === selfId) socket.emit('voiceSignal', peer.pairId, signal) },
           refreshCount, failLink)
         links.set(peer.pairId, link)
@@ -137,7 +158,11 @@ export function useProximityVoice(
     controls.current = {
       toggle: () => { if (phase === 'off') void start(); else stop() },
       stop: reset,
-      updateGains: () => { for (const link of links.values()) link.setGain(gainFor(link.playerId)) },
+      updateAudio: () => {
+        const track = microphone?.getAudioTracks()[0]
+        if (track) track.enabled = !preferences.current.micMuted
+        for (const link of links.values()) link.setAudio(audioFor(link.playerId))
+      },
     }
     socket.on('voicePeer', addPeer)
     socket.on('voicePeerLeft', removePeer)
@@ -157,14 +182,29 @@ export function useProximityVoice(
       controls.current = null
       stop()
     }
-  }, [socketRef, selfId])
+  }, [socketRef, selfId, roomId])
 
   useEffect(() => {
     roster.current = players
-    controls.current?.updateGains()
+    controls.current?.updateAudio()
   }, [players])
 
   const toggle = useCallback(() => controls.current?.toggle(), [])
   const stop = useCallback(() => controls.current?.stop(), [])
-  return { status, error, connectedCount, toggle, stop }
+  const toggleMicMute = () => {
+    const current = preferences.current
+    applyMutes({ ...current, micMuted: !current.micMuted })
+  }
+  const toggleIncomingMute = () => {
+    const current = preferences.current
+    applyMutes({ ...current, incomingMuted: !current.incomingMuted })
+  }
+  const toggleParticipantMute = (participantId: string) => {
+    const current = preferences.current
+    const mutedParticipants = new Set(current.mutedParticipants)
+    if (mutedParticipants.has(participantId)) mutedParticipants.delete(participantId)
+    else mutedParticipants.add(participantId)
+    applyMutes({ ...current, mutedParticipants })
+  }
+  return { status, error, connectedCount, toggle, stop, ...mutes, toggleMicMute, toggleIncomingMute, toggleParticipantMute }
 }

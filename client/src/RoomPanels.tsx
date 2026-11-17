@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CHAT_MAX, NICKNAME_MAX } from '../../shared/protocol'
 import { MATCH, scoreAt } from '../../shared/match'
 import { Crest, Icon } from './ClubGraphics'
@@ -70,6 +70,37 @@ export function RoomCard({ lounge }: { lounge: Lounge }) {
     {copy === 'manual' && <label className="copy-field">아래 링크를 복사해 주세요<input value={link} readOnly ref={linkField} onClick={e => e.currentTarget.select()}/></label>}
     <button className="leave-button" type="button" aria-label="나가기" onClick={lounge.leave}><Icon name="exit" size={15}/> 관람방 나가기</button>
   </section>
+}
+
+function MuteButton({ label, name = label, color, muted, toggle }: {
+  label: string; name?: string; color?: string; muted: boolean; toggle: () => void
+}) {
+  return <button type="button" className="mute-option" aria-label={name} aria-pressed={muted} onClick={toggle}>
+    <span className="mute-label">{color && <i aria-hidden="true" style={{ background: color }}/>} {label}</span>
+    <span className="mute-state">{muted ? '음소거 중' : '허용'}</span>
+  </button>
+}
+
+export function VoiceSettings({ lounge, dialog, onClose }: {
+  lounge: Lounge; dialog: RefObject<HTMLDialogElement | null>; onClose: () => void
+}) {
+  const { voice } = lounge
+  const others = lounge.players.filter(p => p.id !== lounge.selfId)
+  return <dialog id="voice-settings" ref={dialog} className="voice-settings" aria-labelledby="voice-settings-title" onClose={onClose}>
+    <div className="card-head"><h2 id="voice-settings-title"><Icon name="settings"/> 음성 설정</h2>
+      <button type="button" className="icon-button" aria-label="음성 설정 닫기" onClick={() => dialog.current?.close()}><Icon name="close"/></button>
+    </div>
+    <MuteButton label="내 마이크 음소거" muted={voice.micMuted} toggle={voice.toggleMicMute}/>
+    <MuteButton label="모든 참가자 음소거" muted={voice.incomingMuted} toggle={voice.toggleIncomingMute}/>
+    <h3>참가자별 음소거</h3>
+    {voice.incomingMuted && <p>모든 참가자 음소거를 해제하면 아래 설정대로 들립니다.</p>}
+    {others.length === 0 && <p>아직 다른 참가자가 없습니다.</p>}
+    {others.map(p => {
+      const participantId = p.participantId ?? p.id
+      return <MuteButton key={participantId} label={p.nickname} name={p.nickname + ' 음소거'} color={p.color} muted={voice.mutedParticipants.has(participantId)}
+        toggle={() => voice.toggleParticipantMute(participantId)}/>
+    })}
+  </dialog>
 }
 
 export function ChatDrawer({ lounge, close }: { lounge: Lounge; close: () => void }) {

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 
-type SymbolName = 'world' | 'guide' | 'user' | 'users' | 'arrow' | 'enter' | 'keyboard' | 'chat' | 'expand' | 'shrink' | 'camera' | 'close' | 'ball' | 'pin' | 'send' | 'exit' | 'wave' | 'cheer' | 'heart' | 'up' | 'watch' | 'back' | 'volume' | 'muted' | 'mic' | 'micOff' | 'link' | 'check' | 'more'
+type SymbolName = 'world' | 'guide' | 'user' | 'users' | 'arrow' | 'enter' | 'keyboard' | 'chat' | 'expand' | 'shrink' | 'camera' | 'close' | 'ball' | 'pin' | 'send' | 'exit' | 'wave' | 'cheer' | 'heart' | 'up' | 'watch' | 'back' | 'volume' | 'muted' | 'mic' | 'micOff' | 'settings' | 'link' | 'check' | 'more'
 
 const paths: Record<SymbolName, ReactNode> = {
   world: <><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></>,
@@ -29,6 +29,7 @@ const paths: Record<SymbolName, ReactNode> = {
   muted: <><path d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 5 6m0-6-5 6"/></>,
   mic: <><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5m-3.5 0h7"/></>,
   micOff: <><path d="m3 3 18 18M9 9v2.5a3 3 0 0 0 4.8 2.4M15 9.5v-4a3 3 0 0 0-5.5-1.6M5.5 10.5v1A6.5 6.5 0 0 0 17 15.7M18.5 12v-1.5M12 18v3.5m-3.5 0h7"/></>,
+  settings: <><path d="M4 7h6m5 0h5M4 17h2m5 0h9"/><circle cx="12.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></>,
   link: <><path d="m9.5 14.5 5-5m-6.3 1.4-1.4 1.4a3.4 3.4 0 0 0 4.8 4.8l3.4-3.4m.8-.6 1.4-1.4a3.4 3.4 0 0 0-4.8-4.8L9 10.3"/></>,
   check: <path d="m4 12 5 5L20 6"/>,
   more: <><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></>,

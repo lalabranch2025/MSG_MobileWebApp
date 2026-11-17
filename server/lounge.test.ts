@@ -165,6 +165,21 @@ describe('real lounge sockets', () => {
     await vi.waitFor(() => expect(log.peers).toHaveLength(2));
   });
 
+  it('keeps a public identity on resume and distinguishes guests with the same nickname', async () => {
+    const host = await enter('팬');
+    const friend = await enter('팬', host.watch.id);
+    const id = friend.self.participantId;
+    expect(id).toBeTruthy();
+    expect(id).not.toBe(friend.key);
+    expect(id).not.toBe(host.self.participantId);
+    friend.socket.disconnect();
+    const returned = await enter('팬', host.watch.id, { resumeKey: friend.key });
+    expect(returned.self.id).not.toBe(friend.self.id);
+    expect(returned.self.participantId).toBe(id);
+    await vi.waitFor(() => expect(host.room.players.map(p => p.participantId).sort()).toEqual(
+      [id, host.self.participantId].sort()));
+  });
+
   it('serves health and sends no private roster to a spectator', async () => {
     const health = await fetch(address + '/health');
     expect(health.status).toBe(200);
