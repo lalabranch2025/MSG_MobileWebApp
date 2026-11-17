@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MATCH } from '../../shared/match'
-
-type Schedule = { id: string; matchId: string; startedAt: number }
+import type { WatchRoom } from '../../shared/protocol'
 
 // Shortest signed difference also works when one clock is just past kickoff.
 export function matchDrift(target: number, current: number) {
@@ -10,7 +9,7 @@ export function matchDrift(target: number, current: number) {
 }
 
 export function useMatchPlayback(
-  video: HTMLVideoElement | null, room: Schedule | null, serverNow: () => number, online: boolean,
+  video: HTMLVideoElement | null, room: WatchRoom | null, serverNow: () => number, online: boolean,
 ) {
   const [seconds, setSeconds] = useState(0)
   const [muted, setMuted] = useState(true)

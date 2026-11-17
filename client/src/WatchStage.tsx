@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { MATCH } from '../../shared/match'
 import type { Emote } from '../../shared/protocol'
-import { inCheerZone, insideTunnel } from '../../shared/movement'
+import { inCheerZone, insideTunnel } from '../../shared/northEnd'
 import { nearestAvailableSeat, SEAT_BY_ID } from '../../shared/seats'
 import { Icon } from './ClubGraphics'
-import { ChatDrawer, type Lounge } from './RoomPanels'
+import { ChatDrawer } from './RoomPanels'
+import type { Lounge } from './useLounge'
 import type { useMatchPlayback } from './useMatchPlayback'
 
 const World = lazy(() => import('./world/World'))
@@ -183,11 +184,11 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
         </Suspense>
       </div>
       <video ref={setVideo} className="broadcast-video" playsInline preload="metadata" disablePictureInPicture
-        aria-label="포레스트 FC 대 코랄 SC 가상 축구 경기" aria-hidden={!watching}/>
+        aria-label={`${MATCH.homeKo} 대 ${MATCH.awayKo} 가상 축구 경기`} aria-hidden={!watching}/>
       {watching && <button className="video-hit-area" type="button" aria-label="관람 조작 표시" onClick={reveal}/>}
       <div className="stage-tools overlay-controls" inert={!shown} aria-hidden={!shown}>
         {watching ? <div className="play-title"><button className="glass-button back-button" type="button" aria-label="응원석으로" onClick={changeView}><Icon name="back"/><span>응원석으로</span></button>
-          <div className="play-title-text"><strong>포레스트 FC · 코랄 SC</strong><small>가상 경기</small></div>
+          <div className="play-title-text"><strong>{MATCH.homeKo} · {MATCH.awayKo}</strong><small>가상 경기</small></div>
         </div> : <span className="preview-tag"><i/>{seat?.label ?? location}</span>}
         <div className="view-buttons">
           {!watching && <button className="glass-button" type="button" disabled={!ready} aria-label="카메라 시점 전환" title="카메라 시점 전환" onClick={() => setResetView(v => v + 1)}><Icon name="camera" size={19}/></button>}

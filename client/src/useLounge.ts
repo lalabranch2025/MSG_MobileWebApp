@@ -5,6 +5,7 @@ import type {
 } from '../../shared/protocol'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
+export type Lounge = ReturnType<typeof useLounge>
 type Status = 'connecting' | 'online' | 'offline'
 
 const sessionKey = 'sportverse.watch.session'

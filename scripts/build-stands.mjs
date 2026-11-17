@@ -4,7 +4,7 @@ import { BoxGeometry, BufferAttribute, Color, ExtrudeGeometry, Group, Mesh, Mesh
   MeshStandardMaterial, Shape, Vector3 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
-import { TUNNEL, CHEER_STANDS, CHEER_ZONE } from '../shared/movement.ts'
+import { TUNNEL, CHEER_STANDS, CHEER_ZONE } from '../shared/northEnd.ts'
 
 // GLTFExporter uses the browser's FileReader even when exporting geometry only.
 globalThis.FileReader = class {

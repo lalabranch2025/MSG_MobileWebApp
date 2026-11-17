@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BENCHES, BOARD, KIOSK, STAND, TREES } from '../../../shared/movement';
+import { BENCHES, BOARD, KIOSK, STAND, TREES } from '../../../shared/northEnd';
 
 const halfTurn = Math.PI / 2;
 const white = '#fff9df';

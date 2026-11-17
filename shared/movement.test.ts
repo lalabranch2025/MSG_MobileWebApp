@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHEER_STANDS, CHEER_ZONE, TUNNEL, inCheerZone, insideTunnel, isWalkable, moveWithinWorld, spawnPosition } from './movement.js';
+import { isWalkable, moveWithinWorld } from './movement.js';
+import { CHEER_STANDS, CHEER_ZONE, TUNNEL, inCheerZone, insideTunnel, spawnPosition } from './northEnd.js';
 
 describe('stadium walkout', () => {
   it('gives every tunnel spawn a continuous walk into the cheering bay', () => {

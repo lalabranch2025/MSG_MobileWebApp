@@ -4,9 +4,9 @@
 
 ## 어디서 이어갈지
 
-- 인수인계 시점의 작업 브랜치는 `feature/flat-jump`, 마지막 **게임 코드** 커밋은 `551acda`다. 이 커밋에 야간 터널, 초대방 공동관람, 드래그 시점, 휠 줌, 좌석 52개와 평지 점프가 모두 포함돼 있다.
-- 로컬에서 확인한 `main`은 `94167ad`다. 새 창에서 `git status -sb`와 `git log -3 --oneline`을 확인하고, 최신 게임을 이어갈 때는 `feature/flat-jump`를 기준으로 작업한다. `docs/SANSA-ANALYSIS.md`는 별도의 미추적 참고 문서다.
-- 마지막 게임 빌드는 성공했고 Vitest 21건, Playwright 12건이 통과했다. 점프는 Chrome 두 세션에서 PC 키 입력과 모바일 터치 입력 각각에 대해 양쪽 아바타의 이륙과 착지를 확인했다. Android·iPhone 실기기 결과와 최대 방 인원은 아직 기록되지 않았다.
+- 2026-11-17 구조 정리 작업은 `refactor/mvp-architecture`에서 이어간다. 이 브랜치는 `feature/flat-jump`의 `559289d`에서 시작했다. 원래 게임 버전(`551acda`)에는 야간 터널, 초대방 공동관람, 드래그 시점, 휠 줌, 좌석 52개와 평지 점프가 모두 포함돼 있다.
+- 새 창에서 `git status -sb`와 `git log -3 --oneline`으로 현재 작업을 확인한다. 구조 정리 전 로컬 `main`은 `94167ad`였다. `docs/SANSA-ANALYSIS.md`는 별도의 미추적 참고 문서다.
+- 브라우저·서버 검증 기록은 [진행표](PROGRESS.md)를 따른다. Android·iPhone 실기기 결과와 최대 방 인원은 아직 기록되지 않았다.
 - 인계하면서 PC 미리보기와 Wi-Fi 테스트 서버를 종료했다. 다음 공동 테스트 때는 새 방에서 초대 링크를 발급한다. 방은 서버 메모리에 있으므로 이전 방 QR은 재사용할 수 없다.
 
 ## 다음 창에서 맡을 작업
@@ -23,8 +23,8 @@
 
 | 작업 대상 | 먼저 볼 파일 |
 | --- | --- |
-| 키보드·터치 입력, 착석, 집중 보기 | [WatchStage.tsx](../client/src/WatchStage.tsx), [World.tsx](../client/src/world/World.tsx) |
-| 점프·착석 자세, 카메라 | [Avatar.tsx](../client/src/world/Avatar.tsx), [CameraRig.tsx](../client/src/world/CameraRig.tsx) |
+| 키보드·터치 이동, 착석, 집중 보기 | [useLocalMovement.ts](../client/src/player/useLocalMovement.ts), [WatchStage.tsx](../client/src/WatchStage.tsx) |
+| 점프·착석 자세, 카메라 | [Avatar.tsx](../client/src/player/Avatar.tsx), [CameraRig.tsx](../client/src/world/CameraRig.tsx) |
 | 방별 상태와 서버 검증 | [protocol.ts](../shared/protocol.ts), [lounge.ts](../server/src/lounge.ts), [useLounge.ts](../client/src/useLounge.ts) |
 | 두 사용자의 점프·착석 재현 | [jump.spec.ts](../tests/jump.spec.ts), [seating.spec.ts](../tests/seating.spec.ts) |
 

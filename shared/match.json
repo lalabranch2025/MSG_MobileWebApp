@@ -4,5 +4,7 @@
   "goalAt": 40,
   "src": "/media/north-end-derby.mp4",
   "home": "FOREST FC",
-  "away": "CORAL SC"
+  "away": "CORAL SC",
+  "homeKo": "포레스트 FC",
+  "awayKo": "코랄 SC"
 }

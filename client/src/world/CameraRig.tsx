@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Ray, Vector3 } from 'three';
-import { BENCHES, BOARD, CHEER_STANDS, KIOSK, STAND, TREES, TUNNEL } from '../../../shared/movement';
+import { BENCHES, BOARD, CHEER_STANDS, KIOSK, STAND, TREES, TUNNEL } from '../../../shared/northEnd';
 import type { Pose } from '../../../shared/protocol';
 import { SEATS, type Seat } from '../../../shared/seats';
 import { useMouseOrbit } from './useMouseOrbit';

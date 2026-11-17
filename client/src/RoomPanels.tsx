@@ -2,18 +2,16 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CHAT_MAX, NICKNAME_MAX } from '../../shared/protocol'
 import { MATCH, scoreAt } from '../../shared/match'
 import { Crest, Icon } from './ClubGraphics'
-import type { useLounge } from './useLounge'
-
-export type Lounge = ReturnType<typeof useLounge>
+import type { Lounge } from './useLounge'
 
 export function MatchCard({ seconds, joined }: { seconds: number; joined: boolean }) {
   const [home, away] = scoreAt(seconds)
   return <section className="card match-card" aria-labelledby="match-title">
     <div className="card-head"><h2 id="match-title"><Icon name="ball" size={17}/> 매치 센터</h2><span className="demo-label">가상 경기</span></div>
-    <div className="scoreboard" aria-label={'포레스트 FC ' + home + ' 대 ' + away + ' 코랄 SC'} data-home={home} data-away={away}>
-      <div className="team"><Crest/><strong>FOREST FC</strong></div>
+    <div className="scoreboard" aria-label={`${MATCH.homeKo} ${home} 대 ${away} ${MATCH.awayKo}`} data-home={home} data-away={away}>
+      <div className="team"><Crest/><strong>{MATCH.home}</strong></div>
       <div className="score"><b>{home}</b><span>:</span><b>{away}</b></div>
-      <div className="team"><Crest coral/><strong>CORAL SC</strong></div>
+      <div className="team"><Crest coral/><strong>{MATCH.away}</strong></div>
     </div>
     <div className="match-foot"><span className="match-state"><i/>{joined ? '경기 진행 중' : '입장 대기'}</span><span>{MATCH.duration}초 데모 경기</span></div>
   </section>

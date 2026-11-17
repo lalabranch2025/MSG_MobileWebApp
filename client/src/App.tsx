@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { MATCH } from '../../shared/match'
 import { Brand, Icon } from './ClubGraphics'
 import { GuestEntry, MatchCard, RoomCard } from './RoomPanels'
 import { WatchStage } from './WatchStage'
@@ -30,7 +31,7 @@ export default function App() {
         <article className="match-surface">
           <WatchStage lounge={lounge} playback={playback} video={video} setVideo={setVideo} ready={ready} onReady={onReady}/>
           <div className="world-caption">
-            <div className="fixture-line"><span className="football-tile"><Icon name="ball" size={24}/></span><div><p className="competition">풋볼 클럽하우스</p><h2>포레스트 FC <span>vs</span> 코랄 SC</h2></div></div>
+            <div className="fixture-line"><span className="football-tile"><Icon name="ball" size={24}/></span><div><p className="competition">풋볼 클럽하우스</p><h2>{MATCH.homeKo} <span>vs</span> {MATCH.awayKo}</h2></div></div>
             <span className="event-type"><Icon name="watch" size={15}/> 공동관람</span>
           </div>
         </article>

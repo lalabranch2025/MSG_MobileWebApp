@@ -3,7 +3,8 @@ import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MAX, NICKNAME_MAX } from '../shared/protocol.js';
 import type { ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
-import { inCheerZone, isWalkable } from '../shared/movement.js';
+import { isWalkable } from '../shared/movement.js';
+import { inCheerZone } from '../shared/northEnd.js';
 import { isSeatReachable, nearestAvailableSeat, SEAT_BY_ID } from '../shared/seats.js';
 import { createLounge } from './src/lounge.js';
 

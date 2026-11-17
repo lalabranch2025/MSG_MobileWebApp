@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test'
-import { BOARD, CHEER_ZONE, TUNNEL } from '../shared/movement'
+import { BOARD, CHEER_ZONE, TUNNEL } from '../shared/northEnd'
 
 async function enter(page: Page, name: string, url = '/') {
   await page.goto(url)
@@ -111,7 +111,12 @@ test('두 브라우저에서 이동, 채팅, 응원, 퇴장을 공유한다', as
   const errors: string[] = []
   try {
     const peer = await second.newPage()
-    for (const tab of [page, peer]) tab.on('pageerror', error => errors.push(error.message))
+    for (const tab of [page, peer]) {
+      tab.on('pageerror', error => errors.push(error.message))
+      tab.on('console', message => {
+        if (message.type() === 'error') errors.push(message.text())
+      })
+    }
     await page.goto('/')
     await expect(page.getByRole('button', { name: '라운지 입장', exact: true })).toBeEnabled()
     await expect(page.locator('canvas')).toBeVisible()

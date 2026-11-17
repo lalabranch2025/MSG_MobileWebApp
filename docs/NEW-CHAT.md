@@ -2,7 +2,7 @@
 
 ```text
 이 PC의 E:\쿠팡플레이 메타버스\sportverse에서 기존 SportVerse 게임 개발을 이어가줘.
-AGENTS.md, docs/HANDOFF.md, docs/PROGRESS.md를 읽고 git status -sb와 git log -3 --oneline으로 현재 작업을 확인해줘. 최신 게임 코드의 기준은 feature/flat-jump의 551acda야. 이후 커밋과 미추적 파일도 보존해줘.
+AGENTS.md, docs/HANDOFF.md, docs/PROGRESS.md를 읽고 git status -sb와 git log -3 --oneline으로 현재 작업을 확인해줘. 2026-11-17의 구조 정리는 refactor/mvp-architecture 브랜치에 있어. 코드 책임과 확장 위치는 docs/ARCHITECTURE.md에 정리했어. 이후 커밋과 미추적 파일도 보존해줘.
 
 이번 창에서 내가 지정한 작업을 우선해줘. 별도 지시가 없으면 Issue #1의 Android·iPhone 실기기 공동관람 테스트부터 이어가자. 두 기기가 준비되면 같은 방에서 점프·착석·응원·집중 보기 복귀를 확인할 수 있게 도와줘. 실기기 결과는 내가 실제로 확인한 내용만 기록해줘.
 

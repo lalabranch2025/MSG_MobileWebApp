@@ -2,7 +2,7 @@ import { useLoader, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, Mesh, SRGBColorSpace, VideoTexture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BOARD, CHEER_STANDS, KIOSK, TUNNEL } from '../../../shared/movement';
+import { BOARD, CHEER_STANDS, KIOSK, TUNNEL } from '../../../shared/northEnd';
 import { SEATS } from '../../../shared/seats';
 import { buildScenery } from './scenery';
 

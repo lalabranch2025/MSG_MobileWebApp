@@ -3,7 +3,8 @@ import type { IncomingMessage } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { Server } from 'socket.io';
 import { MATCH } from '../../shared/match.js';
-import { CHEER_ZONE, isWalkable, MOVE_SPEED, spawnPosition } from '../../shared/movement.js';
+import { isWalkable, MOVE_SPEED } from '../../shared/movement.js';
+import { CHEER_ZONE, spawnPosition } from '../../shared/northEnd.js';
 import { isSeatReachable, SEAT_BY_ID } from '../../shared/seats.js';
 import {
   JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,

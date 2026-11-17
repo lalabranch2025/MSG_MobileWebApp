@@ -8,18 +8,22 @@
 
 | 위치 | 역할 |
 | --- | --- |
-| client/src/App.tsx, styles.css | 입장, 채팅, 참가자, 터치 버튼, 반응형 레이아웃 |
-| client/src/world/ | Three.js 기본 도형, React Three Fiber 카메라, 아바타와 이동 |
+| client/src/App.tsx, RoomPanels.tsx, WatchStage.tsx, styles.css | 화면 조립, 입장·초대·채팅, 관람 조작·터치 버튼, 반응형 레이아웃 |
+| client/src/world/ | Three.js 경기장, 조명·카메라, 장면 조립 |
+| client/src/player/ | 내 이동 입력과 서버 보정, 내 아바타와 다른 참가자의 자세 표현 |
 | client/public/models/, scripts/build-stands.mjs | 터널·응원석 GLB와 재생성용 원본 코드 |
 | client/src/useLounge.ts | Socket.IO 연결, 재입장, UI 상태 |
+| client/src/useMatchPlayback.ts, shared/match.json | 공통 경기 정의와 방 시각에 맞춘 영상 재생 |
 | server/src/ | Node HTTP, 배포 파일 제공, 메모리 월드와 이벤트 검증 |
-| shared/ | 이벤트·자료형, 이동 속도·충돌 범위·생성 위치 |
+| shared/protocol.ts, northEnd.ts, movement.ts, seats.ts | 통신 규격, 경기장 배치, 이동·충돌 계산, 좌석 정의 |
 | server/, tests/ | Vitest 서버 테스트, Playwright 브라우저 수용 테스트 |
-| docs/, .github/ | 진행표·범위와 GitHub 작업 양식 |
+| docs/, .github/ | 구조·진행표·개발 계획, GitHub 이슈 양식 및 자동 검사 |
 
 ## 실행과 검증
 
 루트에서 Node 22.13 이상과 npm을 사용한다. 처음에는 `npm ci`, 개발할 때는 `npm run dev`, 검증할 때는 `npm test`와 `npm run build`를 실행한다. 브라우저 흐름을 변경하면 빌드 후 `npm run test:e2e`도 실행한다. 브라우저 설치와 운영 빌드 실행은 [README](README.md)를 따른다.
+
+완료 여부는 변경한 흐름에서 판단한다. 예를 들어 좌석을 바꾸면 두 사람이 같은 자리를 요청했을 때 한 사람만 앉고 다른 화면에도 그 결과가 보여야 한다. 실행한 환경과 통과·실패를 [진행표](docs/PROGRESS.md)에 기록한다. GitHub CI는 `main` 대상 PR 및 `main` 갱신에서 단위·서버 테스트와 빌드를 실행하도록 구성했다.
 
 ## 현재 기능과 진행 중인 일
 
@@ -29,7 +33,7 @@
 
 - 기존 사용 흐름을 보존하고 한 번에 한 기능을 변경한다. 중요한 상태 전이와 좌표 규칙에 짧은 설명을 남긴다. 오류는 원인을 확인하고 해당 경로에서 고친 뒤 재검증한다.
 - 클라이언트에는 React·TypeScript·Vite·Three.js·React Three Fiber·Drei를, 서버에는 Node·TypeScript·Socket.IO를 쓴다. 새 의존성이나 저장소는 현재 문제에 필요할 때만 추가한다.
-- 공간 지형을 바꾸면 `shared/movement.ts`의 충돌 범위도 맞춘다. 클라이언트 예측과 서버 검증의 속도·경계가 일치해야 한다.
+- 공간 지형을 바꾸면 `shared/northEnd.ts`의 배치·생성 위치·장애물과 모델을 맞춘다. 이동 계산은 `shared/movement.ts`에서 클라이언트와 서버가 함께 사용한다.
 - 의자를 옮길 때는 `shared/seats.ts`의 좌표·좌판 높이·방향도 갱신한다. 서버의 점유 검증과 클라이언트의 착석 자세는 이 목록을 함께 사용한다.
 - 이벤트를 변경할 때는 `shared/protocol.ts`, 송신자·수신자, 입력 제한을 함께 확인한다. 사용자 텍스트는 React 텍스트 노드로 표시한다.
 - 멀티플레이는 두 독립 브라우저에서 서로의 아바타, 이동, 채팅, 퇴장을 확인한다. 구현과 테스트 결과를 분리해 진행표에 남긴다. 실행하지 않은 경로는 미검증으로 표시한다.

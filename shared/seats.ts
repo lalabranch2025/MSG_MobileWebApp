@@ -1,4 +1,4 @@
-import { BENCHES, CHEER_STANDS, STAND } from './movement.js';
+import { BENCHES, CHEER_STANDS, STAND } from './northEnd.js';
 import type { Pose } from './protocol.js';
 
 export interface Seat extends Pose {
