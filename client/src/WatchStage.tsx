@@ -48,7 +48,11 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
   const chatTrigger = useRef<HTMLButtonElement>(null)
   const voiceDialog = useRef<HTMLDialogElement>(null)
   const timer = useRef<number | undefined>(undefined)
-  const [resetView, setResetView] = useState(0)
+  const [cameraView, setCameraView] = useState({ selfId: lounge.selfId, overview: false, firstPerson: false })
+  // A new avatar starts in third person, even if its guest preview used a different camera.
+  const firstPerson = cameraView.selfId === lounge.selfId && cameraView.firstPerson
+  const overview = cameraView.selfId === lounge.selfId && cameraView.overview
+  const nextPerspective = firstPerson ? '3인칭' : '1인칭'
   const [focus, setFocus] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [chat, setChat] = useState(false)
@@ -196,7 +200,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
     <div className="stage">
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
-          <World serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} resetView={resetView}
+          <World serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} overview={overview} firstPerson={firstPerson}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>
         </Suspense>
       </div>
@@ -208,7 +212,12 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady }
           <div className="play-title-text"><strong>{MATCH.homeKo} · {MATCH.awayKo}</strong><small>가상 경기</small></div>
         </div> : <span className="preview-tag"><i/>{seat?.label ?? location}</span>}
         <div className="view-buttons">
-          {!watching && <button className="glass-button" type="button" disabled={!ready} aria-label="카메라 시점 전환" title="카메라 시점 전환" onClick={() => setResetView(v => v + 1)}><Icon name="camera" size={19}/></button>}
+          {joined && !watching && <button className="glass-button" type="button" disabled={!ready}
+            aria-label={nextPerspective + '으로 전환'} title={nextPerspective + '으로 전환'}
+            onClick={() => setCameraView({ selfId: lounge.selfId, overview: false, firstPerson: !firstPerson })}>{nextPerspective}</button>}
+          {!watching && <button className="glass-button" type="button" disabled={!ready} aria-label="카메라 시점 전환"
+            title={joined ? overview ? '아바타 시점으로 돌아가기' : '경기장 전경 보기' : '미리보기 시점 전환'}
+            onClick={() => setCameraView({ selfId: lounge.selfId, overview: !overview, firstPerson })}><Icon name="camera" size={19}/></button>}
           {active && !watching && <button className="glass-button mode-switch" type="button" onClick={changeView}><Icon name="watch" size={18}/> 집중 보기</button>}
           <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
         </div>

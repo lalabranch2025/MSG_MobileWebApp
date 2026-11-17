@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
-import { SEAT_BY_ID } from '../../../shared/seats';
+import { SEAT_BY_ID, type Seat } from '../../../shared/seats';
 import './chatBubble.css';
 
 const sphere = new SphereGeometry(1, 12, 9);
@@ -20,8 +20,22 @@ function Part({ at, size, color, square = false }: { at: Point; size: Point; col
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
 const labelHeight = 2.1;
-export function Avatar({ player, bubble, localPose, labelLayer, serverNow }: {
+const eyeOffset = 1.462;
+
+// The bottom of the shorts is 0.40m above the model origin.
+function modelBaseY(seat?: Seat) { return seat ? seat.y - 0.40 : 0.13; }
+function jumpHeight(jumpAt: number | null, serverNow: () => number) {
+  if (jumpAt === null) return 0;
+  const phase = MathUtils.clamp((serverNow() - jumpAt) / JUMP_DURATION_MS, 0, 1);
+  return 4 * 0.85 * phase * (1 - phase);
+}
+export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, serverNow: () => number) {
+  return modelBaseY(seat) + eyeOffset + (seat ? 0 : jumpHeight(jumpAt, serverNow));
+}
+
+export function Avatar({ player, bubble, localPose, labelLayer, serverNow, hidden = false }: {
   serverNow: () => number; player: Player; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
+  hidden?: boolean;
 }) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
@@ -36,8 +50,7 @@ export function Avatar({ player, bubble, localPose, labelLayer, serverNow }: {
   const bubbleAnchor = useRef<HTMLDivElement>(null);
   const screenPosition = useRef(new Vector3());
   const seat = player.seatId ? SEAT_BY_ID.get(player.seatId) : undefined;
-  // The bottom of the shorts is 0.40m above the model origin.
-  const rootY = seat ? seat.y - 0.40 : 0.13;
+  const rootY = modelBaseY(seat);
   const initial = useRef({ x: player.x, y: rootY, z: player.z, yaw: player.yaw });
   const animation = useRef({ gait: 0, walk: 0, sit: seat ? 1 : 0, labelledAt: -Infinity });
   // The server expires expressions for everyone, even if device clocks differ.
@@ -52,9 +65,8 @@ export function Avatar({ player, bubble, localPose, labelLayer, serverNow }: {
     const alpha = localPose && !seat && anim.sit < 0.01 ? 1 : 1 - Math.exp(-14 * dt);
     g.position.x += dx * alpha;
     g.position.z += dz * alpha;
-    const phase = player.jumpAt == null ? 1 : MathUtils.clamp((serverNow() - player.jumpAt) / JUMP_DURATION_MS, 0, 1);
-    const jumping = !seat && phase > 0 && phase < 1;
-    g.position.y = jumping ? rootY + 4 * 0.85 * phase * (1 - phase) : MathUtils.damp(g.position.y, rootY, 15, dt);
+    const rise = seat ? 0 : jumpHeight(player.jumpAt, serverNow);
+    g.position.y = rise > 0 ? rootY + rise : MathUtils.damp(g.position.y, rootY, 15, dt);
     groundShadow.current.position.y = 0.145 - g.position.y;
     const angle = target.yaw - body.current.rotation.y;
     body.current.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 19);
@@ -98,7 +110,7 @@ export function Avatar({ player, bubble, localPose, labelLayer, serverNow }: {
     }
   });
   const fur = '#c99565', muzzle = '#f3d2a6', ink = '#373a39', ivory = '#fff6de';
-  return <group ref={root} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
+  return <group ref={root} visible={!hidden} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
     <mesh ref={groundShadow} visible={!seat} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}>
       <circleGeometry args={[1, 16]} />
       <meshBasicMaterial color="#101b2d" transparent opacity={0.43} depthWrite={false} />
@@ -115,7 +127,7 @@ export function Avatar({ player, bubble, localPose, labelLayer, serverNow }: {
       {([-1, 1] as const).map(side => <group key={side}>
         <Part at={[side * 0.316, 1.675, 0.01]} size={[0.143, 0.146, 0.111]} color={fur} />
         <Part at={[side * 0.327, 1.686, 0.092]} size={[0.075, 0.073, 0.04]} color={muzzle} />
-        <Part at={[side * 0.165, 1.462, 0.344]} size={[0.039, 0.049, 0.025]} color={ink} />
+        <Part at={[side * 0.165, eyeOffset, 0.344]} size={[0.039, 0.049, 0.025]} color={ink} />
         <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}>
           <Part at={[0, -0.07, 0]} size={[0.115, 0.147, 0.13]} color={player.color} />
           <Part at={[0, -0.203, 0.007]} size={[0.099, 0.117, 0.102]} color={fur} />
@@ -130,7 +142,7 @@ export function Avatar({ player, bubble, localPose, labelLayer, serverNow }: {
       </group>)}
     </group>
     <Html portal={labelLayer} center position={[0, labelHeight, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-      <div ref={bubbleAnchor} className="avatar-label-anchor">
+      <div ref={bubbleAnchor} className="avatar-label-anchor" hidden={hidden}>
         <span ref={label} data-player-id={player.id} data-self={!!localPose} data-emote={expression ?? ''} data-seat-id={seat?.id}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
             background: localPose ? '#163b34ed' : '#fffaf0ee', color: localPose ? '#fffbee' : '#25463e',

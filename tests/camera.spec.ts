@@ -1,10 +1,33 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { devices, expect, test, type Locator, type Page } from '@playwright/test'
+import { SEATS } from '../shared/seats'
 
 function readCamera(canvas: Locator) {
   return canvas.evaluate(el => {
     const { cameraX, cameraY, cameraZ } = (el as HTMLElement).dataset
     return { x: Number(cameraX), y: Number(cameraY), z: Number(cameraZ) }
   })
+}
+
+async function enterTerrace(page: Page, nickname: string) {
+  await page.goto('/')
+  await page.getByLabel('닉네임', { exact: true }).fill(nickname)
+  await page.getByRole('button', { name: '바로 관람', exact: true }).click()
+  const canvas = page.locator('.world-layer canvas')
+  await expect(canvas).toHaveAttribute('data-camera-mode', 'follow')
+  return canvas
+}
+
+function readActor(label: Locator) {
+  return label.evaluate(el => {
+    const { x, z } = (el as HTMLElement).dataset
+    return { x: Number(x), z: Number(z) }
+  })
+}
+
+async function pointOn(element: Locator, across = 0.5, down = 0.5) {
+  const box = await element.boundingBox()
+  if (!box) throw new Error('터치할 요소의 위치를 찾을 수 없습니다.')
+  return { x: box.x + box.width * across, y: box.y + box.height * down }
 }
 
 test('마우스 드래그로 아바타 주위를 둘러보고 놓은 시점을 유지한다', async ({ page }) => {
@@ -141,4 +164,126 @@ test('3D 화면에서만 휠로 거리를 조절하고 채팅과 집중 보기�
   await page.getByRole('button', { name:'응원석으로', exact:true }).click()
   await page.waitForTimeout(350)
   expect(Math.abs(await distance() - far)).toBeLessThan(0.15)
+})
+
+test('모바일에서 화면을 눌러 둘러보고, 이동 중에도 다른 손가락으로 시점을 돌린다', async ({ browser, baseURL }) => {
+  const phone = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, baseURL })
+  try {
+    const page = await phone.newPage()
+    const canvas = await enterTerrace(page, '터치시점팬')
+    const actor = page.locator('[data-self="true"]')
+    await expect(actor).toHaveAttribute('data-x', /\d/)
+    await canvas.scrollIntoViewIfNeeded()
+    const start = await pointOn(canvas, 0.57, 0.34)
+    expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.tagName, start)).toBe('CANVAS')
+    const originalScroll = await page.evaluate(() => window.scrollY)
+    const origin = await readActor(actor)
+    const initial = await readCamera(canvas)
+    const session = await phone.newCDPSession(page)
+    const look = { ...start, id: 2 }
+    const horizontal = { ...look, x: look.x + 58 }
+    const diagonal = { ...horizontal, y: look.y + 33 }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [look] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [horizontal] })
+    await expect.poll(async () => {
+      const now = await readCamera(canvas)
+      return Math.hypot(now.x - initial.x, now.z - initial.z)
+    }).toBeGreaterThan(0.3)
+    const afterPan = await readCamera(canvas)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [diagonal] })
+    await expect.poll(async () => Math.abs((await readCamera(canvas)).y - afterPan.y)).toBeGreaterThan(0.15)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const released = await readCamera(canvas)
+    await page.waitForTimeout(350)
+    const settled = await readCamera(canvas)
+    expect(Math.hypot(settled.x - released.x, settled.y - released.y, settled.z - released.z)).toBeLessThan(0.1)
+    expect(await readActor(actor)).toEqual(origin)
+    expect(await page.evaluate(() => window.scrollY)).toBe(originalScroll)
+
+    // Hold the movement pad first. The second contact on the world must still be able to look.
+    const pad = { ...await pointOn(page.getByRole('button', { name: '위로 이동' })), id: 1 }
+    const beforeHeading = Math.atan2(origin.x - settled.x, origin.z - settled.z)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pad] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pad, look] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pad, horizontal] })
+    await expect.poll(async () => {
+      const player = await readActor(actor)
+      return Math.hypot(player.x - origin.x, player.z - origin.z)
+    }).toBeGreaterThan(0.25)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(async () => {
+      const player = await readActor(actor)
+      const cam = await readCamera(canvas)
+      const angle = Math.atan2(player.x - cam.x, player.z - cam.z) - beforeHeading
+      return Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)))
+    }).toBeGreaterThan(0.17)
+
+    await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).tap()
+    await expect(canvas).toHaveAttribute('data-camera-mode', 'first-person')
+    const boardY = () => canvas.getAttribute('data-board-y').then(Number)
+    const beforeTilt = await boardY()
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [look] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...look, y: look.y + 30 }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(async () => Math.abs(await boardY() - beforeTilt)).toBeGreaterThan(0.12)
+    await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).tap()
+    await expect(canvas).toHaveAttribute('data-camera-mode', 'follow')
+    await session.detach()
+  } finally { await phone.close() }
+})
+
+test('1인칭에서는 눈높이에서 둘러보고 착석하며 전경과 3인칭으로 돌아올 수 있다', async ({ page }) => {
+  const canvas = await enterTerrace(page, '눈높이팬')
+  const self = page.locator('[data-self="true"]')
+  await expect(self).toHaveAttribute('data-x', /\d/)
+  const origin = await readActor(self)
+  const toFirst = page.getByRole('button', { name: '1인칭으로 전환', exact: true })
+  const toThird = page.getByRole('button', { name: '3인칭으로 전환', exact: true })
+  const overview = page.getByRole('button', { name: '카메라 시점 전환', exact: true })
+  await toFirst.click()
+  await expect(canvas).toHaveAttribute('data-camera-mode', 'first-person')
+  await expect(self).toBeHidden()
+  const eye = await readCamera(canvas)
+  expect(Math.hypot(eye.x - origin.x, eye.z - origin.z)).toBeLessThan(0.45)
+  expect(eye.y).toBeGreaterThan(1.2)
+  expect(eye.y).toBeLessThan(2.1)
+
+  // The screen projection must move even though the first-person eye stays at the avatar.
+  const boardX = () => canvas.getAttribute('data-board-x').then(Number)
+  const before = await boardX()
+  const start = await pointOn(canvas)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 80, start.y, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.abs(await boardX() - before)).toBeGreaterThan(0.15)
+  const turned = await readCamera(canvas)
+  expect(Math.hypot(turned.x - eye.x, turned.z - eye.z)).toBeLessThan(0.2)
+  await page.keyboard.down('KeyW')
+  try {
+    await expect.poll(async () => (await readCamera(canvas)).x - turned.x).toBeGreaterThan(0.12)
+  } finally { await page.keyboard.up('KeyW') }
+  expect((await readCamera(canvas)).z).toBeLessThan(turned.z)
+
+  const sit = page.getByRole('button', { name: '앉기', exact: true })
+  const seatTitle = await sit.getAttribute('title')
+  const seat = SEATS.find(item => item.label === seatTitle)
+  if (!seat) throw new Error('앉을 수 있는 의자를 찾을 수 없습니다.')
+  await sit.click()
+  await expect(page.getByRole('button', { name: '일어서기', exact: true })).toBeVisible()
+  await expect.poll(async () => {
+    const position = await readCamera(canvas)
+    return Math.hypot(position.x - seat.x, position.z - seat.z)
+  }).toBeLessThan(0.45)
+  expect((await readCamera(canvas)).y).toBeGreaterThan(seat.y)
+  await overview.click()
+  await expect(canvas).toHaveAttribute('data-camera-mode', 'overview')
+  await expect(self).toBeVisible()
+  await overview.click()
+  await expect(canvas).toHaveAttribute('data-camera-mode', 'first-person')
+  await expect(self).toBeHidden()
+  await toThird.click()
+  await expect(canvas).toHaveAttribute('data-camera-mode', 'follow')
+  await expect(self).toBeVisible()
+  await expect(self).toHaveAttribute('data-seat-id', seat.id)
 })

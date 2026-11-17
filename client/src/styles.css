@@ -100,6 +100,7 @@ input::placeholder { color: #8b9bb0; }
 .stage-tools { inset: 0 0 auto; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 22px max(14px, env(safe-area-inset-left)); display: flex; justify-content: space-between; align-items: start; gap: 8px; background: linear-gradient(to bottom, #04091286, transparent); pointer-events: none; }
 .preview-tag { margin-top: 6px; padding: 6px 10px; border: 1px solid #c0d7ff42; border-radius: 25px; background: #0a1321d9; color: #e4efff; font-size: 11px; font-weight: 690; overflow-wrap: anywhere; }
 .view-buttons, .social-actions { gap: 6px; }
+.view-buttons { flex: none; white-space: nowrap; }
 .glass-button, .icon-button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; font-size: 12px; font-weight: 700; }
 .glass-button { border: 1px solid #d3e3ff50; background: #111b2ad9; color: #f7f9fc; padding: 0 10px; pointer-events: auto; }
 .glass-button:not(:disabled):hover { background: #30445b; }

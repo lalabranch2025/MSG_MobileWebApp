@@ -4,7 +4,8 @@ import { Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Ray, Vector3 } 
 import { BENCHES, BOARD, CHEER_STANDS, KIOSK, STAND, TREES, TUNNEL } from '../../../shared/northEnd';
 import type { Pose } from '../../../shared/protocol';
 import { SEATS, type Seat } from '../../../shared/seats';
-import { useMouseOrbit } from './useMouseOrbit';
+import { avatarEyeY } from '../player/Avatar';
+import { usePointerLook } from './usePointerLook';
 
 const overviewOffset = new Vector3(13, 17, 22);
 const armLength = Math.hypot(4.1, 0.73);
@@ -47,15 +48,14 @@ const obstructions = [
   ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
 ];
 
-export function CameraRig({ pose, joined, resetView, watching, orbitHeading, seat }: {
-  pose: RefObject<Pose>; joined: boolean; resetView: number; watching: boolean; orbitHeading: RefObject<number | null>;
-  seat?: Seat;
+export function CameraRig({ pose, joined, overview, firstPerson, watching, orbitHeading, seat, jumpAt, serverNow }: {
+  pose: RefObject<Pose>; joined: boolean; overview: boolean; firstPerson: boolean; watching: boolean;
+  orbitHeading: RefObject<number | null>; seat?: Seat; jumpAt: number | null; serverNow: () => number;
 }) {
-  const initialToggle = useRef(resetView);
-  const alternate = (resetView - initialToggle.current) % 2 !== 0;
-  const follow = joined && !alternate;
-  const closePreview = !joined && alternate;
-  const mode = follow ? 'follow' : closePreview ? 'preview-detail' : 'overview';
+  const follow = joined && !overview;
+  const eyes = follow && firstPerson;
+  const closePreview = !joined && overview;
+  const mode = eyes ? 'first-person' : follow ? 'follow' : closePreview ? 'preview-detail' : 'overview';
   const invalidate = useThree(s => s.invalidate);
   const get = useThree(s => s.get);
   const set = useThree(s => s.set);
@@ -65,27 +65,30 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading, sea
     ...stands.flatMap(stand => seat && stand.inside(seat) ? stand.rows : [stand.block]),
   ], [seat]);
   const rig = useRef({
-    mode: '', heading: Math.PI, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
+    mode: '', heading: Math.PI, pitch: 0, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
     desiredZoom: 1, zoom: 1,
     target: new Vector3(), hit: new Vector3(), projected: new Vector3(), ray: new Ray(),
   });
-  // Returning from the overview restores automatic chase. Focus viewing keeps the chosen angle.
+  // Returning to third person restores the chase camera. Focus viewing keeps the chosen angle.
   useLayoutEffect(() => {
     orbitHeading.current = null;
     rig.current.elevation = defaultElevation;
+    rig.current.pitch = 0;
     return () => { orbitHeading.current = null; };
-  }, [follow, orbitHeading]);
-  useMouseOrbit(canvas, follow && !watching, (dx, dy) => {
+  }, [follow, eyes, orbitHeading]);
+  usePointerLook(canvas, follow && !watching, (dx, dy) => {
     const rigState = rig.current;
     const heading = (orbitHeading.current ?? rigState.heading) - dx * sensitivity;
     orbitHeading.current = Math.atan2(Math.sin(heading), Math.cos(heading));
-    rigState.elevation = MathUtils.clamp(rigState.elevation + dy * sensitivity, -0.28, 1.04);
+    if (eyes) rigState.pitch = MathUtils.clamp(rigState.pitch - dy * sensitivity, -1.35, 1.35);
+    else rigState.elevation = MathUtils.clamp(rigState.elevation + dy * sensitivity, -0.28, 1.04);
   });
   useEffect(() => {
     if (watching) return;
     function wheel(event: WheelEvent) {
       if (event.ctrlKey || event.metaKey || event.deltaY === 0) return;
       event.preventDefault();
+      if (eyes) return;
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
         event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
       const pixels = MathUtils.clamp(event.deltaY * unit, -800, 800);
@@ -95,7 +98,7 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading, sea
     }
     canvas.addEventListener('wheel', wheel, { passive: false });
     return () => canvas.removeEventListener('wheel', wheel);
-  }, [canvas, watching, invalidate]);
+  }, [canvas, watching, eyes, invalidate]);
   useLayoutEffect(() => {
     if (!follow) return;
     const { camera: overview, size } = get();
@@ -121,6 +124,10 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading, sea
         camera.updateProjectionMatrix();
       }
       const player = pose.current;
+      // Strafing and backing up move the avatar without turning its first-person view.
+      if (eyes && orbitHeading.current === null) {
+        orbitHeading.current = switched && state.mode === 'follow' ? state.heading : player.yaw;
+      }
       if (orbitHeading.current === null) {
         const angle = player.yaw - state.heading;
         state.heading += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
@@ -128,28 +135,34 @@ export function CameraRig({ pose, joined, resetView, watching, orbitHeading, sea
         state.heading = orbitHeading.current;
       }
       const forwardX = Math.sin(state.heading), forwardZ = Math.cos(state.heading);
-      const seatOffset = seat ? seat.y - 0.53 : 0;
-      const anchor = state.ray.origin.set(player.x, 1.69 + seatOffset, player.z);
-      const horizontal = Math.cos(state.elevation);
-      const behind = state.ray.direction.set(-forwardX * horizontal, Math.sin(state.elevation), -forwardZ * horizontal);
-      const requestedDistance = armLength / state.zoom;
-      let clearance = behind.y < 0 ? (anchor.y - 0.35) / -behind.y : Infinity;
-      for (const bounds of barriers) {
-        if (bounds.containsPoint(anchor)) { clearance = 0; break; }
-        if (state.ray.intersectBox(bounds, state.hit)) {
-          clearance = Math.min(clearance, Math.max(0, anchor.distanceTo(state.hit) - 0.05));
+      if (eyes) {
+        camera.position.set(player.x, avatarEyeY(seat, jumpAt, serverNow), player.z);
+        const horizontal = Math.cos(state.pitch);
+        target.set(forwardX * horizontal, Math.sin(state.pitch), forwardZ * horizontal).add(camera.position);
+      } else {
+        const seatOffset = seat ? seat.y - 0.53 : 0;
+        const anchor = state.ray.origin.set(player.x, 1.69 + seatOffset, player.z);
+        const horizontal = Math.cos(state.elevation);
+        const behind = state.ray.direction.set(-forwardX * horizontal, Math.sin(state.elevation), -forwardZ * horizontal);
+        const requestedDistance = armLength / state.zoom;
+        let clearance = behind.y < 0 ? (anchor.y - 0.35) / -behind.y : Infinity;
+        for (const bounds of barriers) {
+          if (bounds.containsPoint(anchor)) { clearance = 0; break; }
+          if (state.ray.intersectBox(bounds, state.hit)) {
+            clearance = Math.min(clearance, Math.max(0, anchor.distanceTo(state.hit) - 0.05));
+          }
         }
+        // Pull in immediately before a wall. When space opens, extend the arm gradually.
+        state.distance = Math.min(clearance, MathUtils.lerp(state.distance, Math.min(requestedDistance, clearance), blend));
+        const d = state.distance;
+        const compressed = 1 - MathUtils.smoothstep(Math.min(clearance, requestedDistance) / requestedDistance, 0.28 / armLength, 1);
+        camera.position.copy(anchor).addScaledVector(behind, d);
+        // Leave headroom under the tunnel ceiling when the shortened arm lifts the view.
+        const lift = Math.min(1.14 * compressed, Math.max(0, 2.83 + seatOffset - camera.position.y));
+        camera.position.y += lift;
+        const ahead = 1.55 * (1 - compressed);
+        target.set(player.x + forwardX * ahead, 2.72 + seatOffset - 1.63 * compressed, player.z + forwardZ * ahead);
       }
-      // Pull in immediately before a wall. When space opens, extend the arm gradually.
-      state.distance = Math.min(clearance, MathUtils.lerp(state.distance, Math.min(requestedDistance, clearance), blend));
-      const d = state.distance;
-      const compressed = 1 - MathUtils.smoothstep(Math.min(clearance, requestedDistance) / requestedDistance, 0.28 / armLength, 1);
-      camera.position.copy(anchor).addScaledVector(behind, d);
-      // Leave headroom under the tunnel ceiling when the shortened arm lifts the view.
-      const lift = Math.min(1.14 * compressed, Math.max(0, 2.83 + seatOffset - camera.position.y));
-      camera.position.y += lift;
-      const ahead = 1.55 * (1 - compressed);
-      target.set(player.x + forwardX * ahead, 2.72 + seatOffset - 1.63 * compressed, player.z + forwardZ * ahead);
       camera.lookAt(target);
     } else if (!follow && camera instanceof OrthographicCamera) {
       const focusX = closePreview ? TUNNEL.x : 0.55;

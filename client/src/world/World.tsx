@@ -19,12 +19,13 @@ interface WorldProps {
   onMove: (pose: Pose) => void;
   onSit: (seatId: string) => void;
   input: RefObject<{ x: number; z: number }>;
-  resetView: number;
+  overview: boolean;
+  firstPerson: boolean;
   correction?: (Pose & { sequence: number }) | null;
   onReady?: () => void;
 }
 
-function Scene({ players, messages, selfId, onMove, onSit, input, resetView, correction, onReady, labelLayer, video, watching, serverNow }:
+function Scene({ players, messages, selfId, onMove, onSit, input, overview, firstPerson, correction, onReady, labelLayer, video, watching, serverNow }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const ready = useRef(false);
   const frameBudget = useRef({ seconds: 0, frames: 0 });
@@ -55,8 +56,8 @@ function Scene({ players, messages, selfId, onMove, onSit, input, resetView, cor
   }, -2);
 
   return <>
-    <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} resetView={resetView}
-      watching={watching} orbitHeading={orbitHeading} seat={seat} />
+    <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} overview={overview} firstPerson={firstPerson}
+      watching={watching} orbitHeading={orbitHeading} seat={seat} jumpAt={self?.jumpAt ?? null} serverNow={serverNow} />
     <color attach="background" args={['#101d32']} />
     <fog attach="fog" args={['#152941', 29, 78]} />
     <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
@@ -64,6 +65,7 @@ function Scene({ players, messages, selfId, onMove, onSit, input, resetView, cor
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
     <Lounge video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} />
     {players.map(player => <Avatar key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
+      hidden={firstPerson && !overview && player.id === selfId}
       bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
   </>;
 }

@@ -76,6 +76,14 @@ test('지정한 의자에 앉아 응원하고 서로의 착석과 일어서기�
     await expect.poll(cameraZ).toBeLessThan(originalZ - 0.3)
     await friend.getByRole('button', { name: '일어서기', exact: true }).tap()
     await expect(friendAvatar).not.toHaveAttribute('data-seat-id', /.+/)
+    // Landscape fullscreen leaves the chair clear of the portrait touch controls.
+    await friend.setViewportSize({ width: 915, height: 412 })
+    await friend.getByRole('button', { name: '전체 화면', exact: true }).tap()
+    await expect(friend.locator('.world-card')).toHaveClass(/expanded/)
+    const otherSeat = SEAT_BY_ID.get('terrace-1-0-0')!
+    const chair = await chairOnScreen(friend, otherSeat)
+    await friend.touchscreen.tap(chair.x, chair.y)
+    await expect(friendAvatar).toHaveAttribute('data-seat-id', otherSeat.id)
     await page.keyboard.press('e')
     await expect(self).not.toHaveAttribute('data-seat-id', /.+/)
     await expect(remote).not.toHaveAttribute('data-seat-id', /.+/)

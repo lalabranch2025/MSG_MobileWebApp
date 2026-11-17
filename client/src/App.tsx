@@ -41,7 +41,7 @@ export default function App() {
         </aside>
       </div>
       <div className="controls-strip">
-        <span><Icon name="keyboard" size={19}/> 이동</span><div className="desktop-move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키 · 왼쪽 드래그로 둘러보기</div><div className="mobile-move">화면의 방향 버튼</div>
+        <span><Icon name="keyboard" size={19}/> 이동</span><div className="desktop-move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키 · 왼쪽 드래그로 둘러보기</div><div className="mobile-move">방향 버튼으로 걷기 · 화면을 밀어 둘러보기</div>
         <button type="button" onClick={() => guide.current?.showModal()}>조작 방법 <Icon name="arrow" size={15}/></button>
       </div>
     </main>
@@ -49,7 +49,7 @@ export default function App() {
       <div className="card-head"><h2 id="guide-title">이용 가이드</h2><button type="button" className="icon-button" aria-label="가이드 닫기" onClick={() => guide.current?.close()}><Icon name="close"/></button></div>
       <dl>
         <dt><Icon name="enter"/> 경기장 입장</dt><dd>라운지 입장은 터널에서 시작합니다. 바로 관람을 선택하면 전광판 앞 응원석에 도착합니다.</dd>
-        <dt><Icon name="keyboard"/> 이동과 시점</dt><dd>WASD나 방향키로 걷고, 3D 화면에서 왼쪽 드래그로 둘러보세요. 휠을 위로 굴리면 확대되고 아래로 굴리면 축소됩니다. 카메라 버튼으로 전경을 보고 돌아오면 후방 시점으로 복귀합니다. 스페이스바로 점프합니다. 터치 화면에서는 방향 버튼과 점프 버튼을 사용하세요.</dd>
+        <dt><Icon name="keyboard"/> 이동과 시점</dt><dd>모바일에서는 경기장 화면을 누른 채 손가락을 움직여 둘러보세요. 방향 버튼으로 걷고 점프 버튼으로 뜁니다. PC에서는 마우스 왼쪽 드래그로 둘러보고, WASD나 방향키로 걷고, 스페이스바로 뜁니다. 경기장 위쪽의 1인칭 버튼을 누르면 아바타의 눈높이에서 보고, 3인칭 버튼을 누르면 아바타 뒤로 돌아옵니다. 카메라 아이콘으로 경기장 전경을 볼 수 있고 3인칭과 전경에서는 마우스 휠로 확대·축소할 수 있습니다.</dd>
         <dt><Icon name="users"/> 착석</dt><dd>가까운 빈 의자를 누르면 그 자리에 앉습니다. 앉기 버튼이나 E 키로 가장 가까운 빈자리에 앉을 수도 있어요. 일어서기 버튼이나 E 키를 누르면 원래 서 있던 곳으로 돌아옵니다.</dd>
         <dt><Icon name="watch"/> 집중 보기</dt><dd>영상을 크게 보다가 응원석으로 돌아올 수 있습니다. 화면을 탭하면 조작부가 나타납니다. 전체 화면은 현재 보기를 기기 화면에 맞게 확대합니다.</dd>
         <dt><Icon name="users"/> 함께 보기</dt><dd>초대 링크로 친구를 초대하세요. 채팅을 보내면 방의 채팅창과 보낸 아바타의 머리 위에 표시됩니다. 긴 메시지는 채팅창에서 읽을 수 있어요.</dd>
