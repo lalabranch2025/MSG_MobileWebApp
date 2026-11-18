@@ -80,7 +80,7 @@ export default function App() {
       <div className="card-head"><h2 id="guide-title">이용 가이드</h2><button type="button" className="icon-button" aria-label="가이드 닫기" onClick={() => guide.current?.close()}><Icon name="close"/></button></div>
       <details ref={settings} className="touch-options"><summary>터치 조작 설정</summary><TouchSettings {...touch}/></details>
       <dl>
-        <dt><Icon name="enter"/> 경기장 입장</dt><dd>홈 구장을 고르고 닉네임으로 입장하세요. 라운지 입장은 구장 통로에서 시작하고, 바로 관람은 공동 스크린 앞에 도착합니다. 초대 링크를 열면 친구와 같은 구장에 합류합니다.</dd>
+        <dt><Icon name="enter"/> 경기장 입장</dt><dd>홈 구장을 고르고 닉네임으로 입장하세요. 라운지 입장은 구장 통로에서 시작하고, 바로 관람은 응원석 옆에 도착합니다. 피치와 주변 통로를 자유롭게 걸으며 중앙의 대형 스크린을 네 방향에서 볼 수 있습니다. 초대 링크를 열면 친구와 같은 구장에 합류합니다.</dd>
         <dt><Icon name="keyboard"/> 이동과 시점</dt><dd>모바일에서는 스틱을 조금 밀면 천천히 걷고, 화면을 밀면 둘러봅니다. PC에서는 WASD나 방향키로 걷고 마우스 왼쪽 드래그로 둘러봅니다. 점프는 모바일의 점프 버튼이나 PC의 스페이스바를 사용하세요. 경기장 위쪽에서 1·3인칭과 전경을 선택할 수 있습니다. 3인칭과 전경에서는 마우스 휠로 확대·축소합니다.</dd>
         <dt><Icon name="users"/> 착석</dt><dd>빈 의자를 직접 누르거나, 앉기 버튼과 E 키로 표시된 자리에 앉으세요. 앉은 상태에서 전광판 바라보기를 누르면 경기 쪽으로 시선을 돌립니다. 일어서면 원래 위치로 돌아옵니다.</dd>
         <dt><Icon name="watch"/> 집중 보기</dt><dd>영상을 크게 보다가 응원석으로 돌아올 수 있습니다. 화면을 탭하면 조작부가 나타납니다. 전체 화면은 현재 보기를 기기 화면에 맞게 확대합니다.</dd>

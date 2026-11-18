@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'node:net';
+import { performance } from 'node:perf_hooks';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MAX, NICKNAME_MAX } from '../shared/protocol.js';
@@ -150,6 +151,48 @@ describe('real lounge sockets', () => {
     await vi.waitFor(() => {
       for (const guest of guests) expect(guest.room.players.find(player => player.id === first.self.id)?.emote).toBe('cheer');
     });
+  });
+
+  it.each(['anfield', 'tottenham'])('accepts the full %s field route and still corrects collisions and out-of-bounds movement', async stadiumId => {
+    const host = await enter('피치산책', undefined, { stadiumId });
+    const { layout } = getStadium(stadiumId);
+    const field = layout.field!;
+    const corrections: Pose[] = [];
+    host.socket.on('corrected', pose => corrections.push(pose));
+    let position: Pose = { x: host.self.x, z: host.self.z, yaw: Math.PI };
+    let travelTime = performance.now();
+    // Advance only movement/rate credit; socket IO remains real and ordered by clock ACKs.
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => travelTime);
+    try {
+      const move = async (target: Pose) => {
+        travelTime += 400;
+        host.socket.emit('move', target);
+        await new Promise<number>(resolve => host.socket.emit('clock', resolve));
+      };
+      const walk = async (x: number, z: number) => {
+        const steps = Math.ceil(Math.hypot(x - position.x, z - position.z));
+        const dx = (x - position.x) / steps, dz = (z - position.z) / steps;
+        for (let step = 0; step < steps; step++) {
+          position = { x: position.x + dx, z: position.z + dz, yaw: Math.atan2(dx, dz) };
+          await move(position);
+        }
+        expect(corrections).toEqual([]);
+      };
+      await walk(field.centerX, position.z);
+      await walk(field.centerX, field.centerZ);
+      await walk(layout.worldLimits.minX + 0.5, field.centerZ);
+      await walk(layout.worldLimits.minX + 0.5, layout.worldLimits.minZ + 0.5);
+      await walk(layout.worldLimits.maxX - 0.5, layout.worldLimits.minZ + 0.5);
+      await walk(layout.worldLimits.maxX - 0.5, field.centerZ);
+      await move({ ...position, x: layout.worldLimits.maxX + 0.1 });
+      expect(corrections.pop()).toEqual(position);
+      const supportX = layout.board.x + 19, supportZ = layout.board.z + 19;
+      await walk(supportX + 1, field.centerZ);
+      await walk(supportX + 1, supportZ);
+      await move({ ...position, x: supportX });
+      expect(corrections.pop()).toEqual(position);
+    } finally { clock.mockRestore(); }
+    await vi.waitFor(() => expect(host.room.players[0]).toMatchObject(position));
   });
 
   it('pairs only nearby opted-in room members and relays validated signals to the paired socket', async () => {

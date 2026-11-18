@@ -114,6 +114,13 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     if (seat) { event.stopPropagation(); onSit(seat.id); }
   }
   const { board, tunnel, kiosk } = layout;
+  // Rotating the planes, rather than showing their backs, keeps the score readable on every side.
+  const screenFaces = board.depth ? [
+    { side: 'near', x: board.x, z: board.z + board.depth / 2 + 0.26, yaw: 0, width: board.width },
+    { side: 'right', x: board.x + board.width / 2 + 0.26, z: board.z, yaw: Math.PI / 2, width: board.depth },
+    { side: 'far', x: board.x, z: board.z - board.depth / 2 - 0.26, yaw: Math.PI, width: board.width },
+    { side: 'left', x: board.x - board.width / 2 - 0.26, z: board.z, yaw: -Math.PI / 2, width: board.depth },
+  ] : [{ side: 'near', x: board.x, z: board.z + 0.26, yaw: 0, width: board.width }];
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, pitchLength: stadium.pitch.length }}>
     <mesh geometry={structure.geometry} onClick={onSit ? pickChair : undefined}>
       <meshStandardMaterial vertexColors roughness={0.94} flatShading side={DoubleSide}/>
@@ -131,10 +138,11 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     {layout.cheerStands.map((stand, index) => <mesh key={index} position={[stand.x, 0.24, stand.z + stand.depth / 2 + 0.03]}>
       <planeGeometry args={[stand.width - 0.1, 0.3]}/><meshBasicMaterial map={index ? textures.stand : textures.club} toneMapped={false}/>
     </mesh>)}
-    <mesh position={[board.x, board.centerY, board.z + 0.26]}>
-      <planeGeometry args={[board.width, board.height]}/>
+    {screenFaces.map(face => <mesh key={face.side} name={'match-screen-' + face.side}
+      position={[face.x, board.centerY, face.z]} rotation-y={face.yaw}>
+      <planeGeometry args={[face.width, board.height]}/>
       <meshBasicMaterial key={broadcast ? 'video' : 'poster'} map={broadcast ?? textures.poster} toneMapped={false}/>
-    </mesh>
+    </mesh>)}
     <mesh position={[kiosk.x, 2.47, kiosk.z + 0.19]}>
       <planeGeometry args={[2.7, 0.45]}/><meshBasicMaterial map={textures.kiosk} toneMapped={false}/>
     </mesh>

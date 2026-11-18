@@ -19,6 +19,16 @@ function obstacle(x: number, z: number, width: number, depth: number, height: nu
     new Vector3(x + width / 2 + pad, height + pad, z + depth / 2 + pad),
   );
 }
+// Aim at the outward-facing screen nearest the viewer, rather than through the cube.
+function screenCenter(layout: StadiumLayout, x: number, z: number, target: Vector3) {
+  const board = layout.board;
+  target.set(board.x, board.centerY, board.z);
+  if (!board.depth) return target.setZ(board.z + 0.27);
+  const dx = x - board.x, dz = z - board.z;
+  if (Math.abs(dx) > Math.abs(dz)) target.x += Math.sign(dx) * (board.width / 2 + 0.27);
+  else target.z += (Math.sign(dz) || 1) * (board.depth / 2 + 0.27);
+  return target;
+}
 function cameraObstacles(layout: StadiumLayout) {
   const { tunnel: TUNNEL, board: BOARD, cheerStands: CHEER_STANDS, kiosk: KIOSK,
     stand: STAND, trees: TREES, benches: BENCHES, seats: SEATS } = layout;
@@ -36,16 +46,35 @@ function cameraObstacles(layout: StadiumLayout) {
       rows: [...rows].map(([z, y]) => obstacle(s.x, z, s.width, s.depth / rows.size, y + 0.39, 0.1)),
     };
   });
+  const screen = BOARD.depth ? [
+    new Box3(
+      new Vector3(BOARD.x - BOARD.width / 2 - 0.4, BOARD.centerY - BOARD.height / 2 - 0.3, BOARD.z - BOARD.depth / 2 - 0.4),
+      new Vector3(BOARD.x + BOARD.width / 2 + 0.4, BOARD.centerY + BOARD.height / 2 + 0.3, BOARD.z + BOARD.depth / 2 + 0.4),
+    ),
+    ...[-1, 1].flatMap(sx => [-1, 1].map(sz => obstacle(
+      BOARD.x + sx * (BOARD.width / 2 - (BOARD.supportInset ?? 1)),
+      BOARD.z + sz * (BOARD.depth! / 2 - (BOARD.supportInset ?? 1)),
+      BOARD.supportWidth ?? 0.9, BOARD.supportWidth ?? 0.9, BOARD.centerY - BOARD.height / 2,
+    ))),
+  ] : [obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2)];
+  const field = layout.field;
+  const bowl = field ? [
+    obstacle(field.centerX, field.farZ - 5, field.width + 16, 1, 42),
+    ...[-1, 1].map(side => obstacle(field.centerX + side * (field.width / 2 + 5), field.centerZ,
+      1, field.length + 10, 42)),
+    ...[-1, 1].map(side => obstacle(field.centerX + side * 27, 4, 27, 1, 18)),
+  ] : [];
   const obstructions = [
     obstacle(TUNNEL.x - wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
     obstacle(TUNNEL.x + wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
+    ...(layout.gatePosts ?? []).map(post => obstacle(post.x, post.z, post.width, post.depth, 4.3, 0.20)),
     new Box3(
       new Vector3(TUNNEL.x - TUNNEL.width / 2 - 0.15, TUNNEL.ceiling - 0.16, TUNNEL.frontZ - 0.15),
       new Vector3(TUNNEL.x + TUNNEL.width / 2 + 0.15, TUNNEL.ceiling + 0.65, TUNNEL.backZ + 0.15),
     ),
     ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
     obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
-    obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2),
+    ...screen, ...bowl,
     ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
   ];
   return { stands, obstructions };
@@ -60,7 +89,8 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const layout = stadium.layout;
   const legacy = stadium.id === 'north-end';
   const { stands, obstructions } = useMemo(() => cameraObstacles(layout), [layout]);
-  const boardCenter = useMemo(() => new Vector3(layout.board.x, layout.board.centerY, layout.board.z + 0.27), [layout]);
+  const boardCenter = useMemo(() => screenCenter(layout, seat?.x ?? layout.tunnel.x,
+    seat?.z ?? layout.tunnel.frontZ, new Vector3()), [layout, seat]);
   const overviewOffset = useMemo(() => legacy ? new Vector3(13, 17, 22) : new Vector3(100, 118, 142), [legacy]);
   const follow = joined && !overview;
   const eyes = follow && firstPerson;
@@ -222,7 +252,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
     state.mode = mode;
     if (switched || clock.elapsedTime - state.lastSample > 0.1) {
       camera.updateMatrixWorld();
-      const board = state.projected.copy(boardCenter).project(camera);
+      const board = screenCenter(layout, camera.position.x, camera.position.z, state.projected).project(camera);
       const data = gl.domElement.dataset;
       data.cameraMode = mode;
       data.cameraKind = follow ? 'perspective' : 'orthographic';

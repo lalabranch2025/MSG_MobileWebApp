@@ -252,6 +252,7 @@ kbd { padding: 2px 4px; color: #c7d5e6; background: #1b2634; font: 650 10px/1.2 
   .page-description { font-size: 12px; }
   .sidebar { grid-template-columns: 1fr; }
   .stage { aspect-ratio: 1.32; }
+  [data-view="world"][data-joined="true"] .stage { min-height: 360px; }
   [data-view="focus"] .stage { aspect-ratio: 16/9; min-height: 211px; }
   [data-chat="open"] .stage { min-height: 280px; }
   .world-card.expanded .stage, .world-card:fullscreen .stage { aspect-ratio: auto; min-height: 0; }

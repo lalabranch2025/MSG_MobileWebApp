@@ -8,9 +8,28 @@ import type { Pose } from './protocol.js';
 type Footprint = { x: number; z: number; width: number; depth: number };
 type Point = Pick<Pose, 'x' | 'z'>;
 
+export type StadiumBoard = typeof BOARD & {
+  depth?: number;
+  supportInset?: number;
+  supportWidth?: number;
+};
+
+export interface StadiumField {
+  centerX: number;
+  centerZ: number;
+  nearZ: number;
+  farZ: number;
+  width: number;
+  length: number;
+  apron: number;
+}
+
 export interface StadiumLayout {
   tunnel: typeof TUNNEL;
-  board: typeof BOARD;
+  gatePosts?: readonly Footprint[];
+  board: StadiumBoard;
+  field?: StadiumField;
+  walkBoundary?: readonly Point[];
   cheerStands: readonly Footprint[];
   stand: Footprint;
   kiosk: Footprint;
@@ -53,40 +72,74 @@ export const LEGACY_LAYOUT: StadiumLayout = {
   spawnPosition, terraceSpawnCount: 12, terraceSpawn: legacyTerraceSpawn, insideGround, insideTunnel, inCheerZone,
 };
 
-function clubLayout(homeName: string): StadiumLayout {
-  const board = { ...BOARD, x: 7.7 };
+function clubLayout(homeName: string, length: number, width: number): StadiumLayout {
   const tunnel = { ...TUNNEL, frontZ: 6.4 };
+  const field: StadiumField = {
+    centerX: tunnel.x, centerZ: -14 - length / 2, nearZ: -14, farZ: -14 - length,
+    width, length, apron: 3.5,
+  };
+  const board = { x: field.centerX, z: field.centerZ, width: 40, height: 22.5, centerY: 20.25,
+    depth: 40, supportInset: 1, supportWidth: 0.9 };
+  const worldLimits = { minX: field.centerX - width / 2 - field.apron,
+    maxX: field.centerX + width / 2 + field.apron, minZ: field.farZ - field.apron, maxZ: WORLD_LIMITS.maxZ };
+  const apronEndZ = 2, deckBackZ = 8.1, deckCornerSum = 18.35;
+  const tunnelHalfWidth = tunnel.width / 2 - tunnel.wall - PLAYER_RADIUS;
+  // The visible perimeter uses this same field/deck/tunnel outline; there is no interior fence.
+  const walkBoundary = [
+    { x: worldLimits.minX, z: worldLimits.minZ }, { x: worldLimits.maxX, z: worldLimits.minZ },
+    { x: worldLimits.maxX, z: apronEndZ }, { x: WORLD_LIMITS.maxX, z: apronEndZ },
+    { x: WORLD_LIMITS.maxX, z: deckCornerSum - WORLD_LIMITS.maxX }, { x: deckCornerSum - deckBackZ, z: deckBackZ },
+    { x: tunnel.x + tunnelHalfWidth, z: deckBackZ }, { x: tunnel.x + tunnelHalfWidth, z: worldLimits.maxZ },
+    { x: tunnel.x - tunnelHalfWidth, z: worldLimits.maxZ }, { x: tunnel.x - tunnelHalfWidth, z: deckBackZ },
+    { x: deckBackZ - deckCornerSum, z: deckBackZ }, { x: WORLD_LIMITS.minX, z: deckCornerSum + WORLD_LIMITS.minX },
+    { x: WORLD_LIMITS.minX, z: apronEndZ }, { x: worldLimits.minX, z: apronEndZ },
+  ];
   const wallX = (tunnel.width - tunnel.wall) / 2;
   const wallMidZ = (tunnel.frontZ + tunnel.backZ) / 2;
+  const gatePosts = [-1, 1].map(side => ({
+    x: tunnel.x + side * wallX, z: tunnel.frontZ - 0.05, width: 0.48, depth: 0.65,
+  }));
   const tunnelWalls = [-1, 1].map(side => [
     tunnel.x + side * wallX, wallMidZ, tunnel.wall / 2, wallMidZ - tunnel.frontZ,
   ]);
   const insideClubTunnel = (x: number, z: number) =>
-    Math.abs(x - tunnel.x) <= tunnel.width / 2 - tunnel.wall - PLAYER_RADIUS
+    Math.abs(x - tunnel.x) <= tunnelHalfWidth
       && z >= tunnel.frontZ && z <= WORLD_LIMITS.maxZ;
   const insideClubGround = (x: number, z: number) => {
-    const { minX, maxX, minZ, maxZ } = WORLD_LIMITS;
+    const { minX, maxX, minZ, maxZ } = worldLimits;
     if (x < minX || x > maxX || z < minZ || z > maxZ) return false;
-    return (z <= 8.1 && Math.abs(x) + Math.abs(z) <= 18.35) || insideClubTunnel(x, z);
+    // The full-width front apron connects the original fan deck to every side of the pitch.
+    const onField = z <= apronEndZ;
+    const onDeck = x >= WORLD_LIMITS.minX && x <= WORLD_LIMITS.maxX
+      && z <= deckBackZ && Math.abs(x) + Math.abs(z) <= deckCornerSum;
+    return onField || onDeck || insideClubTunnel(x, z);
   };
+  const supports = [-1, 1].flatMap(xSide => [-1, 1].map(zSide => [
+    board.x + xSide * (board.width / 2 - board.supportInset),
+    board.z + zSide * (board.depth / 2 - board.supportInset), board.supportWidth / 2, board.supportWidth / 2,
+  ]));
+  const goalposts = [field.nearZ, field.farZ].flatMap(z => [-1, 1].map(side =>
+    [field.centerX + side * 3.66, z, 0.065, 0.065]));
   const seats = SEATS.map(seat => ({
     ...seat,
     label: seat.label.replace('포레스트', homeName + ' A').replace('코랄', homeName + ' B'),
     yaw: Math.atan2(board.x - seat.x, board.z - seat.z),
   }));
   // Keep the first arrivals within speaking distance behind the same seat bank.
-  // The deck's geometry is shared with server collision; distant stadium scenery is outside it.
+  // The field and apron are walkable; the raised terraces remain outside this ground plane.
   const terraceSpawn = (index: number): Point => {
     const slot = Math.abs(index % 20);
     return { x: CHEER_STANDS[0].x + [-0.42, 0.42, -1.26, 1.26, -2.1][slot % 5], z: 2.75 + Math.floor(slot / 5) * 0.84 };
   };
   const cheerZone = { x: 1.75, z: 0.7, halfWidth: 7.5, halfDepth: 3.7 };
   return {
-    ...LEGACY_LAYOUT, board, tunnel, seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
+    ...LEGACY_LAYOUT, board, field, worldLimits, walkBoundary, tunnel, gatePosts, seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
     insideGround: insideClubGround, insideTunnel: insideClubTunnel,
     trees: [], treeTrunks: [],
-    obstacles: [...tunnelWalls, ...RECTANGULAR_OBSTACLES.slice(2, -6)].map(obstacle => obstacle[0] === BOARD.x && obstacle[1] === BOARD.z
-      ? [board.x, board.z, board.width / 2, 0.42] : obstacle),
+    // The suspended screen is high above the player: only its four supports block walking.
+    obstacles: [...tunnelWalls, ...gatePosts.map(post => [post.x, post.z, post.width / 2, post.depth / 2]),
+      ...RECTANGULAR_OBSTACLES.slice(2, -6)
+      .filter(([x, z]) => x !== BOARD.x || z !== BOARD.z), ...supports, ...goalposts],
     terraceSpawn, terraceSpawnCount: 20, cheerZone,
     inCheerZone: (x, z) => Math.abs(x - cheerZone.x) <= cheerZone.halfWidth && Math.abs(z - cheerZone.z) <= cheerZone.halfDepth,
   };
@@ -96,9 +149,9 @@ export const STADIUMS: readonly StadiumDefinition[] = [
   { id: 'north-end', name: '야간 응원석', clubId: 'forest-demo', matchId: 'north-end-derby',
     pitch: { length: 12, width: 8 }, layout: LEGACY_LAYOUT },
   { id: 'anfield', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
-    pitch: { length: 101, width: 68 }, layout: clubLayout('리버풀') },
+    pitch: { length: 101, width: 68 }, layout: clubLayout('리버풀', 101, 68) },
   { id: 'tottenham', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
-    pitch: { length: 105, width: 68 }, layout: clubLayout('토트넘') },
+    pitch: { length: 105, width: 68 }, layout: clubLayout('토트넘', 105, 68) },
 ];
 
 export const STADIUM_BY_ID = new Map(STADIUMS.map(stadium => [stadium.id, stadium]));

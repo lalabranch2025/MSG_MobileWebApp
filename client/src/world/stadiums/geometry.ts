@@ -48,17 +48,28 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     add(geometry, color, midpoint.x, midpoint.y, midpoint.z);
   }
   const { layout, pitch } = stadium;
-  const cx = layout.tunnel.x, near = -14, far = near - pitch.length, cz = (near + far) / 2;
+  const field = layout.field;
+  const cx = field?.centerX ?? layout.tunnel.x, near = field?.nearZ ?? -14;
+  const far = field?.farZ ?? near - pitch.length, cz = field?.centerZ ?? (near + far) / 2;
   const halfWidth = pitch.width / 2, concrete = theme.modern ? '#aebbc7' : '#a99b91';
   const steel = '#586579', chalk = '#edf3dc';
 
-  // A full-size pitch provides the visual scale reference even from the small fan deck.
-  box(cx, -0.54, cz, pitch.width + 15, 0.7, pitch.length + 14, '#446d55');
+  // The pitch and the front apron share the deck's ground level, with no step to trap walkers.
+  box(cx, -0.35, cz, pitch.width + 15, 0.7, pitch.length + 14, '#446d55');
+  if (layout.walkBoundary) {
+    const ground = new Shape();
+    for (const [index, point] of layout.walkBoundary.entries()) {
+      if (index === 0) ground.moveTo(point.x, -point.z);
+      else ground.lineTo(point.x, -point.z);
+    }
+    ground.closePath();
+    add(new ShapeGeometry(ground), '#b7b2a5', 0, 0.04, 0, -Math.PI / 2);
+  }
   for (let stripe = 0; stripe < 14; stripe++) {
-    box(cx, -0.17, far + (stripe + 0.5) * pitch.length / 14, pitch.width, 0.035, pitch.length / 14,
+    box(cx, 0.0525, far + (stripe + 0.5) * pitch.length / 14, pitch.width, 0.025, pitch.length / 14,
       stripe % 2 ? '#467e5c' : '#538e66');
   }
-  const line = (x: number, z: number, width: number, depth: number) => box(x, -0.142, z, width, 0.018, depth, chalk);
+  const line = (x: number, z: number, width: number, depth: number) => box(x, 0.076, z, width, 0.018, depth, chalk);
   line(cx, cz, pitch.width, 0.13);
   for (const side of [-1, 1]) {
     line(cx + side * halfWidth, cz, 0.13, pitch.length);
@@ -78,8 +89,8 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   }
   for (let step = 0; step < 64; step++) {
     const a = step / 64 * Math.PI * 2, b = (step + 1) / 64 * Math.PI * 2;
-    beam([cx + Math.cos(a) * 9.15, -0.13, cz + Math.sin(a) * 9.15],
-      [cx + Math.cos(b) * 9.15, -0.13, cz + Math.sin(b) * 9.15], 0.055, chalk);
+    beam([cx + Math.cos(a) * 9.15, 0.075, cz + Math.sin(a) * 9.15],
+      [cx + Math.cos(b) * 9.15, 0.075, cz + Math.sin(b) * 9.15], 0.035, chalk);
   }
 
   // Far terraces use broad steps and instanced seats, independent of interactive seats.
@@ -158,12 +169,12 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   box(cx, farRoofY - 2, far - 4, 35, 1.8, 0.6, theme.primary);
   // Perimeter advertising is abstract club-colour panelling.
   for (let panel = 0; panel < 18; panel++) {
-    box(cx - halfWidth + (panel + 0.5) * pitch.width / 18, 0.5, far - 2.6, pitch.width / 18 - 0.13, 1.1, 0.12,
+    box(cx - halfWidth + (panel + 0.5) * pitch.width / 18, 0.5, far - (field ? field.apron + 0.65 : 2.6), pitch.width / 18 - 0.13, 1.1, 0.12,
       panel % 3 === 0 ? theme.primary : '#d1d9dd');
   }
 
   const t = layout.tunnel, b = layout.board, k = layout.kiosk;
-  box(cx, -0.06, 0, 25, 0.2, 19, '#b7b2a5');
+  if (!layout.walkBoundary) box(cx, -0.06, 0, 25, 0.2, 19, '#b7b2a5');
   box(t.x, 0, (t.frontZ + t.backZ) / 2, t.width, 0.13, t.backZ - t.frontZ, '#b3ada1');
   const wallX = (t.width - t.wall) / 2;
   for (const side of [-1, 1]) {
@@ -175,7 +186,9 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
         box(x - side * 0.121, 1.6 + row * 0.19, midZ, 0.012, 0.012, t.backZ - t.frontZ, '#aa7a67');
       }
     }
-    box(x, 2.15, t.frontZ - 0.05, 0.48, 4.3, 0.65, theme.modern ? '#dce4e7' : '#8e5345');
+    const gatePost = layout.gatePosts?.[side < 0 ? 0 : 1];
+    box(gatePost?.x ?? x, 2.15, gatePost?.z ?? t.frontZ - 0.05, gatePost?.width ?? 0.48,
+      4.3, gatePost?.depth ?? 0.65, theme.modern ? '#dce4e7' : '#8e5345');
   }
   box(t.x, t.ceiling + 0.12, (t.frontZ + t.backZ) / 2, t.width + 0.4, 0.24, t.backZ - t.frontZ, theme.modern ? '#dce4e7' : '#5b626e');
   box(t.x, 4.45, t.frontZ, t.width + 0.5, 0.65, 0.4, theme.primary);
@@ -202,15 +215,31 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     for (const side of [-1, 1]) box(x + side * 0.65, 0.24, z, 0.12, 0.47, 0.54, steel);
     box(x, 0.25, z, 1.55, 0.08, 0.08, steel);
   }
-  box(b.x, b.centerY, b.z, b.width + 0.28, b.height + 0.28, 0.50, '#172332');
-  for (const side of [-1, 1]) box(b.x + side * (b.width / 2 - 0.5), 1.3, b.z, 0.18, 2.6, 0.24, steel);
+  if (b.depth) {
+    // The elevated four-sided screen keeps the centre circle walkable underneath it.
+    const bottom = b.centerY - b.height / 2;
+    const supportWidth = b.supportWidth ?? 0.9, inset = b.supportInset ?? 1;
+    box(b.x, b.centerY, b.z, b.width + 0.5, b.height, b.depth + 0.5, '#101b28');
+    for (const xSide of [-1, 1]) {
+      for (const zSide of [-1, 1]) {
+        box(b.x + xSide * (b.width / 2 - inset), bottom / 2, b.z + zSide * (b.depth / 2 - inset),
+          supportWidth, bottom, supportWidth, steel);
+      }
+    }
+    for (const sign of [-1, 1]) {
+      box(b.x, b.centerY + sign * b.height / 2, b.z, b.width + 0.8, 0.35, b.depth + 0.8, theme.primary);
+    }
+  } else {
+    box(b.x, b.centerY, b.z, b.width + 0.28, b.height + 0.28, 0.50, '#172332');
+    for (const side of [-1, 1]) box(b.x + side * (b.width / 2 - 0.5), 1.3, b.z, 0.18, 2.6, 0.24, steel);
+  }
   box(k.x, 1.03, k.z, k.width, 2.06, k.depth, theme.wall);
   box(k.x, 2.1, k.z, k.width + 0.35, 0.18, k.depth + 0.4, theme.primary);
   box(k.x, 1.15, k.z + k.depth / 2 + 0.01, k.width - 0.5, 0.8, 0.05, '#1e2c3a');
   box(k.x, 0.74, k.z + k.depth / 2 + 0.13, k.width - 0.4, 0.1, 0.35, '#e0d7c5');
   box(k.x, 2.47, k.z + 0.1, 2.8, 0.58, 0.16, theme.primary);
 
-  // Rails explain where the accessible deck ends; the huge bowl remains scenery.
+  // Trace the shared walking boundary, leaving the route from the fan deck to the pitch open.
   const limits = layout.worldLimits;
   function rail(a: number[], end: number[]) {
     beam([a[0], 0.96, a[1]], [end[0], 0.96, end[1]], 0.045, steel);
@@ -220,10 +249,26 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
       box(x, 0.5, z, 0.065, 1, 0.065, steel);
     }
   }
-  rail([limits.minX, -7], [limits.minX, 6.8]);
-  rail([limits.maxX, -7], [limits.maxX, 6.8]);
-  rail([limits.minX + 1, limits.minZ], [limits.maxX - 1, limits.minZ]);
-  for (const side of [-1, 1]) rail([side < 0 ? limits.minX : limits.maxX, 6.8], [t.x + side * t.width / 2, 8.1]);
+  if (layout.walkBoundary) {
+    const boundary = layout.walkBoundary;
+    for (const [index, point] of boundary.entries()) {
+      const end = boundary[(index + 1) % boundary.length];
+      // The authored tunnel walls already mark these narrow sections.
+      if (point.x === end.x && point.z >= t.frontZ && end.z >= t.frontZ) continue;
+      const a = [point.x, point.z], b = [end.x, end.z];
+      if (point.z === end.z && point.z < limits.maxZ && point.z > t.frontZ) {
+        for (const p of [a, b]) {
+          if (Math.abs(p[0] - t.x) < t.width / 2) p[0] = t.x + Math.sign(p[0] - t.x) * t.width / 2;
+        }
+      }
+      rail(a, b);
+    }
+  } else {
+    rail([limits.minX, -7], [limits.minX, 6.8]);
+    rail([limits.maxX, -7], [limits.maxX, 6.8]);
+    rail([limits.minX + 1, limits.minZ], [limits.maxX - 1, limits.minZ]);
+    for (const side of [-1, 1]) rail([side < 0 ? limits.minX : limits.maxX, 6.8], [t.x + side * t.width / 2, 8.1]);
+  }
 
   if (theme.modern) {
     const gold = '#d5b466', symbolY = farRoofY + 1.8, symbolZ = far - 7;

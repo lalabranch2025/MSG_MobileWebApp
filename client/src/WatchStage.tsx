@@ -96,8 +96,12 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     return () => window.removeEventListener('keydown', jumpOnSpace)
   }, [joined, watching, chat, more, seat, lounge.jump])
   const reactions = lounge.players.filter(p => p.id !== lounge.selfId && p.emote !== null)
+  const field = stadium.layout.field
+  const onPitch = self && field && Math.abs(self.x - field.centerX) <= field.width / 2
+    && self.z >= field.farZ && self.z <= field.nearZ
   const location = !self ? stadium.name + ' 미리보기' : stadium.layout.insideTunnel(self.x, self.z) ? '선수 입장 터널' :
-    stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
+    stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : onPitch ? '피치 자유 관람' :
+    field && self.z < field.nearZ + 7 ? '경기장 순환 통로' : '클럽하우스 광장'
   const pinned = chat || more || voiceSettingsOpen || keyboardUser || playback.blocked || playback.failed || voice.status === 'requesting' || Boolean(voice.error)
   const shown = !watching || controls || pinned
   const reveal = useCallback(() => {
@@ -174,6 +178,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     stage.current?.focus({ preventScroll: true })
   }
   return <section ref={stage} className={'world-card' + (expanded ? ' expanded' : '')}
+    data-joined={joined}
     data-view={watching ? 'focus' : 'world'} data-movement-side={touch.side} data-controls={shown ? 'shown' : 'hidden'} data-chat={chat && active ? 'open' : 'closed'}
     aria-label="공동관람 화면" tabIndex={-1}
     onPointerMove={e => { if (watching && e.pointerType === 'mouse') reveal() }}

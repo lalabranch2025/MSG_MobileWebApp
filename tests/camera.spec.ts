@@ -239,7 +239,12 @@ test('모바일 스틱을 살짝 밀면 천천히 대각선으로 걷고 손을 
   const phone = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, baseURL })
   try {
     const page = await phone.newPage()
-    const canvas = await enterTerrace(page, '스틱팬')
+    // Compare speeds in the unobstructed tunnel aisle, away from the seat bank.
+    await page.goto('/')
+    await page.getByLabel('닉네임', { exact: true }).fill('스틱팬')
+    await page.getByRole('button', { name: '라운지 입장', exact: true }).tap()
+    const canvas = page.locator('.world-layer canvas')
+    await expect(canvas).toHaveAttribute('data-camera-mode', 'follow')
     await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).tap()
     await expect(canvas).toHaveAttribute('data-camera-mode', 'first-person')
     const actor = page.locator('[data-self="true"]')

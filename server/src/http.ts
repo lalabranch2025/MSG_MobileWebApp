@@ -24,6 +24,9 @@ export function createHttpServer(roomInfo?: (id: string) => WatchRoom | undefine
       return;
     }
     if (serve && (request.method === 'GET' || request.method === 'HEAD')) {
+      // Revalidate the entry document so a refreshed preview loads the newest hashed bundle.
+      const path = request.url?.split('?')[0];
+      if (path === '/' || path === '/index.html') response.setHeader('Cache-Control', 'no-cache');
       serve(request, response);
       return;
     }
