@@ -56,7 +56,7 @@ describe('stadium walkout', () => {
       }
     }
   });
-  it('opens continuous routes across the field and below the suspended screen while blocking supports and exterior boundaries', () => {
+  it('opens continuous routes below the suspended screen and former posts while blocking goalposts and exterior boundaries', () => {
     for (const stadium of PLAYABLE_STADIUMS) {
       const { layout } = stadium;
       const { field, board, worldLimits: bounds } = layout;
@@ -66,6 +66,7 @@ describe('stadium walkout', () => {
       expect(board.x).toBe(f.centerX);
       expect(board.z).toBe(f.centerZ);
       expect(board.width / board.height).toBeCloseTo(16 / 9);
+      expect(board.mount).toBe('suspended');
       expect(board.centerY - board.height / 2).toBeGreaterThan(2);
       let position = { x: f.centerX, z: layout.spawnPosition(0).z };
       const walk = (x: number, z: number) => {
@@ -91,14 +92,39 @@ describe('stadium walkout', () => {
       expect(isWalkable(bounds.maxX + 1, 2.01, layout)).toBe(false);
       for (const xSide of [-1, 1]) {
         for (const zSide of [-1, 1]) {
-          const x = board.x + xSide * (board.width / 2 - board.supportInset!);
-          const z = board.z + zSide * (board.depth! / 2 - board.supportInset!);
-          expect(isWalkable(x, z, layout)).toBe(false);
+          const x = board.x + xSide * 19;
+          const z = board.z + zSide * 19;
+          expect(isWalkable(x, z, layout)).toBe(true);
           expect(isWalkable(x + 1, z, layout)).toBe(true);
+          const through = moveWithinWorld(x - 1, z, 2, 0, layout);
+          expect(through.x).toBeCloseTo(x + 1, 6);
         }
         for (const z of [f.nearZ, f.farZ]) {
           expect(isWalkable(f.centerX + xSide * 3.66, z, layout)).toBe(false);
         }
+      }
+    }
+  });
+  it('keeps the photo and meeting markings level, traversable and outside the central entrance lane', () => {
+    for (const { layout } of PLAYABLE_STADIUMS) {
+      expect(layout.plaza).toBeDefined();
+      for (const zone of Object.values(layout.plaza!)) {
+        expect(Math.abs(zone.x - layout.tunnel.x) - zone.radius).toBeGreaterThan(2);
+        for (let direction = 0; direction < 12; direction++) {
+          const angle = direction * Math.PI / 6;
+          const x = zone.x + Math.cos(angle) * zone.radius;
+          const z = zone.z + Math.sin(angle) * zone.radius;
+          expect(isWalkable(x, z, layout)).toBe(true);
+          expect(groundHeight(x, z, layout)).toBe(0);
+          const next = moveWithinWorld(x, z, zone.x - x, zone.z - z, layout);
+          expect(next.x).toBeCloseTo(zone.x, 6);
+          expect(next.z).toBeCloseTo(zone.z, 6);
+        }
+      }
+      for (const offset of [-2, 0, 2]) {
+        const route = moveWithinWorld(layout.tunnel.x + offset, layout.tunnel.frontZ - 0.8,
+          0, layout.field!.nearZ - layout.tunnel.frontZ + 0.8, layout);
+        expect(route.z).toBeCloseTo(layout.field!.nearZ, 6);
       }
     }
   });

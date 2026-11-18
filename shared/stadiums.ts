@@ -11,9 +11,16 @@ type Point = Pick<Pose, 'x' | 'z'>;
 
 export type StadiumBoard = typeof BOARD & {
   depth?: number;
+  mount?: 'suspended';
+  undersideClearance?: number;
   supportInset?: number;
   supportWidth?: number;
 };
+
+export interface StadiumPlaza {
+  photo: { x: number; z: number; radius: number };
+  meet: { x: number; z: number; radius: number };
+}
 
 export interface StadiumField {
   centerX: number;
@@ -29,6 +36,7 @@ export interface StadiumLayout {
   tunnel: typeof TUNNEL;
   gatePosts?: readonly Footprint[];
   board: StadiumBoard;
+  plaza?: StadiumPlaza;
   field?: StadiumField;
   walkBoundary?: readonly Point[];
   terraces?: readonly Terrace[];
@@ -82,8 +90,13 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
     centerX: tunnel.x, centerZ: -14 - length / 2, nearZ: -14, farZ: -14 - length,
     width, length, apron: 5.5,
   };
-  const board = { x: field.centerX, z: field.centerZ, width: 40, height: 22.5, centerY: 20.25,
-    depth: 40, supportInset: 1, supportWidth: 0.9 };
+  const board: StadiumBoard = { x: field.centerX, z: field.centerZ, width: 40, height: 22.5, centerY: 20.25,
+    depth: 40, mount: 'suspended', undersideClearance: 6 };
+  // Floor inlays reuse the removed stand/bench areas and leave the central entry lane open.
+  const plaza: StadiumPlaza = {
+    photo: { x: -5.95, z: -5.32, radius: 3 },
+    meet: { x: 8.35, z: -1.65, radius: 1.8 },
+  };
   const groundLimits = { minX: field.centerX - width / 2 - field.apron,
     maxX: field.centerX + width / 2 + field.apron, minZ: field.farZ - field.apron, maxZ: WORLD_LIMITS.maxZ };
   const terraces = createTerraces(field.centerX, field.nearZ, field.farZ, width, length, homeName === '토트넘');
@@ -126,10 +139,6 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
       && z <= deckBackZ && Math.abs(x) + Math.abs(z) <= deckCornerSum;
     return onField || onDeck || insideClubTunnel(x, z);
   };
-  const supports = [-1, 1].flatMap(xSide => [-1, 1].map(zSide => [
-    board.x + xSide * (board.width / 2 - board.supportInset),
-    board.z + zSide * (board.depth / 2 - board.supportInset), board.supportWidth / 2, board.supportWidth / 2,
-  ]));
   const goalposts = [field.nearZ, field.farZ].flatMap(z => [-1, 1].map(side =>
     [field.centerX + side * 3.66, z, 0.065, 0.065]));
   const seats = terraceSeats(terraces);
@@ -152,13 +161,13 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
   };
   const cheerZone = { x: 1.75, z: 0.7, halfWidth: 7.5, halfDepth: 3.7 };
   return {
-    ...LEGACY_LAYOUT, board, field, worldLimits, walkBoundary, tunnel, gatePosts, terraces, groundHeight, walkableAt,
+    ...LEGACY_LAYOUT, board, plaza, field, worldLimits, walkBoundary, tunnel, gatePosts, terraces, groundHeight, walkableAt,
     cheerStands: [], benches: [], seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
     insideGround: insideClubGround, insideTunnel: insideClubTunnel,
     trees: [], treeTrunks: [],
-    // The suspended screen is high above the player: only its four supports block walking.
+    // The centre-hung screen has no ground supports; all plaza markings are flush with the paving.
     obstacles: [...tunnelWalls, ...gatePosts.map(post => [post.x, post.z, post.width / 2, post.depth / 2]),
-      [KIOSK.x, KIOSK.z, KIOSK.width / 2 + 0.12, KIOSK.depth / 2 + 0.15], ...supports, ...goalposts],
+      [KIOSK.x, KIOSK.z, KIOSK.width / 2 + 0.12, KIOSK.depth / 2 + 0.15], ...goalposts],
     terraceSpawn, terraceSpawnCount: 20, cheerZone,
     inCheerZone: (x, z) => Math.abs(x - cheerZone.x) <= cheerZone.halfWidth && Math.abs(z - cheerZone.z) <= cheerZone.halfDepth,
   };

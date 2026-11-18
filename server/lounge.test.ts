@@ -192,7 +192,12 @@ describe('real lounge sockets', () => {
       const supportX = layout.board.x + 19, supportZ = layout.board.z + 19;
       await walk(supportX + 1, field.centerZ);
       await walk(supportX + 1, supportZ);
-      await move({ ...position, x: supportX });
+      // The NBA-style screen hangs from above, so its former ground posts no longer block guests.
+      await walk(supportX - 1, supportZ);
+      const goalpostX = field.centerX + 3.66;
+      await walk(goalpostX + 1, supportZ);
+      await walk(goalpostX + 1, field.nearZ);
+      await move({ ...position, x: goalpostX });
       expect(corrections.pop()).toEqual(position);
     } finally { clock.mockRestore(); }
     await vi.waitFor(() => expect(host.room.players[0]).toMatchObject(position));

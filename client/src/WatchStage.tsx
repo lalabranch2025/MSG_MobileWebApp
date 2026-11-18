@@ -104,8 +104,12 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     && self.z >= field.farZ && self.z <= field.nearZ
   const terrace = self ? terraceAt(stadium.layout.terraces ?? [], self.x, self.z) : undefined
   const terraceLabel = terrace && self ? `${terrace.label} · ${Math.min(terrace.rows, Math.floor(terraceLocal(terrace, self.x, self.z).d / terrace.rowDepth) + 1)}열` : ''
+  const plaza = stadium.layout.plaza
+  const inPlazaSpot = (spot: { x: number; z: number; radius: number } | undefined) => self && spot
+    && Math.hypot(self.x - spot.x, self.z - spot.z) <= spot.radius
+  const plazaLabel = inPlazaSpot(plaza?.photo) ? '클럽 문양 포토존' : inPlazaSpot(plaza?.meet) ? '친구 만남 광장' : ''
   const location = !self ? stadium.name + ' 미리보기' : stadium.layout.insideTunnel(self.x, self.z) ? '선수 입장 터널' :
-    terraceLabel || (stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : onPitch ? '피치 자유 관람' :
+    terraceLabel || plazaLabel || (stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : onPitch ? '피치 자유 관람' :
     field && self.z < field.nearZ + 7 ? '경기장 순환 통로' : '클럽하우스 광장')
   const pinned = chat || more || voiceSettingsOpen || keyboardUser || playback.blocked || playback.failed || voice.status === 'requesting' || Boolean(voice.error)
   const shown = !watching || controls || pinned

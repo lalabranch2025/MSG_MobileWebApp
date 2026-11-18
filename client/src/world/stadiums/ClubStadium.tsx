@@ -8,6 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { LoungeProps } from '../Lounge';
 import { buildStadium, type StadiumTheme } from './geometry';
 import type { Seat } from '../../../../shared/seats';
+import ClubPlaza from './ClubPlaza';
+import HangingScoreboard from './HangingScoreboard';
 
 function lettering(text: string, background: string, foreground: string, secondary?: string) {
   const canvas = document.createElement('canvas');
@@ -85,19 +87,15 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
   useEffect(() => () => broadcast?.dispose(), [broadcast]);
   useEffect(() => () => structure.geometry.dispose(), [structure]);
   useEffect(() => () => Object.values(textures).forEach(texture => texture.dispose()), [textures]);
-  const { board, tunnel, kiosk } = layout;
-  // Rotating the planes, rather than showing their backs, keeps the score readable on every side.
-  const screenFaces = board.depth ? [
-    { side: 'near', x: board.x, z: board.z + board.depth / 2 + 0.26, yaw: 0, width: board.width },
-    { side: 'right', x: board.x + board.width / 2 + 0.26, z: board.z, yaw: Math.PI / 2, width: board.depth },
-    { side: 'far', x: board.x, z: board.z - board.depth / 2 - 0.26, yaw: Math.PI, width: board.width },
-    { side: 'left', x: board.x - board.width / 2 - 0.26, z: board.z, yaw: -Math.PI / 2, width: board.depth },
-  ] : [{ side: 'near', x: board.x, z: board.z + 0.26, yaw: 0, width: board.width }];
+  const { tunnel, kiosk } = layout;
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, pitchLength: stadium.pitch.length }}>
     <mesh geometry={structure.geometry} onClick={onSit ? event => event.stopPropagation() : undefined}>
       <meshStandardMaterial vertexColors roughness={0.94} flatShading side={DoubleSide}/>
     </mesh>
     <BowlSeats seats={layout.seats} theme={theme} onSit={onSit}/>
+    <ClubPlaza stadium={stadium} theme={theme}/>
+    <HangingScoreboard stadium={stadium} match={match} theme={theme} video={video}
+      broadcast={broadcast} poster={textures.poster}/>
     <mesh position={[structure.cx, structure.farRoofY - 2, structure.far - 3.68]}>
       <planeGeometry args={[34, 1.45]}/><meshBasicMaterial map={textures.stand} toneMapped={false}/>
     </mesh>
@@ -106,11 +104,6 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     </mesh>
     {layout.cheerStands.map((stand, index) => <mesh key={index} position={[stand.x, 0.24, stand.z + stand.depth / 2 + 0.03]}>
       <planeGeometry args={[stand.width - 0.1, 0.3]}/><meshBasicMaterial map={index ? textures.stand : textures.club} toneMapped={false}/>
-    </mesh>)}
-    {screenFaces.map(face => <mesh key={face.side} name={'match-screen-' + face.side}
-      position={[face.x, board.centerY, face.z]} rotation-y={face.yaw}>
-      <planeGeometry args={[face.width, board.height]}/>
-      <meshBasicMaterial key={broadcast ? 'video' : 'poster'} map={broadcast ?? textures.poster} toneMapped={false}/>
     </mesh>)}
     <mesh position={[kiosk.x, 2.47, kiosk.z + 0.19]}>
       <planeGeometry args={[2.7, 0.45]}/><meshBasicMaterial map={textures.kiosk} toneMapped={false}/>

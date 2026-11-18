@@ -47,16 +47,18 @@ function cameraObstacles(layout: StadiumLayout) {
       rows: [...rows].map(([z, y]) => obstacle(s.x, z, s.width, s.depth / rows.size, y + 0.39, 0.1)),
     };
   });
+  const screenPad = BOARD.mount === 'suspended' ? 2.65 : 0.4;
+  const screenTopPad = BOARD.mount === 'suspended' ? 1.8 : 0.3;
   const screen = BOARD.depth ? [
     new Box3(
-      new Vector3(BOARD.x - BOARD.width / 2 - 0.4, BOARD.centerY - BOARD.height / 2 - 0.3, BOARD.z - BOARD.depth / 2 - 0.4),
-      new Vector3(BOARD.x + BOARD.width / 2 + 0.4, BOARD.centerY + BOARD.height / 2 + 0.3, BOARD.z + BOARD.depth / 2 + 0.4),
+      new Vector3(BOARD.x - BOARD.width / 2 - screenPad, (BOARD.undersideClearance ?? BOARD.centerY - BOARD.height / 2) - 0.3, BOARD.z - BOARD.depth / 2 - screenPad),
+      new Vector3(BOARD.x + BOARD.width / 2 + screenPad, BOARD.centerY + BOARD.height / 2 + screenTopPad, BOARD.z + BOARD.depth / 2 + screenPad),
     ),
-    ...[-1, 1].flatMap(sx => [-1, 1].map(sz => obstacle(
+    ...(BOARD.mount === 'suspended' ? [] : [-1, 1].flatMap(sx => [-1, 1].map(sz => obstacle(
       BOARD.x + sx * (BOARD.width / 2 - (BOARD.supportInset ?? 1)),
       BOARD.z + sz * (BOARD.depth! / 2 - (BOARD.supportInset ?? 1)),
       BOARD.supportWidth ?? 0.9, BOARD.supportWidth ?? 0.9, BOARD.centerY - BOARD.height / 2,
-    ))),
+    )))),
   ] : [obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2)];
   const field = layout.field;
   const bowl = field && !layout.terraces ? [

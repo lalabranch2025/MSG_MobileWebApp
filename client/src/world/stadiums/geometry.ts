@@ -198,7 +198,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     }
   }
   box(cx, farRoofY - 2, far - 4, 35, 1.8, 0.6, theme.primary);
-  const t = layout.tunnel, b = layout.board, k = layout.kiosk;
+  const t = layout.tunnel, k = layout.kiosk;
   if (!layout.walkBoundary) box(cx, -0.06, 0, 25, 0.2, 19, '#b7b2a5');
   box(t.x, 0, (t.frontZ + t.backZ) / 2, t.width, 0.13, t.backZ - t.frontZ, '#b3ada1');
   const wallX = (t.width - t.wall) / 2;
@@ -222,24 +222,6 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     box(t.x, t.ceiling - 0.03, z, 3.8, 0.04, 0.16, '#f6e9c9');
   }
 
-  if (b.depth) {
-    // The elevated four-sided screen keeps the centre circle walkable underneath it.
-    const bottom = b.centerY - b.height / 2;
-    const supportWidth = b.supportWidth ?? 0.9, inset = b.supportInset ?? 1;
-    box(b.x, b.centerY, b.z, b.width + 0.5, b.height, b.depth + 0.5, '#101b28');
-    for (const xSide of [-1, 1]) {
-      for (const zSide of [-1, 1]) {
-        box(b.x + xSide * (b.width / 2 - inset), bottom / 2, b.z + zSide * (b.depth / 2 - inset),
-          supportWidth, bottom, supportWidth, steel);
-      }
-    }
-    for (const sign of [-1, 1]) {
-      box(b.x, b.centerY + sign * b.height / 2, b.z, b.width + 0.8, 0.35, b.depth + 0.8, theme.primary);
-    }
-  } else {
-    box(b.x, b.centerY, b.z, b.width + 0.28, b.height + 0.28, 0.50, '#172332');
-    for (const side of [-1, 1]) box(b.x + side * (b.width / 2 - 0.5), 1.3, b.z, 0.18, 2.6, 0.24, steel);
-  }
   box(k.x, 1.03, k.z, k.width, 2.06, k.depth, theme.wall);
   box(k.x, 2.1, k.z, k.width + 0.35, 0.18, k.depth + 0.4, theme.primary);
   box(k.x, 1.15, k.z + k.depth / 2 + 0.01, k.width - 0.5, 0.8, 0.05, '#1e2c3a');
