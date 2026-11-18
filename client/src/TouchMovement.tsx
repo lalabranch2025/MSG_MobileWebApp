@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type PointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { Icon } from './ClubGraphics'
 import './touchMovement.css'
 
@@ -9,8 +9,9 @@ const directions = [
   { label: '오른쪽으로 이동', x: 1, z: 0, angle: 90, area: 'east' },
 ]
 
-export function TouchMovement({ input, jump, layout, side }: {
+export function TouchMovement({ input, sprint, jump, layout, side }: {
   input: RefObject<{ x: number; z: number }>
+  sprint: RefObject<boolean>
   jump: () => void
   layout: 'stick' | 'buttons'
   side: 'left' | 'right'
@@ -18,6 +19,8 @@ export function TouchMovement({ input, jump, layout, side }: {
   const pad = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
   const contact = useRef<{ id: number; element: HTMLElement } | null>(null)
+  const [running, setRunning] = useState(false)
+  const clearSprint = useCallback(() => { sprint.current = false; setRunning(false) }, [sprint])
 
   const stop = useCallback(() => {
     const held = contact.current
@@ -34,20 +37,22 @@ export function TouchMovement({ input, jump, layout, side }: {
       if (contact.current && event.cancelable) event.preventDefault()
     }
     function onFocus(event: FocusEvent) {
-      if (event.target instanceof Element && event.target.closest('dialog[open], input, textarea, select')) stop()
+      if (event.target instanceof Element && event.target.closest('dialog[open], input, textarea, select')) { stop(); clearSprint() }
     }
-    window.addEventListener('blur', stop)
-    document.addEventListener('visibilitychange', stop)
+    function reset() { stop(); clearSprint() }
+    window.addEventListener('blur', reset)
+    document.addEventListener('visibilitychange', reset)
     document.addEventListener('focusin', onFocus)
     element?.addEventListener('touchmove', touchMove, { passive: false })
     return () => {
-      window.removeEventListener('blur', stop)
-      document.removeEventListener('visibilitychange', stop)
+      window.removeEventListener('blur', reset)
+      document.removeEventListener('visibilitychange', reset)
       document.removeEventListener('focusin', onFocus)
       element?.removeEventListener('touchmove', touchMove)
       stop()
+      sprint.current = false
     }
-  }, [layout, side, stop])
+  }, [layout, side, stop, sprint, clearSprint])
 
   function capture(event: PointerEvent<HTMLElement>) {
     if (contact.current || event.button !== 0) return false
@@ -95,6 +100,11 @@ export function TouchMovement({ input, jump, layout, side }: {
       onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') stop() }} onBlur={stop}>
       <Icon name="up" size={19} style={{ transform: 'rotate(' + dir.angle + 'deg)' }}/>
     </button>)}
+    <button type="button" className="movement-sprint" aria-label="달리기" aria-pressed={running}
+      title="달리기 켜기/끄기" onClick={() => {
+        sprint.current = !sprint.current
+        setRunning(sprint.current)
+      }}>{running ? '달리기 ON' : '달리기'}</button>
     <button type="button" className="movement-jump"
       onPointerDown={event => { if (event.button === 0) jump() }}
       onClick={event => { if (event.detail === 0) jump() }}>점프</button>

@@ -15,14 +15,9 @@ export interface StadiumTheme {
   entrance: string;
 }
 
-export interface BackgroundSeat {
-  x: number; y: number; z: number; yaw: number; color: string;
-}
-
 // Static architectural parts share a vertex-colour material and one draw call.
 export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   const parts: BufferGeometry[] = [];
-  const seats: BackgroundSeat[] = [];
   const matrix = new Matrix4(), rotation = new Quaternion(), euler = new Euler();
   const position = new Vector3(), unit = new Vector3(1, 1, 1);
   function add(source: BufferGeometry, color: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
@@ -93,31 +88,67 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
       [cx + Math.cos(b) * 9.15, 0.075, cz + Math.sin(b) * 9.15], 0.035, chalk);
   }
 
-  // Far terraces use broad steps and instanced seats, independent of interactive seats.
-  function terrace(x: number, z: number, width: number, rows: number, yaw: number, rise: number) {
+  // Shared row and aisle coordinates keep visible stair treads under the server-authoritative feet.
+  for (const terrace of layout.terraces ?? []) {
+    const { x, z, yaw, width, rows, rise, rowDepth, columns, columnSpacing, aisleColumns } = terrace;
     const sine = Math.sin(yaw), cosine = Math.cos(yaw);
+    const point = (u: number, d: number, y: number) => [x + cosine * u + sine * d, y, z - sine * u + cosine * d];
+    function tread(u: number, d: number, w: number, depth: number, top: number, color: string) {
+      const p = point(u, d, (top - 0.10) / 2);
+      box(p[0], p[1], p[2], w, top + 0.10, depth, color, 0, yaw);
+    }
+    function edge(u: number, d: number, w: number, top: number, depth = 0.035) {
+      const p = point(u, d, top + 0.012);
+      box(p[0], p[1], p[2], w, 0.018, depth, '#e5debf', 0, yaw);
+    }
+    const bands: Array<{ min: number; max: number }> = [];
+    for (const column of aisleColumns) {
+      const center = (column - (columns - 1) / 2) * columnSpacing;
+      const min = Math.max(-width / 2, center - columnSpacing / 2);
+      const max = Math.min(width / 2, center + columnSpacing / 2);
+      const previous = bands[bands.length - 1];
+      if (previous && min <= previous.max + 0.001) previous.max = max;
+      else bands.push({ min, max });
+    }
+    // A flat front walkway leads directly into every staircase, with painted entry chevrons.
+    tread(0, -0.65, width, 1.3, 0.04, concrete);
+    for (const band of bands) {
+      const middle = (band.min + band.max) / 2;
+      for (const side of [-1, 1]) beam(point(middle + side * 0.30, -0.95, 0.058), point(middle, -0.55, 0.058), 0.028, '#f3e8b8');
+    }
     for (let row = 0; row < rows; row++) {
-      const depth = row * 1.05, y = 0.2 + row * rise;
-      box(x + sine * depth, y - rise / 2, z + cosine * depth, width, rise + 0.05, 1.1, concrete, 0, yaw);
-      const count = Math.floor(width / 0.92);
-      for (let column = 0; column < count; column++) {
-        if (column % 18 === 0 || column % 18 === 1) continue;
-        const localX = (column - (count - 1) / 2) * 0.92;
-        seats.push({
-          x: x + cosine * localX + sine * depth, y: y + 0.16,
-          z: z - sine * localX + cosine * depth, yaw: yaw + Math.PI,
-          color: row % 9 === 0 ? theme.secondary : theme.primary,
-        });
+      const floor = 0.08 + row * rise;
+      let start = -width / 2;
+      for (const band of [...bands, { min: width / 2, max: width / 2 }]) {
+        if (band.min > start + 0.01) {
+          const middle = (start + band.min) / 2, span = band.min - start;
+          tread(middle, (row + 0.5) * rowDepth, span, rowDepth, floor, concrete);
+          edge(middle, row * rowDepth + 0.03, span, floor);
+        }
+        start = band.max;
+      }
+      for (const band of bands) {
+        for (let step = 0; step < 4; step++) {
+          const top = floor + step * rise / 4;
+          const stepDepth = rowDepth / 4;
+          const middle = (band.min + band.max) / 2;
+          tread(middle, row * rowDepth + (step + 0.5) * stepDepth, band.max - band.min, stepDepth, top, '#c5c0b2');
+          edge(middle, row * rowDepth + step * stepDepth + 0.025, band.max - band.min, top);
+        }
       }
     }
+    const depth = rows * rowDepth, top = 0.08 + (rows - 0.25) * rise;
+    // Side and rear rails describe real boundaries, while every front entrance remains open.
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < rows; row++) {
+        const d = row * rowDepth, y = 0.08 + row * rise;
+        beam(point(side * width / 2, d, y + 1), point(side * width / 2, d + rowDepth, y + rise + 1), 0.04, steel);
+        if (row % 2 === 0) beam(point(side * width / 2, d, y), point(side * width / 2, d, y + 1), 0.045, steel);
+      }
+    }
+    beam(point(-width / 2, depth, top + 1), point(width / 2, depth, top + 1), 0.045, steel);
+    for (let u = -width / 2; u <= width / 2; u += 2) beam(point(u, depth, top), point(u, depth, top + 1), 0.045, steel);
   }
-  const farRows = theme.modern ? 32 : 25;
-  terrace(cx, far - 5, pitch.width + 12, farRows, Math.PI, theme.modern ? 0.98 : 0.75);
-  terrace(cx - halfWidth - 5, cz, pitch.length + 8, theme.modern ? 24 : 28, -Math.PI / 2, theme.modern ? 0.76 : 0.9);
-  terrace(cx + halfWidth + 5, cz, pitch.length + 8, theme.modern ? 24 : 20, Math.PI / 2, theme.modern ? 0.76 : 0.85);
-  // Leave a large central opening around the actual walkable entry and fan deck.
-  terrace(cx - 27, 4, 27, 18, 0, 0.82);
-  terrace(cx + 27, 4, 27, 18, 0, 0.82);
   const farRoofY = theme.modern ? 35 : 23;
 
   if (theme.modern) {
@@ -167,12 +198,6 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     }
   }
   box(cx, farRoofY - 2, far - 4, 35, 1.8, 0.6, theme.primary);
-  // Perimeter advertising is abstract club-colour panelling.
-  for (let panel = 0; panel < 18; panel++) {
-    box(cx - halfWidth + (panel + 0.5) * pitch.width / 18, 0.5, far - (field ? field.apron + 0.65 : 2.6), pitch.width / 18 - 0.13, 1.1, 0.12,
-      panel % 3 === 0 ? theme.primary : '#d1d9dd');
-  }
-
   const t = layout.tunnel, b = layout.board, k = layout.kiosk;
   if (!layout.walkBoundary) box(cx, -0.06, 0, 25, 0.2, 19, '#b7b2a5');
   box(t.x, 0, (t.frontZ + t.backZ) / 2, t.width, 0.13, t.backZ - t.frontZ, '#b3ada1');
@@ -197,24 +222,6 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     box(t.x, t.ceiling - 0.03, z, 3.8, 0.04, 0.16, '#f6e9c9');
   }
 
-  for (const stand of [...layout.cheerStands, layout.stand]) {
-    const rowSeats = layout.seats.filter(seat => Math.abs(seat.x - stand.x) <= stand.width / 2 && Math.abs(seat.z - stand.z) <= stand.depth / 2);
-    const rows = new Map<number, number>();
-    for (const seat of rowSeats) rows.set(seat.z, seat.y);
-    for (const [z, y] of rows) box(stand.x, (y - 0.12) / 2, z, stand.width, y - 0.12, stand.depth / Math.max(rows.size, 1), concrete);
-  }
-  // These are the only individually interactive chairs.
-  for (const seat of layout.seats) {
-    const sine = Math.sin(seat.yaw), cosine = Math.cos(seat.yaw);
-    box(seat.x, seat.y - 0.04, seat.z, 0.46, 0.09, 0.45, theme.primary, 0, seat.yaw);
-    box(seat.x - sine * 0.20, seat.y + 0.20, seat.z - cosine * 0.20, 0.46, 0.43, 0.08, theme.primary, 0, seat.yaw);
-    box(seat.x, seat.y - 0.27, seat.z, 0.10, 0.45, 0.10, steel);
-  }
-  for (const [x, z] of layout.benches) {
-    box(x, 0.47, z, 1.85, 0.12, 0.64, theme.primary);
-    for (const side of [-1, 1]) box(x + side * 0.65, 0.24, z, 0.12, 0.47, 0.54, steel);
-    box(x, 0.25, z, 1.55, 0.08, 0.08, steel);
-  }
   if (b.depth) {
     // The elevated four-sided screen keeps the centre circle walkable underneath it.
     const bottom = b.centerY - b.height / 2;
@@ -249,7 +256,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
       box(x, 0.5, z, 0.065, 1, 0.065, steel);
     }
   }
-  if (layout.walkBoundary) {
+  if (layout.walkBoundary && !layout.terraces?.length) {
     const boundary = layout.walkBoundary;
     for (const [index, point] of boundary.entries()) {
       const end = boundary[(index + 1) % boundary.length];
@@ -263,7 +270,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
       }
       rail(a, b);
     }
-  } else {
+  } else if (!layout.terraces?.length) {
     rail([limits.minX, -7], [limits.minX, 6.8]);
     rail([limits.maxX, -7], [limits.maxX, 6.8]);
     rail([limits.minX + 1, limits.minZ], [limits.maxX - 1, limits.minZ]);
@@ -286,5 +293,5 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   const geometry = mergeGeometries(parts)!;
   for (const part of parts) part.dispose();
   geometry.computeBoundingSphere();
-  return { geometry, seats, far, farRoofY, cx, cz };
+  return { geometry, far, farRoofY, cx, cz };
 }

@@ -4,6 +4,7 @@ import { Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Ray, Vector3 } 
 import type { StadiumDefinition, StadiumLayout } from '../../../shared/stadiums';
 import type { Pose } from '../../../shared/protocol';
 import type { Seat } from '../../../shared/seats';
+import { groundHeight } from '../../../shared/movement';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
 
@@ -37,7 +38,7 @@ function cameraObstacles(layout: StadiumLayout) {
   const wallDepth = TUNNEL.backZ - TUNNEL.frontZ;
   // A seated viewer is inside the stand footprint. Check the actual rows at their
   // individual heights rather than trapping the camera inside one tall bounding box.
-  const stands = [...CHEER_STANDS.map(s => ({ ...s, height: 1.5 })), { ...STAND, height: 2.05 }].map(s => {
+  const stands = (layout.terraces ? [] : [...CHEER_STANDS.map(s => ({ ...s, height: 1.5 })), { ...STAND, height: 2.05 }]).filter(s => s.width > 0 && s.depth > 0).map(s => {
     const inside = (p: Seat) => Math.abs(p.x - s.x) < s.width / 2 && Math.abs(p.z - s.z) < s.depth / 2;
     const rows = new Map<number, number>();
     for (const seat of SEATS.filter(inside)) rows.set(seat.z, seat.y);
@@ -58,7 +59,7 @@ function cameraObstacles(layout: StadiumLayout) {
     ))),
   ] : [obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2)];
   const field = layout.field;
-  const bowl = field ? [
+  const bowl = field && !layout.terraces ? [
     obstacle(field.centerX, field.farZ - 5, field.width + 16, 1, 42),
     ...[-1, 1].map(side => obstacle(field.centerX + side * (field.width / 2 + 5), field.centerZ,
       1, field.length + 10, 42)),
@@ -89,6 +90,16 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const layout = stadium.layout;
   const legacy = stadium.id === 'north-end';
   const { stands, obstructions } = useMemo(() => cameraObstacles(layout), [layout]);
+  const chairBacks = useMemo(() => layout.terraces ? layout.seats.map(chair => {
+    const sideways = Math.abs(Math.sin(chair.yaw)) > 0.5;
+    const x = chair.x - Math.sin(chair.yaw) * 0.20;
+    const z = chair.z - Math.cos(chair.yaw) * 0.20;
+    const width = sideways ? 0.15 : 0.70, depth = sideways ? 0.70 : 0.15;
+    return { x, z, bounds: new Box3(
+      new Vector3(x - width / 2, chair.y - 0.08, z - depth / 2),
+      new Vector3(x + width / 2, chair.y + 0.52, z + depth / 2),
+    ) };
+  }) : [], [layout]);
   const boardCenter = useMemo(() => screenCenter(layout, seat?.x ?? layout.tunnel.x,
     seat?.z ?? layout.tunnel.frontZ, new Vector3()), [layout, seat]);
   const overviewOffset = useMemo(() => legacy ? new Vector3(13, 17, 22) : new Vector3(100, 118, 142), [legacy]);
@@ -194,11 +205,11 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       }
       const forwardX = Math.sin(state.heading), forwardZ = Math.cos(state.heading);
       if (eyes) {
-        camera.position.set(player.x, avatarEyeY(seat, jumpAt, serverNow), player.z);
+        camera.position.set(player.x, avatarEyeY(seat, jumpAt, serverNow, groundHeight(player.x, player.z, layout)), player.z);
         const horizontal = Math.cos(state.pitch);
         target.set(forwardX * horizontal, Math.sin(state.pitch), forwardZ * horizontal).add(camera.position);
       } else {
-        const seatOffset = seat ? seat.y - 0.53 : 0;
+        const seatOffset = seat ? seat.y - 0.53 : groundHeight(player.x, player.z, layout);
         const anchor = state.ray.origin.set(player.x, 1.69 + seatOffset, player.z);
         const horizontal = Math.cos(state.elevation);
         const behind = state.ray.direction.set(-forwardX * horizontal, Math.sin(state.elevation), -forwardZ * horizontal);
@@ -208,6 +219,26 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
           if (bounds.containsPoint(anchor)) { clearance = 0; break; }
           if (state.ray.intersectBox(bounds, state.hit)) {
             clearance = Math.min(clearance, Math.max(0, anchor.distanceTo(state.hit) - 0.05));
+          }
+        }
+        // Higher rows can put a chair back directly in the chase camera's path.
+        // Cull by distance first; the thousands of other seats need no ray test.
+        const reachSquared = (requestedDistance + 1) ** 2;
+        for (const chair of chairBacks) {
+          if ((chair.x - player.x) ** 2 + (chair.z - player.z) ** 2 > reachSquared) continue;
+          if (state.ray.intersectBox(chair.bounds, state.hit)) {
+            clearance = Math.min(clearance, Math.max(0, anchor.distanceTo(state.hit) - 0.12));
+          }
+        }
+        // Follow the actual treads instead of treating a walkable stand as a tall wall.
+        // Sampling also stops the camera from dipping through a higher row behind us.
+        if (layout.terraces) {
+          for (let d = 0.12; d <= Math.min(requestedDistance, clearance); d += 0.12) {
+            state.hit.copy(anchor).addScaledVector(behind, d);
+            if (state.hit.y < groundHeight(state.hit.x, state.hit.z, layout) + 0.28) {
+              clearance = Math.max(0, d - 0.12);
+              break;
+            }
           }
         }
         // Pull in immediately before a wall. When space opens, extend the arm gradually.

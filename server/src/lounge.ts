@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { Server } from 'socket.io';
-import { isWalkable, MOVE_SPEED } from '../../shared/movement.js';
+import { isWalkable, canStepBetween, groundHeight, MOVE_SPEED, SPRINT_SPEED } from '../../shared/movement.js';
 import { isSeatReachable } from '../../shared/seats.js';
 import { getStadium, STADIUM_BY_ID, type StadiumLayout } from '../../shared/stadiums.js';
 import {
@@ -11,6 +11,7 @@ import {
 } from '../../shared/protocol.js';
 import { createHttpServer } from './http.js';
 import { createIceServers, RoomVoice } from './voice.js';
+import { voiceHeight } from '../../shared/voice.js';
 
 const jerseys = ['#2a9778', '#e17458', '#507cac', '#b98740', '#966bb2', '#358d99'];
 const maxCredit = MOVE_SPEED * 0.45;
@@ -50,9 +51,12 @@ function allowedOrigin(request: IncomingMessage, origins: Set<string>) {
 
 function validPath(from: Pose, to: Pose, distance: number, layout: StadiumLayout) {
   const steps = Math.max(1, Math.ceil(distance / 0.1));
+  let previous = { x: from.x, z: from.z };
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (!isWalkable(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, layout)) return false;
+    const next = { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t };
+    if (!canStepBetween(previous.x, previous.z, next.x, next.z, layout)) return false;
+    previous = next;
   }
   return true;
 }
@@ -167,7 +171,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         }
         const stadium = getStadium(request.stadiumId);
         const info: WatchRoom = { id: randomUUID(), stadiumId: stadium.id, matchId: stadium.matchId, startedAt: now() };
-        room = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers), players: new Map(),
+        room = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers, player => voiceHeight(player, stadium.layout)), players: new Map(),
           sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false };
         rooms.set(info.id, room);
       }
@@ -224,7 +228,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       if (!room || !player || player.seatId || !canChangeSeat()) return;
       if (player.jumpAt !== null && now() - player.jumpAt < JUMP_DURATION_MS) return;
       const seat = room.layout.seatById.get(id);
-      if (!seat || !isSeatReachable(seat, player.x, player.z)) {
+      if (!seat || !isSeatReachable(seat, player.x, player.z, groundHeight(player.x, player.z, room.layout))) {
         notice('의자에 조금 더 가까이 가 주세요.');
         return;
       }
@@ -254,12 +258,14 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       const player = room?.players.get(socket.id);
       if (!room || !player || player.seatId || !canMove()) return;
       const correct = () => socket.emit('corrected', { x: player.x, z: player.z, yaw: player.yaw });
-      if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z) || !Number.isFinite(pose.yaw)) {
+      if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.z) || !Number.isFinite(pose.yaw)
+          || (pose.sprinting !== undefined && typeof pose.sprinting !== 'boolean')) {
         correct(); return;
       }
       // Distance credit absorbs short network bursts while limiting sustained speed.
       const now = performance.now();
-      credit = Math.min(maxCredit, credit + MOVE_SPEED * (now - lastMove) / 1000);
+      const speed = pose.sprinting ? SPRINT_SPEED : MOVE_SPEED;
+      credit = Math.min(speed * 0.45, credit + speed * (now - lastMove) / 1000);
       lastMove = now;
       const distance = Math.hypot(pose.x - player.x, pose.z - player.z);
       if (distance > credit || !validPath(player, pose, distance, room.layout)) { correct(); return; }

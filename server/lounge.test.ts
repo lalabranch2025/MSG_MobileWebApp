@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MAX, NICKNAME_MAX } from '../shared/protocol.js';
 import type { ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
 import type { VoicePeer, VoiceSignal } from '../shared/voice.js';
-import { isWalkable } from '../shared/movement.js';
+import { groundHeight, isWalkable, SPRINT_SPEED } from '../shared/movement.js';
 import { inCheerZone } from '../shared/northEnd.js';
 import { isSeatReachable, nearestAvailableSeat, SEAT_BY_ID } from '../shared/seats.js';
 import { createLounge } from './src/lounge.js';
 import { getStadium } from '../shared/stadiums.js';
+import { terracePoint } from '../shared/terraces.js';
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -119,10 +120,11 @@ describe('real lounge sockets', () => {
     const sat = new Promise<Pose>(resolve => host.socket.once('corrected', resolve));
     host.socket.emit('sit', seat.id);
     expect(await sat).toEqual({ x: seat.x, z: seat.z, yaw: seat.yaw });
-    expect(seat.yaw).not.toBe(SEAT_BY_ID.get(seat.id)!.yaw);
+    expect(seat.id).toMatch(/^bowl-/);
+    expect(SEAT_BY_ID.has(seat.id)).toBe(false);
     await vi.waitFor(() => expect(friend.room.players.find(p => p.id === host.self.id)?.seatId).toBe(seat.id));
     const nextSeat = nearestAvailableSeat(friend.self.x, friend.self.z, new Set([seat.id]), layout.seats)!;
-    expect(Math.hypot(nextSeat.x - seat.x, nextSeat.z - seat.z)).toBeLessThan(2);
+    expect(Math.hypot(nextSeat.x - seat.x, nextSeat.z - seat.z)).toBeLessThan(5);
     host.socket.disconnect();
     const resumed = await enter('돌아온팬', host.watch.id, { resumeKey: host.key, stadiumId: 'tottenham' });
     expect(resumed.watch).toEqual(host.watch);
@@ -180,10 +182,11 @@ describe('real lounge sockets', () => {
       };
       await walk(field.centerX, position.z);
       await walk(field.centerX, field.centerZ);
-      await walk(layout.worldLimits.minX + 0.5, field.centerZ);
-      await walk(layout.worldLimits.minX + 0.5, layout.worldLimits.minZ + 0.5);
-      await walk(layout.worldLimits.maxX - 0.5, layout.worldLimits.minZ + 0.5);
-      await walk(layout.worldLimits.maxX - 0.5, field.centerZ);
+      const left = field.centerX - field.width / 2 - 3, right = field.centerX + field.width / 2 + 3, back = field.farZ - 3;
+      await walk(left, field.centerZ);
+      await walk(left, back);
+      await walk(right, back);
+      await walk(right, field.centerZ);
       await move({ ...position, x: layout.worldLimits.maxX + 0.1 });
       expect(corrections.pop()).toEqual(position);
       const supportX = layout.board.x + 19, supportZ = layout.board.z + 19;
@@ -193,6 +196,87 @@ describe('real lounge sockets', () => {
       expect(corrections.pop()).toEqual(position);
     } finally { clock.mockRestore(); }
     await vi.waitFor(() => expect(host.room.players[0]).toMatchObject(position));
+  });
+
+  it.each(['anfield', 'tottenham'])('accepts a climb, arbitrates an upper %s seat, and restores its row aisle', async stadiumId => {
+    const host = await enter('계단팬', undefined, { stadiumId, direct: true });
+    const friend = await enter('같은자리', host.watch.id, { direct: true });
+    const { layout } = getStadium(stadiumId);
+    const terrace = layout.terraces!.find(candidate => candidate.id === 'near-left')!;
+    const seat = layout.seats.find(candidate => candidate.terraceId === terrace.id && candidate.row === 4 && candidate.column === 12)!;
+    const corrections: Pose[] = [];
+    host.socket.on('corrected', pose => corrections.push(pose));
+    friend.socket.on('corrected', pose => corrections.push(pose));
+    let time = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const positions = new Map([[host.socket, { x: host.self.x, z: host.self.z, yaw: 0 }],
+      [friend.socket, { x: friend.self.x, z: friend.self.z, yaw: 0 }]]);
+    const walk = async (socket: Client, u: number, d: number) => {
+      const position = positions.get(socket)!;
+      const target = terracePoint(terrace, u, d);
+      const steps = Math.ceil(Math.hypot(target.x - position.x, target.z - position.z) / 0.3);
+      const dx = (target.x - position.x) / steps, dz = (target.z - position.z) / steps;
+      for (let i = 0; i < steps; i++) {
+        time += 400;
+        position.x += dx; position.z += dz;
+        socket.emit('move', { ...position });
+        await new Promise<number>(resolve => socket.emit('clock', resolve));
+      }
+    };
+    try {
+      // A close-looking chair on a different tier is refused before anyone climbs.
+      const notice = new Promise<string>(resolve => host.socket.once('notice', resolve));
+      host.socket.emit('sit', layout.seats.find(candidate => candidate.terraceId === terrace.id && candidate.row === 1 && candidate.column === 12)!.id);
+      expect(await notice).toContain('가까이');
+      for (const socket of [host.socket, friend.socket]) {
+        await walk(socket, 0, -0.2);
+        await walk(socket, 0, 4 * terrace.rowDepth + 0.3);
+        await walk(socket, -1.84, 4 * terrace.rowDepth + 0.3);
+      }
+      expect(corrections).toEqual([]);
+      const standing = { ...positions.get(host.socket)! };
+      expect(groundHeight(standing.x, standing.z, layout)).toBeCloseTo(seat.floorY!);
+      host.socket.emit('sit', seat.id);
+      friend.socket.emit('sit', seat.id);
+      await vi.waitFor(() => expect(host.room.players.filter(player => player.seatId === seat.id)).toHaveLength(1));
+      const sitter = host.room.players.find(player => player.seatId === seat.id)!.id === host.self.id ? host : friend;
+      const before = { ...positions.get(sitter.socket)! };
+      const stood = new Promise<Pose>(resolve => sitter.socket.once('corrected', resolve));
+      sitter.socket.emit('stand');
+      expect(await stood).toEqual(before);
+      expect(isWalkable(before.x, before.z, layout)).toBe(true);
+      const upperWall = terracePoint(terrace, terrace.width / 2 - 0.1, 4 * terrace.rowDepth + 0.3);
+      const rejected = new Promise<Pose>(resolve => sitter.socket.once('corrected', resolve));
+      time += 2000;
+      sitter.socket.emit('move', { ...upperWall, yaw: 0, sprinting: true });
+      expect(await rejected).toEqual(before);
+    } finally { clock.mockRestore(); }
+  });
+
+  it('allows sustained sprint speed while correcting walking-speed abuse and malformed sprint intent', async () => {
+    const guest = await enter('달리기', undefined, { stadiumId: 'anfield' });
+    let time = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const corrections: Pose[] = [];
+    guest.socket.on('corrected', pose => corrections.push(pose));
+    let position: Pose = { x: guest.self.x, z: guest.self.z, yaw: Math.PI };
+    try {
+      for (let step = 0; step < 20; step++) {
+        time += 100;
+        position = { ...position, z: position.z - SPRINT_SPEED * 0.1 };
+        guest.socket.emit('move', { ...position, sprinting: true });
+        if (step % 4 === 3) await new Promise<number>(resolve => guest.socket.emit('clock', resolve));
+      }
+      expect(corrections).toEqual([]);
+      expect(guest.self.z - position.z).toBeCloseTo(SPRINT_SPEED * 2);
+      time += 100;
+      guest.socket.emit('move', { ...position, z: position.z - 3.1 });
+      await new Promise<number>(resolve => guest.socket.emit('clock', resolve));
+      expect(corrections.pop()).toEqual(position);
+      guest.socket.emit('move', { ...position, sprinting: 'yes' } as unknown as Parameters<ClientToServerEvents['move']>[0]);
+      await new Promise<number>(resolve => guest.socket.emit('clock', resolve));
+      expect(corrections.pop()).toEqual(position);
+    } finally { clock.mockRestore(); }
   });
 
   it('pairs only nearby opted-in room members and relays validated signals to the paired socket', async () => {

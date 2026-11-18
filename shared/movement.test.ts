@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { isWalkable, moveWithinWorld } from './movement.js';
+import { canStepBetween, groundHeight, isWalkable, moveWithinWorld } from './movement.js';
 import { CHEER_STANDS, CHEER_ZONE, TUNNEL, inCheerZone, insideTunnel, spawnPosition } from './northEnd.js';
 import { PLAYABLE_STADIUMS } from './stadiums.js';
-import { isSeatReachable } from './seats.js';
+import { isSeatReachable, nearestAvailableSeat } from './seats.js';
+import { terracePoint } from './terraces.js';
 
 describe('stadium walkout', () => {
   it('shares legal movement, unique seats and relocated screen collisions across club stadiums', () => {
     for (const stadium of PLAYABLE_STADIUMS) {
       const layout = stadium.layout;
-      expect(layout.seats).toHaveLength(52);
-      expect(new Set(layout.seats.map(seat => seat.id)).size).toBe(52);
-      expect(new Set(layout.seats.map(seat => seat.label)).size).toBe(52);
+      expect(layout.seats.length).toBeGreaterThan(3000);
+      expect(new Set(layout.seats.map(seat => seat.id)).size).toBe(layout.seats.length);
+      expect(new Set(layout.seats.map(seat => seat.label)).size).toBe(layout.seats.length);
       const first = layout.terraceSpawn(0), second = layout.terraceSpawn(1);
       expect(isWalkable(first.x, first.z, layout)).toBe(true);
       expect(isWalkable(second.x, second.z, layout)).toBe(true);
       expect(Math.hypot(first.x - second.x, first.z - second.z)).toBeLessThan(2);
+      const firstSeat = nearestAvailableSeat(first.x, first.z, new Set(), layout.seats)!;
+      const secondSeat = nearestAvailableSeat(second.x, second.z, new Set([firstSeat.id]), layout.seats)!;
+      expect(Math.hypot(firstSeat.x - secondSeat.x, firstSeat.z - secondSeat.z)).toBeLessThan(2);
       expect(layout.seats.filter(seat => isSeatReachable(seat, first.x, first.z)).length).toBeGreaterThan(1);
       expect(isWalkable(layout.board.x, layout.board.z, layout)).toBe(true);
       expect(isWalkable(2.45, -6.22, layout)).toBe(true);
@@ -52,7 +56,7 @@ describe('stadium walkout', () => {
       }
     }
   });
-  it('opens continuous routes across the field and below the suspended screen while blocking supports and stands', () => {
+  it('opens continuous routes across the field and below the suspended screen while blocking supports and exterior boundaries', () => {
     for (const stadium of PLAYABLE_STADIUMS) {
       const { layout } = stadium;
       const { field, board, worldLimits: bounds } = layout;
@@ -75,15 +79,16 @@ describe('stadium walkout', () => {
         }
       };
       walk(f.centerX, f.centerZ);
-      walk(bounds.minX + 0.5, f.centerZ);
-      walk(bounds.minX + 0.5, bounds.minZ + 0.5);
-      walk(bounds.maxX - 0.5, bounds.minZ + 0.5);
-      walk(bounds.maxX - 0.5, f.centerZ);
+      const left = f.centerX - f.width / 2 - 3, right = f.centerX + f.width / 2 + 3, back = f.farZ - 3;
+      walk(left, f.centerZ);
+      walk(left, back);
+      walk(right, back);
+      walk(right, f.centerZ);
       walk(f.centerX, f.centerZ);
       expect(isWalkable(bounds.minX - 0.01, f.centerZ, layout)).toBe(false);
       expect(isWalkable(bounds.maxX + 0.01, f.centerZ, layout)).toBe(false);
       expect(isWalkable(f.centerX, bounds.minZ - 0.01, layout)).toBe(false);
-      expect(isWalkable(bounds.maxX - 1, 2.01, layout)).toBe(false);
+      expect(isWalkable(bounds.maxX + 1, 2.01, layout)).toBe(false);
       for (const xSide of [-1, 1]) {
         for (const zSide of [-1, 1]) {
           const x = board.x + xSide * (board.width / 2 - board.supportInset!);
@@ -97,6 +102,63 @@ describe('stadium walkout', () => {
       }
     }
   });
+  it('connects all five stands by stairs, keeps row aisles open and prevents falls through side walls', () => {
+    for (const { layout } of PLAYABLE_STADIUMS) {
+      expect(layout.terraces).toHaveLength(5);
+      expect(layout.cheerStands).toEqual([]);
+      expect(layout.benches).toEqual([]);
+      for (const terrace of layout.terraces!) {
+        let current = terracePoint(terrace, 0, -0.2);
+        const walkTo = (u: number, d: number) => {
+          const target = terracePoint(terrace, u, d);
+          const steps = Math.ceil(Math.hypot(target.x - current.x, target.z - current.z) / 0.08);
+          const dx = (target.x - current.x) / steps, dz = (target.z - current.z) / steps;
+          let maximumStepError = 0;
+          for (let index = 0; index < steps; index++) {
+            const next = moveWithinWorld(current.x, current.z, dx, dz, layout);
+            maximumStepError = Math.max(maximumStepError,
+              Math.abs(next.x - current.x - dx), Math.abs(next.z - current.z - dz));
+            current = next;
+          }
+          // Check every sampled step without creating an assertion object for each axis.
+          expect(maximumStepError).toBeLessThan(0.0000005);
+          expect(Math.hypot(current.x - target.x, current.z - target.z)).toBeLessThan(0.000001);
+        };
+        for (let row = 0; row < terrace.rows; row++) {
+          walkTo(0, row * terrace.rowDepth + 0.3);
+          const seat = layout.seats.find(candidate => candidate.terraceId === terrace.id && candidate.row === row)!;
+          const u = (seat.column! - (terrace.columns - 1) / 2) * terrace.columnSpacing;
+          walkTo(u, row * terrace.rowDepth + 0.3);
+          expect(groundHeight(current.x, current.z, layout)).toBeCloseTo(seat.floorY!, 6);
+          expect(isSeatReachable(seat, current.x, current.z, groundHeight(current.x, current.z, layout))).toBe(true);
+          expect(isWalkable(seat.x, seat.z, layout)).toBe(false);
+          walkTo(0, row * terrace.rowDepth + 0.3);
+        }
+        walkTo(0, terrace.rows * terrace.rowDepth - 0.4);
+        const beyond = terracePoint(terrace, 0, terrace.rows * terrace.rowDepth + 0.1);
+        expect(canStepBetween(current.x, current.z, beyond.x, beyond.z, layout)).toBe(false);
+        walkTo(0, -0.2);
+        expect(groundHeight(current.x, current.z, layout)).toBe(0);
+        const highEdge = terracePoint(terrace, terrace.width / 2, 5 * terrace.rowDepth);
+        expect(isWalkable(highEdge.x, highEdge.z, layout)).toBe(false);
+      }
+    }
+  });
+
+  it('only reaches seats on the same tier and leaves a usable approach for every chair', () => {
+    for (const { layout } of PLAYABLE_STADIUMS) {
+      for (const seat of layout.seats) {
+        const terrace = layout.terraces!.find(candidate => candidate.id === seat.terraceId)!;
+        const u = (seat.column! - (terrace.columns - 1) / 2) * terrace.columnSpacing;
+        const approach = terracePoint(terrace, u, seat.row! * terrace.rowDepth + 0.3);
+        const floor = groundHeight(approach.x, approach.z, layout);
+        expect(isWalkable(approach.x, approach.z, layout)).toBe(true);
+        expect(isSeatReachable(seat, approach.x, approach.z, floor)).toBe(true);
+        expect(isSeatReachable(seat, approach.x, approach.z, floor - terrace.rise)).toBe(false);
+      }
+    }
+  });
+
   it('gives every tunnel spawn a continuous walk into the cheering bay', () => {
     const slots = Array.from({ length: 24 }, (_, index) => spawnPosition(index));
     expect(new Set(slots.map(p => p.x + ',' + p.z)).size).toBe(slots.length);

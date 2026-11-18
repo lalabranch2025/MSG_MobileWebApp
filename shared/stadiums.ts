@@ -4,6 +4,7 @@ import {
 } from './northEnd.js';
 import { SEATS, SEAT_BY_ID, type Seat } from './seats.js';
 import type { Pose } from './protocol.js';
+import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace } from './terraces.js';
 
 type Footprint = { x: number; z: number; width: number; depth: number };
 type Point = Pick<Pose, 'x' | 'z'>;
@@ -30,6 +31,9 @@ export interface StadiumLayout {
   board: StadiumBoard;
   field?: StadiumField;
   walkBoundary?: readonly Point[];
+  terraces?: readonly Terrace[];
+  groundHeight?: (x: number, z: number) => number;
+  walkableAt?: (x: number, z: number) => boolean;
   cheerStands: readonly Footprint[];
   stand: Footprint;
   kiosk: Footprint;
@@ -76,23 +80,30 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
   const tunnel = { ...TUNNEL, frontZ: 6.4 };
   const field: StadiumField = {
     centerX: tunnel.x, centerZ: -14 - length / 2, nearZ: -14, farZ: -14 - length,
-    width, length, apron: 3.5,
+    width, length, apron: 5.5,
   };
   const board = { x: field.centerX, z: field.centerZ, width: 40, height: 22.5, centerY: 20.25,
     depth: 40, supportInset: 1, supportWidth: 0.9 };
-  const worldLimits = { minX: field.centerX - width / 2 - field.apron,
+  const groundLimits = { minX: field.centerX - width / 2 - field.apron,
     maxX: field.centerX + width / 2 + field.apron, minZ: field.farZ - field.apron, maxZ: WORLD_LIMITS.maxZ };
-  const apronEndZ = 2, deckBackZ = 8.1, deckCornerSum = 18.35;
+  const terraces = createTerraces(field.centerX, field.nearZ, field.farZ, width, length, homeName === '토트넘');
+  const corners = terraces.flatMap(terrace => [-1, 1].flatMap(side => [0, terrace.rows * terrace.rowDepth]
+    .map(d => terracePoint(terrace, side * terrace.width / 2, d))));
+  const worldLimits = { minX: Math.min(groundLimits.minX, ...corners.map(p => p.x)),
+    maxX: Math.max(groundLimits.maxX, ...corners.map(p => p.x)),
+    minZ: Math.min(groundLimits.minZ, ...corners.map(p => p.z)),
+    maxZ: Math.max(groundLimits.maxZ, ...corners.map(p => p.z)) };
+  const apronEndZ = 4, deckBackZ = 8.1, deckCornerSum = 18.35;
   const tunnelHalfWidth = tunnel.width / 2 - tunnel.wall - PLAYER_RADIUS;
   // The visible perimeter uses this same field/deck/tunnel outline; there is no interior fence.
   const walkBoundary = [
-    { x: worldLimits.minX, z: worldLimits.minZ }, { x: worldLimits.maxX, z: worldLimits.minZ },
-    { x: worldLimits.maxX, z: apronEndZ }, { x: WORLD_LIMITS.maxX, z: apronEndZ },
+    { x: groundLimits.minX, z: groundLimits.minZ }, { x: groundLimits.maxX, z: groundLimits.minZ },
+    { x: groundLimits.maxX, z: apronEndZ }, { x: WORLD_LIMITS.maxX, z: apronEndZ },
     { x: WORLD_LIMITS.maxX, z: deckCornerSum - WORLD_LIMITS.maxX }, { x: deckCornerSum - deckBackZ, z: deckBackZ },
-    { x: tunnel.x + tunnelHalfWidth, z: deckBackZ }, { x: tunnel.x + tunnelHalfWidth, z: worldLimits.maxZ },
-    { x: tunnel.x - tunnelHalfWidth, z: worldLimits.maxZ }, { x: tunnel.x - tunnelHalfWidth, z: deckBackZ },
+    { x: tunnel.x + tunnelHalfWidth, z: deckBackZ }, { x: tunnel.x + tunnelHalfWidth, z: groundLimits.maxZ },
+    { x: tunnel.x - tunnelHalfWidth, z: groundLimits.maxZ }, { x: tunnel.x - tunnelHalfWidth, z: deckBackZ },
     { x: deckBackZ - deckCornerSum, z: deckBackZ }, { x: WORLD_LIMITS.minX, z: deckCornerSum + WORLD_LIMITS.minX },
-    { x: WORLD_LIMITS.minX, z: apronEndZ }, { x: worldLimits.minX, z: apronEndZ },
+    { x: WORLD_LIMITS.minX, z: apronEndZ }, { x: groundLimits.minX, z: apronEndZ },
   ];
   const wallX = (tunnel.width - tunnel.wall) / 2;
   const wallMidZ = (tunnel.frontZ + tunnel.backZ) / 2;
@@ -106,7 +117,8 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
     Math.abs(x - tunnel.x) <= tunnelHalfWidth
       && z >= tunnel.frontZ && z <= WORLD_LIMITS.maxZ;
   const insideClubGround = (x: number, z: number) => {
-    const { minX, maxX, minZ, maxZ } = worldLimits;
+    if (terraceAt(terraces, x, z)) return true;
+    const { minX, maxX, minZ, maxZ } = groundLimits;
     if (x < minX || x > maxX || z < minZ || z > maxZ) return false;
     // The full-width front apron connects the original fan deck to every side of the pitch.
     const onField = z <= apronEndZ;
@@ -120,26 +132,33 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
   ]));
   const goalposts = [field.nearZ, field.farZ].flatMap(z => [-1, 1].map(side =>
     [field.centerX + side * 3.66, z, 0.065, 0.065]));
-  const seats = SEATS.map(seat => ({
-    ...seat,
-    label: seat.label.replace('포레스트', homeName + ' A').replace('코랄', homeName + ' B'),
-    yaw: Math.atan2(board.x - seat.x, board.z - seat.z),
-  }));
-  // Keep the first arrivals within speaking distance behind the same seat bank.
-  // The field and apron are walkable; the raised terraces remain outside this ground plane.
+  const seats = terraceSeats(terraces);
+  const firstStand = terraces.find(terrace => terrace.id === 'near-left')!;
+  // The first friends share one side of the stair aisle so nearest-seat admission
+  // keeps their chairs adjacent and their proximity conversation at full volume.
   const terraceSpawn = (index: number): Point => {
     const slot = Math.abs(index % 20);
-    return { x: CHEER_STANDS[0].x + [-0.42, 0.42, -1.26, 1.26, -2.1][slot % 5], z: 2.75 + Math.floor(slot / 5) * 0.84 };
+    return terracePoint(firstStand, [-2.1, -1.26, -2.94, -0.42, 0.42][slot % 5], -0.5 - Math.floor(slot / 5) * 0.84);
+  };
+  const groundHeight = (x: number, z: number) => {
+    const terrace = terraceAt(terraces, x, z);
+    if (!terrace) return 0;
+    const { u, d } = terraceLocal(terrace, x, z);
+    return terraceHeight(terrace, u, d);
+  };
+  const walkableAt = (x: number, z: number) => {
+    const terrace = terraceAt(terraces, x, z);
+    return !terrace || terraceWalkable(terrace, x, z, PLAYER_RADIUS);
   };
   const cheerZone = { x: 1.75, z: 0.7, halfWidth: 7.5, halfDepth: 3.7 };
   return {
-    ...LEGACY_LAYOUT, board, field, worldLimits, walkBoundary, tunnel, gatePosts, seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
+    ...LEGACY_LAYOUT, board, field, worldLimits, walkBoundary, tunnel, gatePosts, terraces, groundHeight, walkableAt,
+    cheerStands: [], benches: [], seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
     insideGround: insideClubGround, insideTunnel: insideClubTunnel,
     trees: [], treeTrunks: [],
     // The suspended screen is high above the player: only its four supports block walking.
     obstacles: [...tunnelWalls, ...gatePosts.map(post => [post.x, post.z, post.width / 2, post.depth / 2]),
-      ...RECTANGULAR_OBSTACLES.slice(2, -6)
-      .filter(([x, z]) => x !== BOARD.x || z !== BOARD.z), ...supports, ...goalposts],
+      [KIOSK.x, KIOSK.z, KIOSK.width / 2 + 0.12, KIOSK.depth / 2 + 0.15], ...supports, ...goalposts],
     terraceSpawn, terraceSpawnCount: 20, cheerZone,
     inCheerZone: (x, z) => Math.abs(x - cheerZone.x) <= cheerZone.halfWidth && Math.abs(z - cheerZone.z) <= cheerZone.halfDepth,
   };

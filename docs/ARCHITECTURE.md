@@ -30,7 +30,7 @@ flowchart LR
 | 입장 화면·초대 링크·참가자·채팅 | `client/src/App.tsx`, `RoomPanels.tsx` | 버튼은 `useLounge`의 동작을 호출한다. 연결과 복귀는 훅이 처리한다. |
 | 관람 조작·응원 버튼·터치 패드 | `client/src/WatchStage.tsx` | 이동 입력은 플레이어로, 응원·착석·점프 요청은 서버로 보낸다. |
 | 경기장 외형·카메라 | `client/src/world/World.tsx`, `Lounge.tsx`, `scenery.ts`, `CameraRig.tsx` | 월드는 조명·카메라·아바타를 조립한다. 안필드·토트넘은 `world/stadiums/`의 절차적 모델과 인스턴싱을 사용한다. `LegacyLounge`는 기존 모델을 제공한다. |
-| 장애물·생성 위치·좌석 | `shared/stadiums.ts`, `movement.ts`, `seats.ts` | 방이 선택한 구장의 배치에서 충돌과 좌석 좌표를 읽는다. 브라우저의 이동 계산과 서버 검증이 같은 규칙을 사용한다. |
+| 장애물·생성 위치·좌석 | `shared/stadiums.ts`, `terraces.ts`, `movement.ts`, `seats.ts` | 방이 선택한 구장의 배치에서 충돌과 좌석 좌표를 읽는다. 브라우저의 이동 계산과 서버 검증이 같은 규칙을 사용한다. |
 | 조작감·아바타 자세 | `client/src/player/useLocalMovement.ts`, `Avatar.tsx` | 내 캐릭터는 입력으로 계산한 자세를, 다른 캐릭터는 서버에서 받은 자세를 사용한다. 같은 아바타 모델을 그린다. |
 | 경기 영상·점수판 | `shared/clubs.ts`, `match.ts`, `client/src/useMatchPlayback.ts` | 경기 정의가 팀명, 영상 주소, 길이, 득점 시각을 제공한다. 경기 내용 변경은 `scripts/build-match.py`와 결과 MP4까지 확인한다. |
 | 방·재접속·새 상호작용 | `shared/protocol.ts`, `client/src/useLounge.ts`, `server/src/lounge.ts` | 공유 규격에 요청과 응답을 쓰고 서버가 입력, 방 소속, 허용 조건을 확인한다. 방 간 격리는 `server/lounge.test.ts`에서 확인한다. |
@@ -54,3 +54,5 @@ flowchart LR
 - **참여 측정**은 설계만 마련했다. 예를 들어 `record(eventName, { worldId })` 형태로 기록 지점을 모을 수 있다. `room_joined`는 새 참가자의 입장 승인 뒤, `chat_sent`와 `vote_cast`는 서버 수락 뒤, `cheer_clicked`는 실제 버튼 클릭 때 한 번 기록한다. 재연결과 여러 브라우저의 동일 알림은 새 참여로 세지 않는다. 재방문·세션 지표는 식별 기준과 동의·보관 기간을 먼저 정한다. 닉네임, 채팅 본문, 초대·복구 키는 측정 항목에서 제외한다.
 
 현재 규모에서는 한 저장소, 한 npm 설치, 한 Node 서버로 개발과 운영을 재현할 수 있다. 장기 투표 기록이나 계정이 제품 요구가 되면 영구 저장을, 서버 한 대의 한계가 실측되면 여러 프로세스의 방 상태 공유를 검토한다.
+
+관중석의 단 높이·통로·좌석은 `shared/terraces.ts`에서 생성한다. 높이 좌표를 클라이언트가 전송하지 않고 `x/z`에서 계산하며, 이동 경로의 작은 구간마다 의자·경계와 최대 단차를 검사한다. 동일한 높이 계산을 아바타, 카메라와 근거리 음성의 거리에도 적용한다. 착석은 같은 열 높이와 가까운 거리에서만 허용하고, 일어서기·재접속은 서버가 저장한 안전한 통로 좌표로 돌아간다. `MoveRequest.sprinting`은 달리기 의도이며 이동 속도는 공유 상수(걷기 4.2m/s, 달리기 7.2m/s)와 서버 이동 거리 예산으로 제한한다.

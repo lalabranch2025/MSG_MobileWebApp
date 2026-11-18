@@ -12,6 +12,10 @@ export interface Pose {
   yaw: number;
 }
 
+export interface MoveRequest extends Pose {
+  sprinting?: boolean;
+}
+
 export interface Player extends Pose {
   id: string;
   /** Public guest identity within the room, retained when a socket reconnects. */
@@ -51,7 +55,7 @@ export interface ClientToServerEvents {
   join: (request: JoinRequest) => void;
   clock: (reply: (serverTime: number) => void) => void;
   leave: () => void;
-  move: (pose: Pose) => void;
+  move: (pose: MoveRequest) => void;
   sit: (seatId: string) => void;
   jump: () => void;
   stand: () => void;

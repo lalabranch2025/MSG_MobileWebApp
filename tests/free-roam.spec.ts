@@ -57,15 +57,15 @@ for (const stadiumId of ['anfield', 'tottenham']) {
       await expect.poll(async () => Math.abs((await pose(remote)).z - (await pose(self)).z)).toBeLessThan(0.35)
       await walkForwardTo(page, self, field.centerZ - stadium.layout.board.depth! / 2 - 2)
 
-      // The far perimeter stops movement, rather than the old local plaza or the screen body.
+      // The centre aisle now continues through the far stand to its back guardrail.
       const edge = stadium.layout.worldLimits.minZ
-      await walkForwardTo(page, self, edge + 0.3)
+      await walkForwardTo(page, self, edge + 0.6)
       await page.keyboard.down('KeyW')
       try {
         await page.waitForTimeout(600)
         const stopped = await pose(self)
-        expect(stopped.z).toBeGreaterThanOrEqual(edge)
-        expect(stopped.z).toBeLessThan(edge + 0.2)
+        expect(stopped.z).toBeGreaterThanOrEqual(edge + 0.33)
+        expect(stopped.z).toBeLessThan(edge + 0.5)
         await page.waitForTimeout(500)
         expect(Math.abs((await pose(self)).z - stopped.z)).toBeLessThan(0.025)
       } finally { await page.keyboard.up('KeyW') }

@@ -4,6 +4,8 @@ import { useRef, type RefObject } from 'react';
 import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { type Seat } from '../../../shared/seats';
+import type { StadiumLayout } from '../../../shared/stadiums';
+import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
 import './chatBubble.css';
 
 const sphere = new SphereGeometry(1, 12, 9);
@@ -23,17 +25,18 @@ const labelHeight = 2.1;
 const eyeOffset = 1.462;
 
 // The bottom of the shorts is 0.40m above the model origin.
-function modelBaseY(seat?: Seat) { return seat ? seat.y - 0.40 : 0.13; }
+function modelBaseY(seat?: Seat, floorY = 0) { return seat ? seat.y - 0.40 : floorY + 0.13; }
 function jumpHeight(jumpAt: number | null, serverNow: () => number) {
   if (jumpAt === null) return 0;
   const phase = MathUtils.clamp((serverNow() - jumpAt) / JUMP_DURATION_MS, 0, 1);
   return 4 * 0.85 * phase * (1 - phase);
 }
-export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, serverNow: () => number) {
-  return modelBaseY(seat) + eyeOffset + (seat ? 0 : jumpHeight(jumpAt, serverNow));
+export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, serverNow: () => number, floorY = 0) {
+  return modelBaseY(seat, floorY) + eyeOffset + (seat ? 0 : jumpHeight(jumpAt, serverNow));
 }
 
-export function Avatar({ seat, player, bubble, localPose, labelLayer, serverNow, hidden = false }: {
+export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false }: {
+  layout: StadiumLayout;
   serverNow: () => number; player: Player; seat?: Seat; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
   hidden?: boolean;
 }) {
@@ -49,7 +52,7 @@ export function Avatar({ seat, player, bubble, localPose, labelLayer, serverNow,
   const label = useRef<HTMLSpanElement>(null);
   const bubbleAnchor = useRef<HTMLDivElement>(null);
   const screenPosition = useRef(new Vector3());
-  const rootY = modelBaseY(seat);
+  const rootY = modelBaseY(seat, groundHeight(player.x, player.z, layout));
   const initial = useRef({ x: player.x, y: rootY, z: player.z, yaw: player.yaw });
   const animation = useRef({ gait: 0, walk: 0, sit: seat ? 1 : 0, labelledAt: -Infinity });
   // The server expires expressions for everyone, even if device clocks differ.
@@ -64,14 +67,16 @@ export function Avatar({ seat, player, bubble, localPose, labelLayer, serverNow,
     const alpha = localPose && !seat && anim.sit < 0.01 ? 1 : 1 - Math.exp(-14 * dt);
     g.position.x += dx * alpha;
     g.position.z += dz * alpha;
+    const floorY = groundHeight(g.position.x, g.position.z, layout);
+    const baseY = modelBaseY(seat, floorY);
     const rise = seat ? 0 : jumpHeight(player.jumpAt, serverNow);
-    g.position.y = rise > 0 ? rootY + rise : MathUtils.damp(g.position.y, rootY, 15, dt);
-    groundShadow.current.position.y = 0.145 - g.position.y;
+    g.position.y = rise > 0 ? baseY + rise : MathUtils.damp(g.position.y, baseY, 22, dt);
+    groundShadow.current.position.y = floorY + 0.145 - g.position.y;
     const angle = target.yaw - body.current.rotation.y;
     body.current.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 19);
     const speed = Math.hypot(dx, dz) * alpha / Math.max(0.001, dt);
     anim.walk = MathUtils.damp(anim.walk, Math.min(speed / 3.4, 1), 13, dt);
-    anim.gait += dt * 12;
+    anim.gait += dt * 12 * MathUtils.clamp(speed / MOVE_SPEED, 1, 1.75);
     const stride = Math.sin(anim.gait) * anim.walk * (1 - anim.sit);
     const t = clock.elapsedTime;
     const hop = expression === 'cheer' ? Math.abs(Math.sin(t * 9)) * 0.18 : 0;

@@ -2,7 +2,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, useRef, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
 import { type Seat } from '../../../shared/seats';
-import type { ChatMessage, Player, Pose } from '../../../shared/protocol';
+import type { ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
 import { Avatar } from '../player/Avatar';
 import { useChatBubbles } from '../player/useChatBubbles';
 import { useLocalMovement } from '../player/useLocalMovement';
@@ -22,9 +22,10 @@ interface WorldProps {
   players: Player[];
   messages: ChatMessage[];
   selfId: string | null;
-  onMove: (pose: Pose) => void;
+  onMove: (pose: MoveRequest) => void;
   onSit: (seatId: string) => void;
   input: RefObject<{ x: number; z: number }>;
+  sprint: RefObject<boolean>;
   overview: boolean;
   firstPerson: boolean;
   touchSensitivity: number;
@@ -35,7 +36,7 @@ interface WorldProps {
   onReady?: () => void;
 }
 
-function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
+function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
   correction, onReady, labelLayer, video, watching, serverNow }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
@@ -43,7 +44,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
   const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined;
   const { pose, orbitHeading, updateMovement } = useLocalMovement({
-    layout: stadium.layout, self, selfId, enabled: !watching && !seat, input, correction, onMove,
+    layout: stadium.layout, self, selfId, enabled: !watching && !seat, input, sprint, correction, onMove,
   });
 
   useFrame(({ camera, viewport, setDpr, gl }, delta) => {
@@ -77,8 +78,8 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} />
-    {!watching && self && locatedFriend && <FriendDirection seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
-    {players.map(player => <Avatar seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
+    {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
+    {players.map(player => <Avatar layout={stadium.layout} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
       hidden={firstPerson && !overview && player.id === selfId}
       bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
   </>;

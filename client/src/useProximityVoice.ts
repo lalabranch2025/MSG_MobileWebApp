@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Socket } from 'socket.io-client'
 import type { ClientToServerEvents, Player, ServerToClientEvents } from '../../shared/protocol'
-import { voiceGain, type VoicePeer, type VoiceSignal } from '../../shared/voice'
+import { voiceGain, voiceHeight, type VoicePeer, type VoiceSignal } from '../../shared/voice'
+import type { StadiumLayout } from '../../shared/stadiums'
 import { VoiceLink } from './voice/VoiceLink'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -21,7 +22,7 @@ function microphoneError(error: unknown) {
 
 export function useProximityVoice(
   socketRef: RefObject<LoungeSocket | null>, selfId: string | null, players: Player[],
-  roomId: string | null,
+  roomId: string | null, layout: StadiumLayout,
 ) {
   const controls = useRef<Controls | null>(null)
   const roster = useRef(players)
@@ -56,7 +57,8 @@ export function useProximityVoice(
     function audioFor(playerId: string) {
       const self = roster.current.find(player => player.id === selfId)
       const peer = roster.current.find(player => player.id === playerId)
-      const gain = self && peer ? voiceGain(Math.hypot(peer.x - self.x, peer.z - self.z)) : 0
+      const gain = self && peer ? voiceGain(Math.hypot(peer.x - self.x, peer.z - self.z,
+        voiceHeight(peer, layout) - voiceHeight(self, layout))) : 0
       const { micMuted, incomingMuted, mutedParticipants } = preferences.current
       return {
         sendEnabled: gain > 0 && !micMuted,
@@ -182,7 +184,7 @@ export function useProximityVoice(
       controls.current = null
       stop()
     }
-  }, [socketRef, selfId, roomId])
+  }, [socketRef, selfId, roomId, layout])
 
   useEffect(() => {
     roster.current = players

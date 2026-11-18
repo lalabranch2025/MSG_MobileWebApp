@@ -1,4 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test'
+import { groundHeight } from '../shared/movement'
+import { getStadium } from '../shared/stadiums'
 
 test('같은 방에서 PC 스페이스바와 모바일 점프 버튼의 이륙과 착지를 서로 본다', async ({ page, browser, baseURL }) => {
   const phone = await browser.newContext({ ...devices['Pixel 7'], baseURL })
@@ -15,7 +17,14 @@ test('같은 방에서 PC 스페이스바와 모바일 점프 버튼의 이륙�
     await expect(page.locator('[data-self="false"]')).toHaveText('모바일팬')
     async function observe(view: Page, name: string) {
       const avatar = view.locator('[data-player-id]').filter({ hasText: name })
-      const height = async () => Number(await avatar.getAttribute('data-y'))
+      const height = async () => {
+        const pose = await avatar.evaluate(el => ({
+          x: Number((el as HTMLElement).dataset.x), y: Number((el as HTMLElement).dataset.y),
+          z: Number((el as HTMLElement).dataset.z),
+        }))
+        // The moving fan can cross onto a terrace tread during the jump.
+        return pose.y - groundHeight(pose.x, pose.z, getStadium('anfield').layout)
+      }
       await expect.poll(height, { intervals: [25], timeout: 3000 }).toBeGreaterThan(0.45)
       await expect.poll(height).toBeCloseTo(0.13, 2)
     }

@@ -3,13 +3,16 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { Vector3 } from 'three';
 import type { Player, Pose } from '../../../shared/protocol';
 import type { Seat } from '../../../shared/seats';
+import type { StadiumLayout } from '../../../shared/stadiums';
+import { groundHeight } from '../../../shared/movement';
 
 const compassLabels = ['앞', '오른쪽 앞', '오른쪽', '오른쪽 뒤', '뒤', '왼쪽 뒤', '왼쪽', '왼쪽 앞'];
 const screenLabels = ['화면 위', '화면 오른쪽 위', '화면 오른쪽', '화면 오른쪽 아래', '화면 아래', '화면 왼쪽 아래', '화면 왼쪽', '화면 왼쪽 위'];
 
 // Only the requested friend gets a marker. It shares the nameplates' DOM layer
 // so that a marker at the edge of the screen never intercepts a look gesture.
-export function FriendDirection({ seat, player, pose, labelLayer }: {
+export function FriendDirection({ layout, seat, player, pose, labelLayer }: {
+  layout: StadiumLayout;
   seat?: Seat; player: Player; pose: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
 }) {
   const marker = useRef<HTMLDivElement | null>(null);
@@ -33,7 +36,7 @@ export function FriendDirection({ seat, player, pose, labelLayer }: {
     const el = marker.current;
     if (!el) return;
     camera.updateMatrixWorld();
-    const target = point.current.set(player.x, (seat ? seat.y - 0.40 : 0.13) + 2.1, player.z);
+    const target = point.current.set(player.x, (seat ? seat.y - 0.40 : groundHeight(player.x, player.z, layout) + 0.13) + 2.1, player.z);
     target.project(camera);
     const x = (target.x + 1) * size.width / 2;
     const y = (1 - target.y) * size.height / 2;

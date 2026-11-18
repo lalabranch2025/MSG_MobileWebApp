@@ -132,7 +132,8 @@ test('두 팬이 동의한 뒤 음성이 전달되고 거리·관람 전환·마
     await b.getByRole('button', { name: '일어서기', exact: true }).click()
     // Standing is acknowledged by the server and resets held movement keys.
     await expect(b.locator('[data-self="true"]')).not.toHaveAttribute('data-seat-id', /.+/)
-    // A fixed first-person heading makes the backward/forward path reversible.
+    // Face the pitch: forwards leaves the stand through its open forecourt;
+    // backwards returns along the same first-person heading without entering chair rows.
     await b.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
     await expect(b.locator('canvas')).toHaveAttribute('data-camera-mode', 'first-person')
     async function walkUntil(key: string, reached: (distance: number) => boolean) {
@@ -141,7 +142,7 @@ test('두 팬이 동의한 뒤 음성이 전달되고 거리·관람 전환·마
         await expect.poll(async () => reached(await distance()), { timeout: 6000, intervals: [35, 50] }).toBe(true)
       } finally { await b.keyboard.up(key) }
     }
-    await walkUntil('KeyS', value => value >= 2.65)
+    await walkUntil('KeyW', value => value >= 2.65)
     await expect(async () => {
       const separation = await distance()
       const value = await gain()
@@ -149,10 +150,10 @@ test('두 팬이 동의한 뒤 음성이 전달되고 거리·관람 전환·마
       expect(separation).toBeLessThan(4)
       expect(value, `gain at avatar distance ${separation}`).toBeCloseTo((4 - separation) / 2, 1)
     }).toPass({ timeout: 6000, intervals: [100, 250] })
-    await walkUntil('KeyS', value => value > 4.3)
+    await walkUntil('KeyW', value => value > 4.3)
     await expect(micOff(b)).toContainText('대화 0명')
     await expect.poll(() => b.evaluate(() => window.voiceTest.peers.every(p => p.connectionState === 'closed'))).toBe(true)
-    await walkUntil('KeyW', value => value < 3.4)
+    await walkUntil('KeyS', value => value < 3.4)
     await expect(micOff(b)).toContainText('대화 1명')
     await expect.poll(() => incomingAudioBytes(b)).toBeGreaterThan(0)
     await expectAudible(b)

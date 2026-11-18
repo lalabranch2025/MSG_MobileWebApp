@@ -1,12 +1,13 @@
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  BoxGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, Matrix4, PlaneGeometry,
+  BoxGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, Matrix4,
   Quaternion, SRGBColorSpace, Vector3, VideoTexture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { LoungeProps } from '../Lounge';
-import { buildStadium, type BackgroundSeat, type StadiumTheme } from './geometry';
+import { buildStadium, type StadiumTheme } from './geometry';
+import type { Seat } from '../../../../shared/seats';
 
 function lettering(text: string, background: string, foreground: string, secondary?: string) {
   const canvas = document.createElement('canvas');
@@ -30,56 +31,39 @@ function lettering(text: string, background: string, foreground: string, seconda
   return texture;
 }
 
-function BowlSeats({ seats }: { seats: BackgroundSeat[] }) {
+function BowlSeats({ seats, theme, onSit }: { seats: readonly Seat[]; theme: StadiumTheme; onSit?: (id: string) => void }) {
   const mesh = useRef<InstancedMesh>(null!);
-  const crowd = useRef<InstancedMesh>(null!);
   const geometry = useMemo(() => {
-    const seat = new PlaneGeometry(0.69, 0.45).rotateX(-Math.PI / 2);
-    const back = new PlaneGeometry(0.69, 0.47).translate(0, 0.24, -0.19);
-    const merged = mergeGeometries([seat, back])!;
-    seat.dispose(); back.dispose();
+    const cushion = new BoxGeometry(0.62, 0.09, 0.46).translate(0, -0.025, 0);
+    const back = new BoxGeometry(0.62, 0.46, 0.075).translate(0, 0.23, -0.20);
+    const support = new BoxGeometry(0.08, 0.42, 0.08).translate(0, -0.26, 0);
+    const merged = mergeGeometries([cushion, back, support])!;
+    cushion.dispose(); back.dispose(); support.dispose();
     return merged;
   }, []);
-  const crowdGeometry = useMemo(() => {
-    const body = new BoxGeometry(0.36, 0.43, 0.23).translate(0, 0.25, 0);
-    const head = new BoxGeometry(0.23, 0.23, 0.23).translate(0, 0.58, 0);
-    const merged = mergeGeometries([body, head])!;
-    body.dispose(); head.dispose();
-    return merged;
-  }, []);
-  const occupied = useMemo(() => seats.filter((_, index) => index % 3 === 0), [seats]);
   useLayoutEffect(() => {
     const matrix = new Matrix4(), rotation = new Quaternion(), axis = new Vector3(0, 1, 0);
     const position = new Vector3(), scale = new Vector3(1, 1, 1), color = new Color();
     for (const [index, seat] of seats.entries()) {
       matrix.compose(position.set(seat.x, seat.y, seat.z), rotation.setFromAxisAngle(axis, seat.yaw), scale);
       mesh.current.setMatrixAt(index, matrix);
-      mesh.current.setColorAt(index, color.set(seat.color));
+      mesh.current.setColorAt(index, color.set((seat.row ?? 0) % 9 === 0 ? theme.secondary : theme.primary));
     }
-    for (const [index, seat] of occupied.entries()) {
-      matrix.compose(position.set(seat.x, seat.y + 0.1, seat.z), rotation.setFromAxisAngle(axis, seat.yaw), scale);
-      crowd.current.setMatrixAt(index, matrix);
-      crowd.current.setColorAt(index, color.set(index % 4 === 0 ? '#bdb5a1' : index % 4 === 1 ? '#34404b' : seat.color));
-    }
-    for (const instance of [mesh.current, crowd.current]) {
-      instance.instanceMatrix.needsUpdate = true;
-      if (instance.instanceColor) instance.instanceColor.needsUpdate = true;
-      instance.computeBoundingSphere();
-    }
-  }, [seats, occupied]);
-  useEffect(() => () => { geometry.dispose(); crowdGeometry.dispose(); }, [geometry, crowdGeometry]);
-  // Keep club-coloured seats in the overview; distant spectators add no detail there.
-  useFrame(({ camera }) => {
-    crowd.current.visible = camera.position.y < 70;
-  });
-  return <>
-    <instancedMesh ref={mesh} args={[geometry, undefined, seats.length]}>
-      <meshStandardMaterial roughness={0.95} side={DoubleSide}/>
-    </instancedMesh>
-    <instancedMesh ref={crowd} args={[crowdGeometry, undefined, occupied.length]}>
-      <meshStandardMaterial roughness={1} flatShading/>
-    </instancedMesh>
-  </>;
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+  }, [seats, theme]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  function pickChair(event: ThreeEvent<MouseEvent>) {
+    if (!onSit || event.delta >= 3 || event.button !== 0 || event.instanceId === undefined
+      || event.intersections[0]?.object !== event.object) return;
+    const seat = seats[event.instanceId];
+    if (seat) { event.stopPropagation(); onSit(seat.id); }
+  }
+  // The instance index is the shared seat index, so a clicked chair has the same identity on every client.
+  return <instancedMesh name="stadium-seats" ref={mesh} args={[geometry, undefined, seats.length]} onClick={onSit ? pickChair : undefined}>
+    <meshStandardMaterial roughness={0.88}/>
+  </instancedMesh>;
 }
 
 export default function ClubStadium({ stadium, match, video, inRoom, onSit, previewSeat, theme }: LoungeProps & { theme: StadiumTheme }) {
@@ -101,18 +85,6 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
   useEffect(() => () => broadcast?.dispose(), [broadcast]);
   useEffect(() => () => structure.geometry.dispose(), [structure]);
   useEffect(() => () => Object.values(textures).forEach(texture => texture.dispose()), [textures]);
-  function pickChair(event: ThreeEvent<MouseEvent>) {
-    if (!onSit || event.delta >= 3 || event.button !== 0 || event.intersections[0]?.object !== event.object) return;
-    const { x, y, z } = event.point;
-    const seat = layout.seats.find(candidate => {
-      const dx = x - candidate.x, dz = z - candidate.z;
-      const cosine = Math.cos(candidate.yaw), sine = Math.sin(candidate.yaw);
-      const across = cosine * dx - sine * dz, along = sine * dx + cosine * dz;
-      return Math.abs(across) <= 0.24 && along >= -0.25 && along <= 0.23 &&
-        y > candidate.y - 0.12 && y < candidate.y + 0.48;
-    });
-    if (seat) { event.stopPropagation(); onSit(seat.id); }
-  }
   const { board, tunnel, kiosk } = layout;
   // Rotating the planes, rather than showing their backs, keeps the score readable on every side.
   const screenFaces = board.depth ? [
@@ -122,15 +94,12 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     { side: 'left', x: board.x - board.width / 2 - 0.26, z: board.z, yaw: -Math.PI / 2, width: board.depth },
   ] : [{ side: 'near', x: board.x, z: board.z + 0.26, yaw: 0, width: board.width }];
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, pitchLength: stadium.pitch.length }}>
-    <mesh geometry={structure.geometry} onClick={onSit ? pickChair : undefined}>
+    <mesh geometry={structure.geometry} onClick={onSit ? event => event.stopPropagation() : undefined}>
       <meshStandardMaterial vertexColors roughness={0.94} flatShading side={DoubleSide}/>
     </mesh>
-    <BowlSeats seats={structure.seats}/>
+    <BowlSeats seats={layout.seats} theme={theme} onSit={onSit}/>
     <mesh position={[structure.cx, structure.farRoofY - 2, structure.far - 3.68]}>
       <planeGeometry args={[34, 1.45]}/><meshBasicMaterial map={textures.stand} toneMapped={false}/>
-    </mesh>
-    <mesh position={[structure.cx, 4, structure.far - 5]}>
-      <planeGeometry args={[43, 4.3]}/><meshBasicMaterial map={textures.club} toneMapped={false}/>
     </mesh>
     <mesh position={[tunnel.x, 4.44, tunnel.frontZ + 0.22]}>
       <planeGeometry args={[tunnel.width, 0.53]}/><meshBasicMaterial map={textures.gate} toneMapped={false}/>

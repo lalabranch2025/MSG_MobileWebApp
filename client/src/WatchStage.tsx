@@ -3,6 +3,8 @@ import type { MatchDefinition } from '../../shared/match'
 import type { StadiumDefinition } from '../../shared/stadiums'
 import type { Emote, Player } from '../../shared/protocol'
 import { nearestAvailableSeat } from '../../shared/seats'
+import { groundHeight } from '../../shared/movement'
+import { terraceAt, terraceLocal } from '../../shared/terraces'
 import { Icon } from './ClubGraphics'
 import { ChatDrawer, VoiceSettings } from './RoomPanels'
 import { TouchMovement } from './TouchMovement'
@@ -27,6 +29,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   stadium: StadiumDefinition; match: MatchDefinition
 }) {
   const input = useRef({ x: 0, z: 0 })
+  const sprint = useRef(false)
   const stage = useRef<HTMLElement>(null)
   const chatTrigger = useRef<HTMLButtonElement>(null)
   const voiceDialog = useRef<HTMLDialogElement>(null)
@@ -64,7 +67,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     return () => window.clearTimeout(timeout)
   }, [lounge.error])
   const nearbySeat = self && !seat && !watching
-    ? nearestAvailableSeat(self.x, self.z, new Set(lounge.players.flatMap(p => p.seatId ? [p.seatId] : [])), stadium.layout.seats)
+    ? nearestAvailableSeat(self.x, self.z, new Set(lounge.players.flatMap(p => p.seatId ? [p.seatId] : [])), stadium.layout.seats, groundHeight(self.x, self.z, stadium.layout))
     : undefined
   const seatAction = useCallback(() => {
     if (seat) lounge.stand()
@@ -99,9 +102,11 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const field = stadium.layout.field
   const onPitch = self && field && Math.abs(self.x - field.centerX) <= field.width / 2
     && self.z >= field.farZ && self.z <= field.nearZ
+  const terrace = self ? terraceAt(stadium.layout.terraces ?? [], self.x, self.z) : undefined
+  const terraceLabel = terrace && self ? `${terrace.label} · ${Math.min(terrace.rows, Math.floor(terraceLocal(terrace, self.x, self.z).d / terrace.rowDepth) + 1)}열` : ''
   const location = !self ? stadium.name + ' 미리보기' : stadium.layout.insideTunnel(self.x, self.z) ? '선수 입장 터널' :
-    stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : onPitch ? '피치 자유 관람' :
-    field && self.z < field.nearZ + 7 ? '경기장 순환 통로' : '클럽하우스 광장'
+    terraceLabel || (stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : onPitch ? '피치 자유 관람' :
+    field && self.z < field.nearZ + 7 ? '경기장 순환 통로' : '클럽하우스 광장')
   const pinned = chat || more || voiceSettingsOpen || keyboardUser || playback.blocked || playback.failed || voice.status === 'requesting' || Boolean(voice.error)
   const shown = !watching || controls || pinned
   const reveal = useCallback(() => {
@@ -192,7 +197,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
           {lounge.inviteLoading ? <div className="world-loading" role="status">초대받은 구장을 확인하는 중…</div>
-            : <World stadium={stadium} match={match} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} overview={overview} firstPerson={firstPerson}
+            : <World stadium={stadium} match={match} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} sprint={sprint} overview={overview} firstPerson={firstPerson}
             touchSensitivity={touch.sensitivity} boardLookRequest={boardLookRequest} previewSeat={!chat && !more && !voiceSettingsOpen && !guideOpen ? nearbySeat : undefined}
             locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>}
@@ -216,7 +221,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
           <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
         </div>
       </div>
-      {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && <TouchMovement input={input} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
+      {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && <TouchMovement input={input} sprint={sprint} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
       {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat) && <div className="seat-action">
         <button className="glass-button" type="button" aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'}
           aria-description={seat?.label ?? nearbySeat?.label} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>

@@ -1,3 +1,12 @@
+import type { Player } from './protocol.js';
+import type { StadiumLayout } from './stadiums.js';
+import { groundHeight } from './movement.js';
+
+export function voiceHeight(player: Player, layout: StadiumLayout): number {
+  const seat = player.seatId ? layout.seatById.get(player.seatId) : undefined;
+  return seat ? seat.y - 0.53 : groundHeight(player.x, player.z, layout);
+}
+
 export const VOICE_FULL_DISTANCE = 2;
 export const VOICE_MAX_DISTANCE = 4;
 

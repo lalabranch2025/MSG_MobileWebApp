@@ -7,7 +7,7 @@
     bottom: max(8px, env(safe-area-inset-bottom));
     left: max(8px, env(safe-area-inset-left));
     display: grid;
-    grid-template-areas: "stick jump";
+    grid-template-areas: "stick sprint" "stick jump";
     align-items: end;
     gap: 4px;
     pointer-events: none;
@@ -17,14 +17,14 @@
   .touch-movement[data-side="right"] {
     left: auto;
     right: max(8px, env(safe-area-inset-right));
-    grid-template-areas: "jump stick";
+    grid-template-areas: "sprint stick" "jump stick";
   }
   .touch-movement[data-layout="buttons"] {
-    grid-template-areas: ". north jump" "west south east";
+    grid-template-areas: "sprint north jump" "west south east";
     gap: 1px;
   }
   .touch-movement[data-layout="buttons"][data-side="right"] {
-    grid-template-areas: "jump north ." "west south east";
+    grid-template-areas: "jump north sprint" "west south east";
   }
   .touch-movement button, .movement-stick {
     padding: 0;
@@ -43,6 +43,8 @@
   }
   .touch-movement button:active { background: #1d5ba4; }
   .movement-jump { grid-area: jump; font-size: 12px; font-weight: 700; }
+  .movement-sprint { grid-area: sprint; font-size: 11px; font-weight: 700; line-height: 1.2; }
+  .movement-sprint[aria-pressed="true"] { background: #1d5ba4; border-color: #a9d4ff; }
   .movement-stick {
     grid-area: stick;
     width: 84px;

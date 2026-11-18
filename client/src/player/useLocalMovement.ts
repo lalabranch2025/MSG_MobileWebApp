@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Vector3, type Camera } from 'three';
-import { MOVE_SPEED, moveWithinWorld } from '../../../shared/movement';
+import { MOVE_SPEED, SPRINT_SPEED, moveWithinWorld } from '../../../shared/movement';
 import type { StadiumLayout } from '../../../shared/stadiums';
-import type { Player, Pose } from '../../../shared/protocol';
+import type { MoveRequest, Player, Pose } from '../../../shared/protocol';
 
 interface LocalMovementOptions {
   layout: StadiumLayout;
@@ -10,16 +10,17 @@ interface LocalMovementOptions {
   selfId: string | null;
   enabled: boolean;
   input: RefObject<{ x: number; z: number }>;
+  sprint: RefObject<boolean>;
   correction?: Pose | null;
-  onMove: (pose: Pose) => void;
+  onMove: (pose: MoveRequest) => void;
 }
 
-const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
+const controls = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 
-export function useLocalMovement({ layout, self, selfId, enabled, input, correction, onMove }: LocalMovementOptions) {
+export function useLocalMovement({ layout, self, selfId, enabled, input, sprint, correction, onMove }: LocalMovementOptions) {
   const keys = useRef(new Set<string>());
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
   const orbitHeading = useRef<number | null>(null);
@@ -80,6 +81,7 @@ export function useLocalMovement({ layout, self, selfId, enabled, input, correct
     const x = axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft') + (input.current?.x || 0);
     const z = axis('KeyS', 'ArrowDown') - axis('KeyW', 'ArrowUp') + (input.current?.z || 0);
     const length = Math.hypot(x, z);
+    const sprinting = sprint.current || pressed.has('ShiftLeft') || pressed.has('ShiftRight');
     const basis = movementBasis.current;
     if (length > 0.04) {
       // A held arrow stays on its original screen-relative course while the camera
@@ -100,7 +102,7 @@ export function useLocalMovement({ layout, self, selfId, enabled, input, correct
       }
       const dx = (x * basis.rightX - z * basis.rightZ) / Math.max(1, length);
       const dz = (x * basis.rightZ + z * basis.rightX) / Math.max(1, length);
-      const distance = MOVE_SPEED * Math.min(delta, 0.09);
+      const distance = (sprinting ? SPRINT_SPEED : MOVE_SPEED) * Math.min(delta, 0.09);
       const next = moveWithinWorld(pose.current.x, pose.current.z, dx * distance, dz * distance, layout);
       const yaw = Math.atan2(dx, dz);
       dirty.current ||= next.x !== pose.current.x || next.z !== pose.current.z || yaw !== pose.current.yaw;
@@ -110,7 +112,7 @@ export function useLocalMovement({ layout, self, selfId, enabled, input, correct
     }
     const now = performance.now();
     if (dirty.current && now - lastSend.current >= 100) {
-      onMove({ ...pose.current });
+      onMove({ ...pose.current, sprinting });
       dirty.current = false;
       lastSend.current = now;
     }

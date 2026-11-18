@@ -3,7 +3,7 @@ import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
 import { getStadium } from '../../shared/stadiums'
 import type {
-  ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom,
+  ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -59,7 +59,7 @@ export function useLounge() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [error, setError] = useState('')
   const [correction, setCorrection] = useState<(Pose & { sequence: number }) | null>(null)
-  const voice = useProximityVoice(socket, selfId, players, room?.id ?? null)
+  const voice = useProximityVoice(socket, selfId, players, room?.id ?? null, getStadium(room?.stadiumId).layout)
 
   useEffect(() => {
     wanted.current = restoreTab()
@@ -234,7 +234,7 @@ export function useLounge() {
   }
 
   // World limits updates to 10 Hz. Deliver the final pose even when the avatar stops.
-  const move = useCallback((pose: Pose) => {
+  const move = useCallback((pose: MoveRequest) => {
     if (socket.current?.connected && wanted.current) socket.current.emit('move', pose)
   }, [])
 

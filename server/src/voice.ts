@@ -59,7 +59,8 @@ export class RoomVoice {
   private readonly members = new Map<string, Map<string, Pair>>();
   private readonly pairs = new Map<string, Pair>();
 
-  constructor(private readonly io: VoiceServer, private readonly iceServers: IceServers) {}
+  constructor(private readonly io: VoiceServer, private readonly iceServers: IceServers,
+    private readonly heightOf: (player: Player) => number = () => 0) {}
 
   enable(player: Player, players: Map<string, Player>) {
     if (this.members.has(player.id)) return;
@@ -75,7 +76,7 @@ export class RoomVoice {
       const peer = players.get(peerId);
       if (!peer) continue;
       const pair = local.get(peerId);
-      if (Math.hypot(peer.x - player.x, peer.z - player.z) >= VOICE_MAX_DISTANCE) {
+      if (Math.hypot(peer.x - player.x, peer.z - player.z, this.heightOf(peer) - this.heightOf(player)) >= VOICE_MAX_DISTANCE) {
         if (pair) this.endPair(pair);
       } else if (!pair) {
         const created = { id: randomUUID(), initiator: player.id, responder: peerId };

@@ -5,6 +5,10 @@ export interface Seat extends Pose {
   id: string;
   y: number; // Height at the centre of the chair's cushion in world coordinates.
   label: string;
+  floorY?: number;
+  terraceId?: string;
+  row?: number;
+  column?: number;
 }
 
 export const SEATS: Seat[] = [];
@@ -43,17 +47,18 @@ export const SEAT_BY_ID = new Map(SEATS.map(seat => [seat.id, seat]));
 
 const reach = 3.6;
 
-export function isSeatReachable(seat: Seat, x: number, z: number) {
-  return Math.hypot(x - seat.x, z - seat.z) <= reach;
+export function isSeatReachable(seat: Seat, x: number, z: number, floorY = 0) {
+  return Math.hypot(x - seat.x, z - seat.z) <= reach
+    && (seat.floorY === undefined || Math.abs(seat.floorY - floorY) <= 0.36);
 }
 
-export function nearestAvailableSeat(x: number, z: number, occupied: ReadonlySet<string>, seats: readonly Seat[] = SEATS) {
+export function nearestAvailableSeat(x: number, z: number, occupied: ReadonlySet<string>, seats: readonly Seat[] = SEATS, floorY = 0) {
   let nearest: Seat | undefined;
   let minDistance = Infinity;
   for (const seat of seats) {
     if (occupied.has(seat.id)) continue;
     const distance = Math.hypot(x - seat.x, z - seat.z);
-    if (distance <= reach && distance < minDistance) {
+    if (isSeatReachable(seat, x, z, floorY) && distance < minDistance) {
       nearest = seat;
       minDistance = distance;
     }
