@@ -79,6 +79,10 @@ describe('stadium walkout', () => {
           position = next;
         }
       };
+      walk(f.centerX, -5);
+      walk(f.centerX + 5, -5);
+      walk(f.centerX + 5, f.nearZ - 3);
+      walk(f.centerX, f.nearZ - 3);
       walk(f.centerX, f.centerZ);
       const left = f.centerX - f.width / 2 - 3, right = f.centerX + f.width / 2 + 3, back = f.farZ - 3;
       walk(left, f.centerZ);
@@ -123,8 +127,8 @@ describe('stadium walkout', () => {
       }
       for (const offset of [-2, 0, 2]) {
         const route = moveWithinWorld(layout.tunnel.x + offset, layout.tunnel.frontZ - 0.8,
-          0, layout.field!.nearZ - layout.tunnel.frontZ + 0.8, layout);
-        expect(route.z).toBeCloseTo(layout.field!.nearZ, 6);
+          0, -9 - layout.tunnel.frontZ + 0.8, layout);
+        expect(route.z).toBeCloseTo(-9, 6);
       }
     }
   });

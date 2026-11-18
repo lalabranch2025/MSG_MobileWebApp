@@ -9,6 +9,29 @@ export async function actorPosition(actor: Locator) {
   }))
 }
 
+export async function walkToPoint(page: Page, actor: Locator, target: { x: number; z: number }, sprint = false, correction = 0) {
+  await page.bringToFront()
+  const start = await actorPosition(actor), distance = Math.hypot(target.x - start.x, target.z - start.z)
+  if (distance < 0.25) return
+  await lookAt(page, { ...target, y: Number(await page.locator('canvas').getAttribute('data-camera-y')) })
+  if (sprint) await page.keyboard.down('ShiftLeft')
+  await page.keyboard.down('KeyW')
+  try {
+    await expect.poll(async () => {
+      const p = await actorPosition(actor)
+      return ((p.x - start.x) * (target.x - start.x) + (p.z - start.z) * (target.z - start.z)) / distance
+    }, { timeout: Math.max(15_000, distance / (sprint ? 7.2 : 4.2) * 1300), intervals: [30, 50] }).toBeGreaterThan(distance - 0.25)
+  } finally { await page.keyboard.up('KeyW'); if (sprint) await page.keyboard.up('ShiftLeft') }
+  // Labels update at 10Hz; let the final released pose arrive, then use real
+  // walking input to correct any sprint overshoot instead of widening assertions.
+  await page.waitForTimeout(150)
+  const stopped = await actorPosition(actor), error = Math.hypot(stopped.x - target.x, stopped.z - target.z)
+  if (error > 0.4 && error < 1.5 && correction < 2) return walkToPoint(page, actor, target, false, correction + 1)
+  await expect.poll(async () => {
+    const p = await actorPosition(actor); return Math.hypot(p.x - target.x, p.z - target.z)
+  }).toBeLessThan(sprint ? 0.85 : 0.65)
+}
+
 export async function cameraFor(page: Page) {
   const canvas = page.locator('canvas')
   await canvas.scrollIntoViewIfNeeded()

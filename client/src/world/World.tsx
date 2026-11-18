@@ -2,7 +2,9 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, useRef, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
 import { type Seat } from '../../../shared/seats';
-import type { ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
+import type { BallSnapshot, ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
+import Football from './Football';
+import Goals from './stadiums/Goals';
 import { Avatar } from '../player/Avatar';
 import { useChatBubbles } from '../player/useChatBubbles';
 import { useLocalMovement } from '../player/useLocalMovement';
@@ -20,6 +22,7 @@ interface WorldProps {
   watching: boolean;
   serverNow: () => number;
   players: Player[];
+  ball: RefObject<BallSnapshot | null>;
   messages: ChatMessage[];
   selfId: string | null;
   onMove: (pose: MoveRequest) => void;
@@ -37,7 +40,7 @@ interface WorldProps {
 }
 
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
-  correction, onReady, labelLayer, video, watching, serverNow }:
+  correction, onReady, labelLayer, video, watching, serverNow, ball }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const self = players.find(p => p.id === selfId);
@@ -78,6 +81,8 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} />
+    {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
+    {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
     {players.map(player => <Avatar layout={stadium.layout} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
       hidden={firstPerson && !overview && player.id === selfId}

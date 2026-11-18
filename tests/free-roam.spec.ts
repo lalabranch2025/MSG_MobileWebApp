@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { getStadium } from '../shared/stadiums'
+import { lookAt, walkToPoint } from './world-helpers'
 
 async function pose(actor: Locator) {
   return actor.evaluate(el => ({
@@ -46,7 +47,11 @@ for (const stadiumId of ['anfield', 'tottenham']) {
       const framesBefore = await video.evaluate(el => el.getVideoPlaybackQuality().totalVideoFrames)
 
       // The former fan-deck boundary was z=-8.1. Cross it through the real entrance.
-      await walkForwardTo(page, self, field.nearZ - 3)
+      await walkToPoint(page, self, { x: field.centerX, z: -5 })
+      await walkToPoint(page, self, { x: field.centerX + 5, z: -5 })
+      await walkToPoint(page, self, { x: field.centerX + 5, z: field.nearZ - 3 })
+      await walkToPoint(page, self, { x: field.centerX, z: field.nearZ - 3 })
+      await lookAt(page, { x: field.centerX, y: Number(await canvas.getAttribute('data-camera-y')), z: field.centerZ })
       await expect.poll(async () => (await pose(remote)).z).toBeLessThan(field.nearZ - 2)
       expect(Math.abs((await pose(self)).x - field.centerX)).toBeLessThan(1)
 
@@ -59,6 +64,11 @@ for (const stadiumId of ['anfield', 'tottenham']) {
 
       // The centre aisle now continues through the far stand to its back guardrail.
       const edge = stadium.layout.worldLimits.minZ
+      const here = await pose(self)
+      await walkToPoint(page, self, { x: field.centerX + 5, z: here.z })
+      await walkToPoint(page, self, { x: field.centerX + 5, z: field.farZ - 3 })
+      await walkToPoint(page, self, { x: field.centerX, z: field.farZ - 3 })
+      await lookAt(page, { x: field.centerX, y: Number(await canvas.getAttribute('data-camera-y')), z: edge })
       await walkForwardTo(page, self, edge + 0.6)
       await page.keyboard.down('KeyW')
       try {

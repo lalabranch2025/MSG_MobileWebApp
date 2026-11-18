@@ -43,6 +43,20 @@ export interface WatchRoom {
   startedAt: number;
 }
 
+export interface BallSnapshot {
+  roomId: string;
+  sequence: number;
+  serverTime: number;
+  resetId: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  phase: 'playing' | 'goal' | 'out';
+  goalId: 'near' | 'far' | null;
+  resetAt: number | null;
+}
+
 export interface JoinRequest {
   nickname: string;
   roomId?: string;
@@ -66,6 +80,7 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
+  ball: (state: BallSnapshot) => void;
   joined: (player: Player, resumeKey: string, room: WatchRoom, serverTime: number) => void;
   roomExpired: () => void;
   players: (players: Player[]) => void;

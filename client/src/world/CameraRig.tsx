@@ -5,6 +5,7 @@ import type { StadiumDefinition, StadiumLayout } from '../../../shared/stadiums'
 import type { Pose } from '../../../shared/protocol';
 import type { Seat } from '../../../shared/seats';
 import { groundHeight } from '../../../shared/movement';
+import { goalObstacles, PITCH_SURFACE_Y } from '../../../shared/goals';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
 
@@ -78,6 +79,11 @@ function cameraObstacles(layout: StadiumLayout) {
     ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
     obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
     ...screen, ...bowl,
+    ...(layout.goals ?? []).flatMap(goal => [
+      ...goalObstacles(goal).map(([x, z, hw, hd]) => obstacle(x, z, hw * 2, hd * 2, goal.height + PITCH_SURFACE_Y + 0.12, 0.06)),
+      new Box3(new Vector3(goal.x - goal.width / 2 - 0.12, goal.height + PITCH_SURFACE_Y - 0.12, Math.min(goal.z, goal.z + goal.direction * goal.depth) - 0.06),
+        new Vector3(goal.x + goal.width / 2 + 0.12, goal.height + PITCH_SURFACE_Y + 0.18, Math.max(goal.z, goal.z + goal.direction * goal.depth) + 0.06)),
+    ]),
     ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
   ];
   return { stands, obstructions };

@@ -3,7 +3,7 @@ import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
 import { getStadium } from '../../shared/stadiums'
 import type {
-  ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
+  BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -53,6 +53,7 @@ export function useLounge() {
   const awaitingJoin = useRef(false)
   const [status, setStatus] = useState<Status>('connecting')
   const [players, setPlayers] = useState<Player[]>([])
+  const ball = useRef<BallSnapshot | null>(null)
   const [selfId, setSelfId] = useState<string | null>(null)
   const [nickname, setNickname] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
@@ -126,6 +127,7 @@ export function useLounge() {
       }
     })
     const offline = () => {
+      ball.current = null
       setStatus('offline')
       setSelfId(null)
       setPlayers([])
@@ -137,6 +139,11 @@ export function useLounge() {
     connection.on('connect_error', offline)
     connection.io.on('reconnect_attempt', () => setStatus('connecting'))
     connection.on('players', roster => { if (wanted.current) setPlayers(roster) })
+    connection.on('ball', snapshot => {
+      if (wanted.current?.roomId !== snapshot.roomId) return
+      const previous = ball.current
+      if (!previous || previous.roomId !== snapshot.roomId || snapshot.sequence > previous.sequence) ball.current = snapshot
+    })
     connection.on('joined', (player, key, joinedRoom, serverTime) => {
       if (!wanted.current) return
       if (lastClockSample === -Infinity) clockOffset.current = serverTime - performance.now()
@@ -164,6 +171,7 @@ export function useLounge() {
       if (wanted.current) setMessages(items => [...items.slice(-99), message])
     })
     connection.on('roomExpired', () => {
+      ball.current = null
       wanted.current = null
       persistIntent(null)
       awaitingJoin.current = false
@@ -214,6 +222,7 @@ export function useLounge() {
   }
 
   function leave() {
+    ball.current = null
     voice.stop()
     wanted.current = null
     persistIntent(null)
@@ -270,6 +279,6 @@ export function useLounge() {
   function selectStadium(id: string) {
     if (!room && !joining && !invitedRoom()) setSelectedStadiumId(id)
   }
-  return { status, room, stadium, selectStadium, inviteLoading, expired, serverNow, players, selfId, nickname, joining, messages, error, voice,
+  return { status, room, stadium, selectStadium, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
     correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote }
 }

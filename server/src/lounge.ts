@@ -12,6 +12,7 @@ import {
 import { createHttpServer } from './http.js';
 import { createIceServers, RoomVoice } from './voice.js';
 import { voiceHeight } from '../../shared/voice.js';
+import { RoomFootball } from '../../shared/football.js';
 
 const jerseys = ['#2a9778', '#e17458', '#507cac', '#b98740', '#966bb2', '#358d99'];
 const maxCredit = MOVE_SPEED * 0.45;
@@ -72,6 +73,10 @@ interface RoomState {
   emptyUntil: number;
   nextSlot: number;
   dirty: boolean;
+  football?: RoomFootball;
+  ballSentAt: number;
+  ballRevision: number;
+  ballImportant: number;
 }
 
 function terraceSpawn(room: RoomState, slot: number) {
@@ -116,6 +121,26 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
   }, 100);
   timer.unref();
 
+  let lastPhysics = performance.now(), accumulator = 0;
+  const physicsTimer = setInterval(() => {
+    const tick = performance.now(), time = now();
+    accumulator += Math.min(0.25, (tick - lastPhysics) / 1000);
+    lastPhysics = tick;
+    while (accumulator >= 1 / 60) {
+      accumulator -= 1 / 60;
+      for (const room of rooms.values()) room.football?.step(1 / 60, time, room.players.values());
+    }
+    for (const [id, room] of rooms) {
+      const ball = room.football;
+      if (!ball || !room.players.size || ball.revision === room.ballRevision) continue;
+      if (ball.importantRevision !== room.ballImportant || tick - room.ballSentAt >= 50) {
+        io.to(id).emit('ball', ball.snapshot(id, time));
+        room.ballSentAt = tick; room.ballRevision = ball.revision; room.ballImportant = ball.importantRevision;
+      }
+    }
+  }, 1000 / 60);
+  physicsTimer.unref();
+
   io.on('connection', socket => {
     const canJoin = withinRate(4, 3000);
     const canChat = withinRate(3, 1000);
@@ -127,6 +152,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     const canSignal = withinRate(256, 1000);
     let credit = maxCredit;
     let lastMove = performance.now();
+    let lastAcceptedMove = lastMove;
     let ownKey: string | undefined;
     let room: RoomState | undefined;
     // This legal, server-validated pose also becomes the restore position after disconnect.
@@ -140,6 +166,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       if (standingPose && session) Object.assign(session.player, standingPose, { seatId: null });
       standingPose = null;
       room.players.delete(socket.id);
+      room.football?.forget(socket.id);
       if (canRestore && session) session.restoreUntil = now() + retentionMs;
       else room.sessions.delete(ownKey);
       if (room.players.size === 0) room.emptyUntil = now() + retentionMs;
@@ -172,7 +199,9 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         const stadium = getStadium(request.stadiumId);
         const info: WatchRoom = { id: randomUUID(), stadiumId: stadium.id, matchId: stadium.matchId, startedAt: now() };
         room = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers, player => voiceHeight(player, stadium.layout)), players: new Map(),
-          sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false };
+          sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false,
+          football: stadium.layout.field ? new RoomFootball(stadium.layout, now()) : undefined,
+          ballSentAt: 0, ballRevision: -1, ballImportant: -1 };
         rooms.set(info.id, room);
       }
       const saved = request.resumeKey ? room.sessions.get(request.resumeKey) : undefined;
@@ -195,9 +224,11 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       room.emptyUntil = Infinity;
       credit = maxCredit;
       lastMove = performance.now();
+      lastAcceptedMove = lastMove;
       void socket.join(room.info.id);
       socket.emit('joined', player, ownKey, room.info, now());
       socket.emit('players', [...room.players.values()]);
+      if (room.football) socket.emit('ball', room.football.snapshot(room.info.id, now()));
       room.dirty = true;
     });
     socket.on('leave', () => leave(false));
@@ -263,13 +294,15 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         correct(); return;
       }
       // Distance credit absorbs short network bursts while limiting sustained speed.
-      const now = performance.now();
+      const moveTime = performance.now();
       const speed = pose.sprinting ? SPRINT_SPEED : MOVE_SPEED;
-      credit = Math.min(speed * 0.45, credit + speed * (now - lastMove) / 1000);
-      lastMove = now;
+      credit = Math.min(speed * 0.45, credit + speed * (moveTime - lastMove) / 1000);
+      lastMove = moveTime;
       const distance = Math.hypot(pose.x - player.x, pose.z - player.z);
       if (distance > credit || !validPath(player, pose, distance, room.layout)) { correct(); return; }
       credit -= distance;
+      room.football?.touch(player, player, pose, (moveTime - lastAcceptedMove) / 1000, speed, now());
+      lastAcceptedMove = moveTime;
       player.x = pose.x;
       player.z = pose.z;
       player.yaw = Math.atan2(Math.sin(pose.yaw), Math.cos(pose.yaw));
@@ -296,6 +329,6 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
   });
   return {
     http, io,
-    close: () => new Promise<void>(resolve => { clearInterval(timer); io.close(() => resolve()); }),
+    close: () => new Promise<void>(resolve => { clearInterval(timer); clearInterval(physicsTimer); io.close(() => resolve()); }),
   };
 }

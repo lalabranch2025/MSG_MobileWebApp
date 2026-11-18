@@ -74,13 +74,6 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
       line(cx, end + direction * depth, width, 0.13);
       for (const flank of [-1, 1]) line(cx + flank * width / 2, end + direction * depth / 2, 0.13, depth);
     }
-    for (const flank of [-1, 1]) {
-      beam([cx + flank * 3.66, -0.1, end], [cx + flank * 3.66, 2.34, end], 0.065, chalk);
-      beam([cx + flank * 3.66, 2.34, end], [cx + flank * 3.66, 0, end + side * 2], 0.04, chalk);
-      beam([cx + flank * 3.66, 0, end + side * 2], [cx + flank * 3.66, 0, end], 0.04, chalk);
-    }
-    beam([cx - 3.66, 2.34, end], [cx + 3.66, 2.34, end], 0.065, chalk);
-    for (let cord = -3.6; cord <= 3.6; cord += 0.6) beam([cx + cord, 2.3, end], [cx + cord, 0, end + side * 2], 0.012, '#b6c8b9');
   }
   for (let step = 0; step < 64; step++) {
     const a = step / 64 * Math.PI * 2, b = (step + 1) / 64 * Math.PI * 2;

@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_MAX, NICKNAME_MAX } from '../shared/protocol.js';
-import type { ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
+import type { BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
 import type { VoicePeer, VoiceSignal } from '../shared/voice.js';
 import { groundHeight, isWalkable, SPRINT_SPEED } from '../shared/movement.js';
 import { inCheerZone } from '../shared/northEnd.js';
@@ -43,10 +43,11 @@ describe('real lounge sockets', () => {
 
   async function enter(nickname: string, roomId?: string, extra: Partial<JoinRequest> = {}) {
     const socket = makeClient();
-    const room = { players: [] as Player[], messages: [] as ChatMessage[], notices: [] as string[] };
+    const room = { players: [] as Player[], messages: [] as ChatMessage[], notices: [] as string[], balls: [] as BallSnapshot[] };
     socket.on('players', players => { room.players = players; });
     socket.on('message', message => room.messages.push(message));
     socket.on('notice', text => room.notices.push(text));
+    socket.on('ball', ball => room.balls.push(ball));
     const joined = new Promise<{ self: Player; key: string; watch: WatchRoom }>(resolve =>
       socket.once('joined', (self, key, watch) => resolve({ self, key, watch })));
     socket.connect();
@@ -94,6 +95,53 @@ describe('real lounge sockets', () => {
     await vi.waitFor(() => expect(friend.room.messages).toHaveLength(1));
     expect(other.room.messages).toHaveLength(0);
     expect(other.room.players.map(player => player.id)).toEqual([other.self.id]);
+  });
+
+  it('shares one server-owned ball, rejects invalid kicks, isolates rooms and restores the latest state', async () => {
+    const host = await enter('공놀이', undefined, { stadiumId: 'anfield' });
+    const friend = await enter('친구', host.watch.id);
+    const separate = await enter('다른방', undefined, { stadiumId: 'anfield' });
+    const spectator = makeClient(); spectator.connect();
+    const leaked: BallSnapshot[] = []; spectator.on('ball', ball => leaked.push(ball));
+    const f = getStadium('anfield').layout.field!;
+    await vi.waitFor(() => expect(host.room.balls.at(-1)).toMatchObject({ x: f.centerX, z: f.centerZ, phase: 'playing' }));
+    const rejected = new Promise<Pose>(resolve => host.socket.once('corrected', resolve));
+    host.socket.emit('move', { x: f.centerX, z: f.centerZ, yaw: 0, sprinting: true });
+    expect(await rejected).toMatchObject({ x: host.self.x, z: host.self.z });
+    expect(host.room.balls.at(-1)?.vz).toBe(0);
+    let at = { x: host.self.x, z: host.self.z, yaw: 0 }, tick = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => tick);
+    try {
+      const walk = async (x: number, z: number) => {
+        const count = Math.ceil(Math.hypot(x - at.x, z - at.z) / 0.4);
+        const dx = (x - at.x) / count, dz = (z - at.z) / count;
+        for (let i = 0; i < count; i++) {
+          tick += 150; at = { x: at.x + dx, z: at.z + dz, yaw: Math.atan2(dx, dz) };
+          host.socket.emit('move', at);
+          await new Promise<number>(resolve => host.socket.emit('clock', resolve));
+        }
+      };
+      await walk(f.centerX, -5); await walk(f.centerX + 5, -5);
+      await walk(f.centerX + 5, f.centerZ + 0.8); await walk(f.centerX, f.centerZ + 0.8);
+      await walk(f.centerX, f.centerZ + 0.38);
+      await vi.waitFor(() => {
+        expect(host.room.balls.at(-1)?.vz).toBeLessThan(0);
+        expect(friend.room.balls.at(-1)?.vz).toBeLessThan(0);
+      });
+      const late = await enter('늦은친구', host.watch.id);
+      await vi.waitFor(() => expect(late.room.balls.at(-1)?.z).toBeLessThan(f.centerZ));
+      expect(separate.room.balls.at(-1)).toMatchObject({ x: f.centerX, z: f.centerZ, vx: 0, vz: 0 });
+      expect(leaked).toEqual([]);
+      const key = host.key;
+      host.socket.disconnect(); await vi.waitFor(() => expect(friend.room.players).toHaveLength(2));
+      const resumed = await enter('복귀', host.watch.id, { resumeKey: key });
+      await vi.waitFor(() => expect(resumed.room.balls.at(-1)?.z).toBeLessThan(f.centerZ));
+      elapsed += 5 * 60_000; tick += 20;
+      await vi.waitFor(() => {
+        expect(resumed.room.balls.at(-1)).toMatchObject({ x: f.centerX, z: f.centerZ, resetId: 1, vx: 0, vz: 0 });
+        expect(friend.room.balls.at(-1)?.resetId).toBe(1);
+      });
+    } finally { clock.mockRestore(); }
   });
 
   it('rejects an unknown stadium without creating a room and keeps valid choices usable', async () => {
@@ -181,6 +229,10 @@ describe('real lounge sockets', () => {
         expect(corrections).toEqual([]);
       };
       await walk(field.centerX, position.z);
+      await walk(field.centerX, -5);
+      await walk(field.centerX + 5, -5);
+      await walk(field.centerX + 5, field.nearZ - 3);
+      await walk(field.centerX, field.nearZ - 3);
       await walk(field.centerX, field.centerZ);
       const left = field.centerX - field.width / 2 - 3, right = field.centerX + field.width / 2 + 3, back = field.farZ - 3;
       await walk(left, field.centerZ);

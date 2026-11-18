@@ -3,6 +3,7 @@ import {
   STAND, TREES, TREE_TRUNKS, TUNNEL, WORLD_LIMITS, inCheerZone, insideGround, insideTunnel, spawnPosition,
 } from './northEnd.js';
 import { SEATS, SEAT_BY_ID, type Seat } from './seats.js';
+import { createGoals, goalObstacles, type StadiumGoal } from './goals.js';
 import type { Pose } from './protocol.js';
 import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace } from './terraces.js';
 
@@ -38,6 +39,7 @@ export interface StadiumLayout {
   board: StadiumBoard;
   plaza?: StadiumPlaza;
   field?: StadiumField;
+  goals?: readonly StadiumGoal[];
   walkBoundary?: readonly Point[];
   terraces?: readonly Terrace[];
   groundHeight?: (x: number, z: number) => number;
@@ -139,8 +141,7 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
       && z <= deckBackZ && Math.abs(x) + Math.abs(z) <= deckCornerSum;
     return onField || onDeck || insideClubTunnel(x, z);
   };
-  const goalposts = [field.nearZ, field.farZ].flatMap(z => [-1, 1].map(side =>
-    [field.centerX + side * 3.66, z, 0.065, 0.065]));
+  const goals = createGoals(field.centerX, field.nearZ, field.farZ);
   const seats = terraceSeats(terraces);
   const firstStand = terraces.find(terrace => terrace.id === 'near-left')!;
   // The first friends share one side of the stair aisle so nearest-seat admission
@@ -161,13 +162,13 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
   };
   const cheerZone = { x: 1.75, z: 0.7, halfWidth: 7.5, halfDepth: 3.7 };
   return {
-    ...LEGACY_LAYOUT, board, plaza, field, worldLimits, walkBoundary, tunnel, gatePosts, terraces, groundHeight, walkableAt,
+    ...LEGACY_LAYOUT, board, plaza, field, goals, worldLimits, walkBoundary, tunnel, gatePosts, terraces, groundHeight, walkableAt,
     cheerStands: [], benches: [], seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
     insideGround: insideClubGround, insideTunnel: insideClubTunnel,
     trees: [], treeTrunks: [],
     // The centre-hung screen has no ground supports; all plaza markings are flush with the paving.
     obstacles: [...tunnelWalls, ...gatePosts.map(post => [post.x, post.z, post.width / 2, post.depth / 2]),
-      [KIOSK.x, KIOSK.z, KIOSK.width / 2 + 0.12, KIOSK.depth / 2 + 0.15], ...goalposts],
+      [KIOSK.x, KIOSK.z, KIOSK.width / 2 + 0.12, KIOSK.depth / 2 + 0.15], ...goals.flatMap(goalObstacles)],
     terraceSpawn, terraceSpawnCount: 20, cheerZone,
     inCheerZone: (x, z) => Math.abs(x - cheerZone.x) <= cheerZone.halfWidth && Math.abs(z - cheerZone.z) <= cheerZone.halfDepth,
   };

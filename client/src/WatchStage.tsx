@@ -201,7 +201,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
           {lounge.inviteLoading ? <div className="world-loading" role="status">초대받은 구장을 확인하는 중…</div>
-            : <World stadium={stadium} match={match} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} sprint={sprint} overview={overview} firstPerson={firstPerson}
+            : <World stadium={stadium} match={match} ball={lounge.ball} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} sprint={sprint} overview={overview} firstPerson={firstPerson}
             touchSensitivity={touch.sensitivity} boardLookRequest={boardLookRequest} previewSeat={!chat && !more && !voiceSettingsOpen && !guideOpen ? nearbySeat : undefined}
             locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>}
