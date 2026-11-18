@@ -1,17 +1,15 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Ray, Vector3 } from 'three';
-import { BENCHES, BOARD, CHEER_STANDS, KIOSK, STAND, TREES, TUNNEL } from '../../../shared/northEnd';
+import type { StadiumDefinition, StadiumLayout } from '../../../shared/stadiums';
 import type { Pose } from '../../../shared/protocol';
-import { SEATS, type Seat } from '../../../shared/seats';
+import type { Seat } from '../../../shared/seats';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
 
-const overviewOffset = new Vector3(13, 17, 22);
 const armLength = Math.hypot(4.1, 0.73);
 const defaultElevation = Math.atan2(0.73, 4.1);
 const sensitivity = 0.006; // radians per CSS pixel, independent of render resolution
-const boardCenter = new Vector3(BOARD.x, BOARD.centerY, BOARD.z + 0.27);
 const minZoom = 0.55, maxZoom = 2.2;
 
 // Test a handful of camera-height obstructions, independent of the art mesh's triangle count.
@@ -21,39 +19,49 @@ function obstacle(x: number, z: number, width: number, depth: number, height: nu
     new Vector3(x + width / 2 + pad, height + pad, z + depth / 2 + pad),
   );
 }
-const wallCenter = TUNNEL.width / 2 - TUNNEL.wall / 2;
-const wallZ = (TUNNEL.frontZ + TUNNEL.backZ) / 2;
-const wallDepth = TUNNEL.backZ - TUNNEL.frontZ;
-// A seated viewer is inside the stand footprint. Check the actual rows at their
-// individual heights rather than trapping the camera inside one tall bounding box.
-const stands = [...CHEER_STANDS.map(s => ({ ...s, height: 1.5 })), { ...STAND, height: 2.05 }].map(s => {
-  const inside = (p: Seat) => Math.abs(p.x - s.x) < s.width / 2 && Math.abs(p.z - s.z) < s.depth / 2;
-  const rows = new Map<number, number>();
-  for (const seat of SEATS.filter(inside)) rows.set(seat.z, seat.y);
-  return {
-    inside, block: obstacle(s.x, s.z, s.width, s.depth, s.height),
-    rows: [...rows].map(([z, y]) => obstacle(s.x, z, s.width, s.depth / rows.size, y + 0.39, 0.1)),
-  };
-});
-const obstructions = [
-  obstacle(TUNNEL.x - wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
-  obstacle(TUNNEL.x + wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
-  new Box3(
-    new Vector3(TUNNEL.x - TUNNEL.width / 2 - 0.15, TUNNEL.ceiling - 0.16, TUNNEL.frontZ - 0.15),
-    new Vector3(TUNNEL.x + TUNNEL.width / 2 + 0.15, TUNNEL.ceiling + 0.65, TUNNEL.backZ + 0.15),
-  ),
-  ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
-  obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
-  obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2),
-  ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
-];
+function cameraObstacles(layout: StadiumLayout) {
+  const { tunnel: TUNNEL, board: BOARD, cheerStands: CHEER_STANDS, kiosk: KIOSK,
+    stand: STAND, trees: TREES, benches: BENCHES, seats: SEATS } = layout;
+  const wallCenter = TUNNEL.width / 2 - TUNNEL.wall / 2;
+  const wallZ = (TUNNEL.frontZ + TUNNEL.backZ) / 2;
+  const wallDepth = TUNNEL.backZ - TUNNEL.frontZ;
+  // A seated viewer is inside the stand footprint. Check the actual rows at their
+  // individual heights rather than trapping the camera inside one tall bounding box.
+  const stands = [...CHEER_STANDS.map(s => ({ ...s, height: 1.5 })), { ...STAND, height: 2.05 }].map(s => {
+    const inside = (p: Seat) => Math.abs(p.x - s.x) < s.width / 2 && Math.abs(p.z - s.z) < s.depth / 2;
+    const rows = new Map<number, number>();
+    for (const seat of SEATS.filter(inside)) rows.set(seat.z, seat.y);
+    return {
+      inside, block: obstacle(s.x, s.z, s.width, s.depth, s.height),
+      rows: [...rows].map(([z, y]) => obstacle(s.x, z, s.width, s.depth / rows.size, y + 0.39, 0.1)),
+    };
+  });
+  const obstructions = [
+    obstacle(TUNNEL.x - wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
+    obstacle(TUNNEL.x + wallCenter, wallZ, TUNNEL.wall, wallDepth, TUNNEL.ceiling, 0.20),
+    new Box3(
+      new Vector3(TUNNEL.x - TUNNEL.width / 2 - 0.15, TUNNEL.ceiling - 0.16, TUNNEL.frontZ - 0.15),
+      new Vector3(TUNNEL.x + TUNNEL.width / 2 + 0.15, TUNNEL.ceiling + 0.65, TUNNEL.backZ + 0.15),
+    ),
+    ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
+    obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
+    obstacle(BOARD.x, BOARD.z, BOARD.width + 0.25, 0.55, BOARD.centerY + BOARD.height / 2),
+    ...TREES.map(([x, z, scale]) => obstacle(x, z, scale * 1.25, scale * 1.25, scale * 3.2)),
+  ];
+  return { stands, obstructions };
+}
 
 export function CameraRig({ pose, joined, overview, firstPerson, watching, orbitHeading, seat, jumpAt, serverNow,
-  touchSensitivity, boardLookRequest }: {
+  touchSensitivity, boardLookRequest, stadium }: {
   pose: RefObject<Pose>; joined: boolean; overview: boolean; firstPerson: boolean; watching: boolean;
   orbitHeading: RefObject<number | null>; seat?: Seat; jumpAt: number | null; serverNow: () => number;
-  touchSensitivity: number; boardLookRequest: number;
+  touchSensitivity: number; boardLookRequest: number; stadium: StadiumDefinition;
 }) {
+  const layout = stadium.layout;
+  const legacy = stadium.id === 'north-end';
+  const { stands, obstructions } = useMemo(() => cameraObstacles(layout), [layout]);
+  const boardCenter = useMemo(() => new Vector3(layout.board.x, layout.board.centerY, layout.board.z + 0.27), [layout]);
+  const overviewOffset = useMemo(() => legacy ? new Vector3(13, 17, 22) : new Vector3(100, 118, 142), [legacy]);
   const follow = joined && !overview;
   const eyes = follow && firstPerson;
   const closePreview = !joined && overview;
@@ -65,7 +73,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const barriers = useMemo(() => [
     ...obstructions,
     ...stands.flatMap(stand => seat && stand.inside(seat) ? stand.rows : [stand.block]),
-  ], [seat]);
+  ], [seat, stands, obstructions]);
   const rig = useRef({
     mode: '', heading: Math.PI, pitch: 0, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
     desiredZoom: 1, zoom: 1, boardDistance: 0,
@@ -94,7 +102,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       rig.current.elevation = defaultElevation;
       rig.current.boardDistance = distance;
     }
-  }, [boardLookRequest, seat, follow, watching, eyes, orbitHeading, serverNow]);
+  }, [boardLookRequest, seat, follow, watching, eyes, orbitHeading, serverNow, boardCenter]);
   usePointerLook(canvas, follow && !watching, (dx, dy, pointerType) => {
     const rigState = rig.current;
     const rate = sensitivity * (pointerType === 'touch' ? touchSensitivity : 1);
@@ -122,10 +130,10 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   useLayoutEffect(() => {
     if (!follow) return;
     const { camera: overview, size } = get();
-    const chase = new PerspectiveCamera(58, size.width / size.height, 0.06, 140);
+    const chase = new PerspectiveCamera(58, size.width / size.height, 0.06, legacy ? 140 : 550);
     set({ camera: chase });
     return () => { set({ camera: overview }); };
-  }, [follow, get, set]);
+  }, [follow, get, set, legacy]);
   useEffect(() => { invalidate(); }, [mode, invalidate]);
 
   useFrame(({ camera, size, gl, clock }, dt) => {
@@ -190,19 +198,21 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       }
       camera.lookAt(target);
     } else if (!follow && camera instanceof OrthographicCamera) {
-      const focusX = closePreview ? TUNNEL.x : 0.55;
-      const focusZ = closePreview ? 4.15 : 1.55;
+      const focusX = closePreview ? layout.tunnel.x : legacy ? 0.55 : layout.tunnel.x;
+      const focusZ = closePreview ? 4.15 : legacy ? 1.55 : -15 - stadium.pitch.length / 2;
       target.x = MathUtils.lerp(target.x, focusX, blend);
-      target.y = MathUtils.lerp(target.y, 0.68, blend);
+      target.y = MathUtils.lerp(target.y, legacy || closePreview ? 0.68 : 8, blend);
       target.z = MathUtils.lerp(target.z, focusZ, blend);
-      camera.position.copy(target).add(overviewOffset);
+      camera.position.copy(target).add(closePreview ? state.hit.set(13, 17, 22) : overviewOffset);
       camera.lookAt(target);
       // The canvas may have been resized or taken fullscreen using the chase camera.
       if (switched) {
         camera.left = -size.width / 2; camera.right = size.width / 2;
         camera.top = size.height / 2; camera.bottom = -size.height / 2;
       }
-      const zoom = state.zoom * Math.min(size.width / (closePreview ? 20.5 : 31.8), size.height / (closePreview ? 14.8 : 21.8));
+      const width = closePreview ? 20.5 : legacy ? 31.8 : stadium.pitch.width + 120;
+      const height = closePreview ? 14.8 : legacy ? 21.8 : stadium.pitch.length + 75;
+      const zoom = state.zoom * Math.min(size.width / width, size.height / height);
       camera.zoom = MathUtils.lerp(camera.zoom, zoom, blend);
       camera.updateProjectionMatrix();
       if (Math.abs(camera.zoom - zoom) + Math.abs(target.x - focusX) + Math.abs(target.z - focusZ) + Math.abs(state.zoom - state.desiredZoom) > 0.005) invalidate();
@@ -219,6 +229,8 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       data.cameraX = camera.position.x.toFixed(3);
       data.cameraY = camera.position.y.toFixed(3);
       data.cameraZ = camera.position.z.toFixed(3);
+      data.cameraQuaternion = camera.quaternion.toArray().map(value => value.toFixed(6)).join(',');
+      data.cameraFov = camera instanceof PerspectiveCamera ? String(camera.fov) : '';
       data.boardX = board.x.toFixed(3);
       data.boardY = board.y.toFixed(3);
       data.boardVisible = String(Math.abs(board.x) <= 1 && Math.abs(board.y) <= 1 && Math.abs(board.z) <= 1);

@@ -2,10 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { Server } from 'socket.io';
-import { MATCH } from '../../shared/match.js';
 import { isWalkable, MOVE_SPEED } from '../../shared/movement.js';
-import { CHEER_ZONE, spawnPosition } from '../../shared/northEnd.js';
-import { isSeatReachable, SEAT_BY_ID } from '../../shared/seats.js';
+import { isSeatReachable } from '../../shared/seats.js';
+import { getStadium, STADIUM_BY_ID, type StadiumLayout } from '../../shared/stadiums.js';
 import {
   JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,
   type Pose, type ServerToClientEvents, type WatchRoom,
@@ -49,11 +48,11 @@ function allowedOrigin(request: IncomingMessage, origins: Set<string>) {
   }
 }
 
-function validPath(from: Pose, to: Pose, distance: number) {
+function validPath(from: Pose, to: Pose, distance: number, layout: StadiumLayout) {
   const steps = Math.max(1, Math.ceil(distance / 0.1));
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    if (!isWalkable(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)) return false;
+    if (!isWalkable(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, layout)) return false;
   }
   return true;
 }
@@ -62,6 +61,7 @@ const retentionMs = 5 * 60_000;
 
 interface RoomState {
   info: WatchRoom;
+  layout: StadiumLayout;
   voice: RoomVoice;
   players: Map<string, Player>;
   sessions: Map<string, { player: Player; restoreUntil: number }>;
@@ -72,17 +72,20 @@ interface RoomState {
 
 function terraceSpawn(room: RoomState, slot: number) {
   // Direct admission places guests in the aisle beside the first arrivals.
-  const offsets = [-0.65, 0.65, -1.75, 1.75];
-  const positions = [0, 0.95, -0.95].flatMap(dz =>
-    offsets.map(dx => ({ x: CHEER_ZONE.x + dx, z: CHEER_ZONE.z + dz })));
-  return positions.find(p => isWalkable(p.x, p.z)
-    && ![...room.players.values()].some(other => Math.hypot(other.x - p.x, other.z - p.z) < 0.78))
+  const positions = Array.from({ length: room.layout.terraceSpawnCount },
+    (_, index) => room.layout.terraceSpawn(index)).filter(p => isWalkable(p.x, p.z, room.layout));
+  return positions.find(p => ![...room.players.values()].some(other => Math.hypot(other.x - p.x, other.z - p.z) < 0.78))
     ?? positions[slot % positions.length];
 }
 
 export function createLounge(options: { clientOrigins?: string[]; now?: () => number } = {}) {
   const iceServers = createIceServers();
-  const http = createHttpServer();
+  const rooms = new Map<string, RoomState>();
+  const now = options.now ?? Date.now;
+  const http = createHttpServer(id => {
+    const room = rooms.get(id);
+    return room && room.emptyUntil > now() ? room.info : undefined;
+  });
   const origins = new Set(options.clientOrigins ?? []);
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
     allowRequest: (request, done) => done(null, allowedOrigin(request, origins)),
@@ -90,8 +93,6 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     maxHttpBufferSize: 8_192,
     serveClient: false,
   });
-  const rooms = new Map<string, RoomState>();
-  const now = options.now ?? Date.now;
   // The room clock survives brief disconnects; an expired invitation never creates a new room.
   const timer = setInterval(() => {
     const time = now();
@@ -160,8 +161,13 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         if (!invited || invited.emptyUntil <= now()) { socket.emit('roomExpired'); return; }
         room = invited;
       } else {
-        const info = { id: randomUUID(), matchId: MATCH.id, startedAt: now() };
-        room = { info, voice: new RoomVoice(io, iceServers), players: new Map(),
+        if (request.stadiumId !== undefined && !STADIUM_BY_ID.has(request.stadiumId)) {
+          socket.emit('notice', '선택한 구장을 찾을 수 없습니다. 다른 구장을 선택해 주세요.');
+          return;
+        }
+        const stadium = getStadium(request.stadiumId);
+        const info: WatchRoom = { id: randomUUID(), stadiumId: stadium.id, matchId: stadium.matchId, startedAt: now() };
+        room = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers), players: new Map(),
           sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false };
         rooms.set(info.id, room);
       }
@@ -173,8 +179,10 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         player = { ...returning, id: socket.id, jumpAt: null, emote: null, emoteAt: 0 };
       } else {
         const slot = room.nextSlot++;
-        const start = request.direct === true ? terraceSpawn(room, slot) : spawnPosition(slot);
-        player = { id: socket.id, participantId: randomUUID(), nickname, ...start, yaw: Math.PI, jumpAt: null, seatId: null,
+        const start = request.direct === true ? terraceSpawn(room, slot) : room.layout.spawnPosition(slot);
+        const yaw = request.direct && room.info.stadiumId !== 'north-end'
+          ? Math.atan2(room.layout.board.x - start.x, room.layout.board.z - start.z) : Math.PI;
+        player = { id: socket.id, participantId: randomUUID(), nickname, ...start, yaw, jumpAt: null, seatId: null,
           color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0 };
       }
       room.players.set(socket.id, player);
@@ -215,7 +223,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       const player = room?.players.get(socket.id);
       if (!room || !player || player.seatId || !canChangeSeat()) return;
       if (player.jumpAt !== null && now() - player.jumpAt < JUMP_DURATION_MS) return;
-      const seat = SEAT_BY_ID.get(id);
+      const seat = room.layout.seatById.get(id);
       if (!seat || !isSeatReachable(seat, player.x, player.z)) {
         notice('의자에 조금 더 가까이 가 주세요.');
         return;
@@ -254,7 +262,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       credit = Math.min(maxCredit, credit + MOVE_SPEED * (now - lastMove) / 1000);
       lastMove = now;
       const distance = Math.hypot(pose.x - player.x, pose.z - player.z);
-      if (distance > credit || !validPath(player, pose, distance)) { correct(); return; }
+      if (distance > credit || !validPath(player, pose, distance, room.layout)) { correct(); return; }
       credit -= distance;
       player.x = pose.x;
       player.z = pose.z;

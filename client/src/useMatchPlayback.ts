@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MATCH } from '../../shared/match'
+import { MATCH, getMatch } from '../../shared/match'
 import type { WatchRoom } from '../../shared/protocol'
 
 // Shortest signed difference also works when one clock is just past kickoff.
-export function matchDrift(target: number, current: number) {
-  const half = MATCH.duration / 2
-  return ((target - current + MATCH.duration + half) % MATCH.duration) - half
+export function matchDrift(target: number, current: number, duration = MATCH.duration) {
+  const half = duration / 2
+  return ((target - current + duration + half) % duration) - half
 }
 
 export function useMatchPlayback(
@@ -23,6 +23,7 @@ export function useMatchPlayback(
   onlineRef.current = online
   const roomId = room?.id
   const start = room?.startedAt
+  const match = getMatch(room?.matchId)
 
   useEffect(() => {
     setSeconds(0)
@@ -38,7 +39,7 @@ export function useMatchPlayback(
     video.muted = mutedPref.current
     video.loop = true
     video.preload = 'auto'
-    video.src = MATCH.src
+    video.src = match.src
 
     function play() {
       if (pendingPlay || needsGesture || !active || !video || !video.paused) return
@@ -57,9 +58,9 @@ export function useMatchPlayback(
     }
     function sync(force: boolean) {
       if (!video || !active || start === undefined || document.hidden || !onlineRef.current) return
-      const target = (Math.max(0, clock.current() - start) / 1000) % MATCH.duration
+      const target = (Math.max(0, clock.current() - start) / 1000) % match.duration
       if (video.readyState < HTMLMediaElement.HAVE_METADATA || video.error) return
-      const diff = matchDrift(target, video.currentTime)
+      const diff = matchDrift(target, video.currentTime, match.duration)
       const correcting = Math.abs(diff) > 0.85 || (force && Math.abs(diff) > 0.12)
       if (!video.seeking && correcting && (!aligned ||
           (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA && performance.now() - lastSeek >= 3000))) {
@@ -72,7 +73,7 @@ export function useMatchPlayback(
         const rate = Math.abs(diff) > 0.12 ? 1 + Math.sign(diff) * 0.04 : 1
         if (video.playbackRate !== rate) video.playbackRate = rate
       }
-      if (!video.seeking) setSeconds(Math.floor(video.currentTime) % MATCH.duration)
+      if (!video.seeking) setSeconds(Math.floor(video.currentTime) % match.duration)
       play()
     }
     const recover = () => sync(true)
@@ -105,7 +106,7 @@ export function useMatchPlayback(
       video.removeAttribute('src')
       video.load()
     }
-  }, [video, roomId, start])
+  }, [video, roomId, start, match])
 
   const resume = useCallback(() => restart.current(), [])
   const toggleMute = () => {

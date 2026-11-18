@@ -46,7 +46,10 @@ export function Brand() {
   </span>
 }
 
-export function Crest({ coral = false }: { coral?: boolean }) {
+export function Crest({ coral = false, clubId }: { coral?: boolean; clubId?: string }) {
+  if (clubId === 'liverpool' || clubId === 'tottenham') {
+    return <span className={'team-mark ' + clubId} aria-hidden="true">{clubId === 'liverpool' ? 'LFC' : 'THFC'}</span>
+  }
   return <svg width="44" height="48" aria-hidden="true" viewBox="0 0 50 54" fill="none">
     {coral ? <>
       <path d="m25 2 20 7-2 21c-.7 9-10 17-18 21C16 47 7 39 6.5 30L5 9z" fill="#f49a75" stroke="#ffdfb9" strokeWidth="2"/>

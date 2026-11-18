@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
-import { SEAT_BY_ID, type Seat } from '../../../shared/seats';
+import { type Seat } from '../../../shared/seats';
 import './chatBubble.css';
 
 const sphere = new SphereGeometry(1, 12, 9);
@@ -33,8 +33,8 @@ export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, server
   return modelBaseY(seat) + eyeOffset + (seat ? 0 : jumpHeight(jumpAt, serverNow));
 }
 
-export function Avatar({ player, bubble, localPose, labelLayer, serverNow, hidden = false }: {
-  serverNow: () => number; player: Player; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
+export function Avatar({ seat, player, bubble, localPose, labelLayer, serverNow, hidden = false }: {
+  serverNow: () => number; player: Player; seat?: Seat; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
   hidden?: boolean;
 }) {
   const root = useRef<Group>(null!);
@@ -49,7 +49,6 @@ export function Avatar({ player, bubble, localPose, labelLayer, serverNow, hidde
   const label = useRef<HTMLSpanElement>(null);
   const bubbleAnchor = useRef<HTMLDivElement>(null);
   const screenPosition = useRef(new Vector3());
-  const seat = player.seatId ? SEAT_BY_ID.get(player.seatId) : undefined;
   const rootY = modelBaseY(seat);
   const initial = useRef({ x: player.x, y: rootY, z: player.z, yaw: player.yaw });
   const animation = useRef({ gait: 0, walk: 0, sit: seat ? 1 : 0, labelledAt: -Infinity });

@@ -8,6 +8,7 @@ import { isWalkable } from '../shared/movement.js';
 import { inCheerZone } from '../shared/northEnd.js';
 import { isSeatReachable, nearestAvailableSeat, SEAT_BY_ID } from '../shared/seats.js';
 import { createLounge } from './src/lounge.js';
+import { getStadium } from '../shared/stadiums.js';
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -64,6 +65,92 @@ describe('real lounge sockets', () => {
   function setVoice(socket: Client, enabled: boolean) {
     return new Promise<boolean>(resolve => socket.emit('voiceSet', enabled, resolve));
   }
+
+  it('fixes the stadium and match when creating a room and exposes invitation metadata', async () => {
+    const home = await enter('리버풀팬', undefined, { stadiumId: 'anfield', direct: true });
+    const other = await enter('토트넘팬', undefined, { stadiumId: 'tottenham', direct: true });
+    const friend = await enter('친구', home.watch.id, { stadiumId: 'tottenham', direct: true });
+    expect(home.watch).toMatchObject({ stadiumId: 'anfield', matchId: 'anfield-demo' });
+    expect(other.watch).toMatchObject({ stadiumId: 'tottenham', matchId: 'tottenham-demo' });
+    expect(friend.watch).toEqual(home.watch);
+    const response = await fetch(address + '/api/rooms/' + home.watch.id);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual(home.watch);
+    expect((await fetch(address + '/api/rooms/missing')).status).toBe(404);
+    const legacy = await enter('기존요청');
+    expect(legacy.watch.stadiumId).toBe('north-end');
+    const a = observeVoice(home.socket), b = observeVoice(friend.socket), c = observeVoice(other.socket);
+    await setVoice(home.socket, true);
+    await setVoice(other.socket, true);
+    await setVoice(friend.socket, true);
+    await vi.waitFor(() => {
+      expect(b.peers).toHaveLength(1);
+      expect(a.peers[0]?.playerId).toBe(friend.self.id);
+    });
+    expect(c.peers).toHaveLength(0);
+    home.socket.emit('chat', '안필드에서 만나요');
+    await vi.waitFor(() => expect(friend.room.messages).toHaveLength(1));
+    expect(other.room.messages).toHaveLength(0);
+    expect(other.room.players.map(player => player.id)).toEqual([other.self.id]);
+  });
+
+  it('rejects an unknown stadium without creating a room and keeps valid choices usable', async () => {
+    const socket = makeClient();
+    const joined = vi.fn();
+    socket.on('joined', joined);
+    const rejected = new Promise<string>(resolve => socket.once('notice', resolve));
+    socket.connect();
+    socket.emit('join', { nickname: '구장선택', stadiumId: 'missing-stadium' });
+    expect(await rejected).toContain('구장');
+    expect(joined).not.toHaveBeenCalled();
+    const accepted = new Promise<WatchRoom>(resolve => socket.once('joined', (_self, _key, room) => resolve(room)));
+    socket.emit('join', { nickname: '구장선택', stadiumId: 'tottenham' });
+    expect((await accepted).stadiumId).toBe('tottenham');
+  });
+
+  it('uses the selected stadium seats and restores its room after disconnect', async () => {
+    const host = await enter('좌석확인', undefined, { stadiumId: 'anfield', direct: true });
+    const friend = await enter('옆자리', host.watch.id, { direct: true });
+    const layout = getStadium('anfield').layout;
+    expect(Math.hypot(host.self.x - friend.self.x, host.self.z - friend.self.z)).toBeLessThan(2);
+    expect(isWalkable(host.self.x, host.self.z, layout)).toBe(true);
+    const seat = nearestAvailableSeat(host.self.x, host.self.z, new Set(), layout.seats)!;
+    const sat = new Promise<Pose>(resolve => host.socket.once('corrected', resolve));
+    host.socket.emit('sit', seat.id);
+    expect(await sat).toEqual({ x: seat.x, z: seat.z, yaw: seat.yaw });
+    expect(seat.yaw).not.toBe(SEAT_BY_ID.get(seat.id)!.yaw);
+    await vi.waitFor(() => expect(friend.room.players.find(p => p.id === host.self.id)?.seatId).toBe(seat.id));
+    const nextSeat = nearestAvailableSeat(friend.self.x, friend.self.z, new Set([seat.id]), layout.seats)!;
+    expect(Math.hypot(nextSeat.x - seat.x, nextSeat.z - seat.z)).toBeLessThan(2);
+    host.socket.disconnect();
+    const resumed = await enter('돌아온팬', host.watch.id, { resumeKey: host.key, stadiumId: 'tottenham' });
+    expect(resumed.watch).toEqual(host.watch);
+    expect(resumed.self.seatId).toBeNull();
+    expect(resumed.self.x).toBe(host.self.x);
+    expect(resumed.self.z).toBe(host.self.z);
+  });
+
+  it('admits twenty fans to one club stadium with valid positions and shared room updates', async () => {
+    const first = await enter('팬0', undefined, { stadiumId: 'tottenham', direct: true });
+    const guests = [first];
+    for (let index = 1; index < 20; index++) {
+      guests.push(await enter('팬' + index, first.watch.id, { direct: true }));
+    }
+    const layout = getStadium('tottenham').layout;
+    await vi.waitFor(() => {
+      for (const guest of guests) expect(guest.room.players).toHaveLength(20);
+    });
+    expect(new Set(guests.map(guest => guest.self.x + ',' + guest.self.z)).size).toBe(20);
+    for (const guest of guests) expect(isWalkable(guest.self.x, guest.self.z, layout)).toBe(true);
+    guests[19].socket.emit('chat', '스무 명이 함께 관람합니다');
+    await vi.waitFor(() => {
+      for (const guest of guests) expect(guest.room.messages[0]?.text).toBe('스무 명이 함께 관람합니다');
+    });
+    first.socket.emit('emote', 'cheer');
+    await vi.waitFor(() => {
+      for (const guest of guests) expect(guest.room.players.find(player => player.id === first.self.id)?.emote).toBe('cheer');
+    });
+  });
 
   it('pairs only nearby opted-in room members and relays validated signals to the paired socket', async () => {
     const host = await enter('터널호스트');

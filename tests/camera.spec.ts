@@ -1,5 +1,6 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test'
-import { SEATS } from '../shared/seats'
+import { getStadium } from '../shared/stadiums'
+const SEATS = getStadium('anfield').layout.seats
 
 function readCamera(canvas: Locator) {
   return canvas.evaluate(el => {
@@ -244,6 +245,7 @@ test('모바일 스틱을 살짝 밀면 천천히 대각선으로 걷고 손을 
     const actor = page.locator('[data-self="true"]')
     await expect(actor).toHaveAttribute('data-x', /\d/)
     const stick = page.getByRole('group', { name: '이동 스틱', exact: true })
+    const heading = Number(await actor.getAttribute('data-yaw'))
     await stick.scrollIntoViewIfNeeded()
     const centre = await pointOn(stick)
     const session = await phone.newCDPSession(page)
@@ -258,8 +260,9 @@ test('모바일 스틱을 살짝 밀면 천천히 대각선으로 걷고 손을 
       const stopped = await readActor(actor)
       await page.waitForTimeout(200)
       expect(await readActor(actor)).toEqual(stopped)
-      expect(stopped.x - start.x).toBeGreaterThan(0.12)
-      expect(start.z - stopped.z).toBeGreaterThan(0.12)
+      const dx = stopped.x - start.x, dz = stopped.z - start.z
+      expect(dx * Math.sin(heading) + dz * Math.cos(heading)).toBeGreaterThan(0.12)
+      expect(-dx * Math.cos(heading) + dz * Math.sin(heading)).toBeGreaterThan(0.12)
       return Math.hypot(stopped.x - start.x, stopped.z - start.z)
     }
     const gentle = await walk(6, 'touchEnd')

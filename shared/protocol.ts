@@ -35,6 +35,7 @@ export interface ChatMessage {
 export interface WatchRoom {
   id: string;
   matchId: string;
+  stadiumId: string;
   startedAt: number;
 }
 
@@ -43,6 +44,7 @@ export interface JoinRequest {
   roomId?: string;
   resumeKey?: string;
   direct?: boolean;
+  stadiumId?: string;
 }
 
 export interface ClientToServerEvents {

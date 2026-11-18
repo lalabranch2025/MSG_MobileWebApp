@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Vector3, type Camera } from 'three';
 import { MOVE_SPEED, moveWithinWorld } from '../../../shared/movement';
+import type { StadiumLayout } from '../../../shared/stadiums';
 import type { Player, Pose } from '../../../shared/protocol';
 
 interface LocalMovementOptions {
+  layout: StadiumLayout;
   self: Player | undefined;
   selfId: string | null;
   enabled: boolean;
@@ -17,7 +19,7 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (!!target.closest('input, textarea, select, [role="textbox"]') || target.isContentEditable);
 }
 
-export function useLocalMovement({ self, selfId, enabled, input, correction, onMove }: LocalMovementOptions) {
+export function useLocalMovement({ layout, self, selfId, enabled, input, correction, onMove }: LocalMovementOptions) {
   const keys = useRef(new Set<string>());
   const pose = useRef<Pose>({ x: 0, z: 0, yaw: 0 });
   const orbitHeading = useRef<number | null>(null);
@@ -99,7 +101,7 @@ export function useLocalMovement({ self, selfId, enabled, input, correction, onM
       const dx = (x * basis.rightX - z * basis.rightZ) / Math.max(1, length);
       const dz = (x * basis.rightZ + z * basis.rightX) / Math.max(1, length);
       const distance = MOVE_SPEED * Math.min(delta, 0.09);
-      const next = moveWithinWorld(pose.current.x, pose.current.z, dx * distance, dz * distance);
+      const next = moveWithinWorld(pose.current.x, pose.current.z, dx * distance, dz * distance, layout);
       const yaw = Math.atan2(dx, dz);
       dirty.current ||= next.x !== pose.current.x || next.z !== pose.current.z || yaw !== pose.current.yaw;
       pose.current = { ...next, yaw };

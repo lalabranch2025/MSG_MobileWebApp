@@ -1,29 +1,31 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CHAT_MAX, NICKNAME_MAX } from '../../shared/protocol'
-import { MATCH, scoreAt } from '../../shared/match'
+import { scoreAt, type MatchDefinition } from '../../shared/match'
+import { getClub } from '../../shared/clubs'
+import { PLAYABLE_STADIUMS } from '../../shared/stadiums'
 import { Crest, Icon } from './ClubGraphics'
 import type { Lounge } from './useLounge'
 import './friendLocator.css'
 
-export function MatchCard({ seconds, joined }: { seconds: number; joined: boolean }) {
-  const [home, away] = scoreAt(seconds)
+export function MatchCard({ match, seconds, joined }: { match: MatchDefinition; seconds: number; joined: boolean }) {
+  const [home, away] = scoreAt(seconds, match)
   return <section className="card match-card" aria-labelledby="match-title">
-    <div className="card-head"><h2 id="match-title"><Icon name="ball" size={17}/> 매치 센터</h2><span className="demo-label">가상 경기</span></div>
-    <div className="scoreboard" aria-label={`${MATCH.homeKo} ${home} 대 ${away} ${MATCH.awayKo}`} data-home={home} data-away={away}>
-      <div className="team"><Crest/><strong>{MATCH.home}</strong></div>
+    <div className="card-head"><h2 id="match-title"><Icon name="ball" size={17}/> 매치 센터</h2><span className="demo-label">데모 경기</span></div>
+    <div className="scoreboard" aria-label={`${match.homeKo} ${home} 대 ${away} ${match.awayKo}`} data-home={home} data-away={away}>
+      <div className="team"><Crest clubId={match.homeClubId}/><strong>{match.homeKo}</strong></div>
       <div className="score"><b>{home}</b><span>:</span><b>{away}</b></div>
-      <div className="team"><Crest coral/><strong>{MATCH.away}</strong></div>
+      <div className="team"><Crest coral clubId={match.awayClubId}/><strong>{match.awayKo}</strong></div>
     </div>
-    <div className="match-foot"><span className="match-state"><i/>{joined ? '경기 진행 중' : '입장 대기'}</span><span>{MATCH.duration}초 데모 경기</span></div>
+    <div className="match-foot"><span className="match-state"><i/>{joined ? '경기 진행 중' : '입장 대기'}</span><span>{match.duration}초 데모 경기</span></div>
   </section>
 }
 
 export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }) {
   const [name, setName] = useState(lounge.nickname || '')
   const [validation, setValidation] = useState('')
-  const disabled = lounge.joining || !ready || lounge.status !== 'online'
+  const disabled = lounge.joining || lounge.inviteLoading || !ready || lounge.status !== 'online'
   const invite = new URLSearchParams(window.location.search).has('room')
-  const status = lounge.joining ? '입장 중…' : lounge.status !== 'online' ? '서버 연결 중…' : !ready ? '경기장 준비 중…' : '라운지 입장'
+  const status = lounge.joining ? '입장 중…' : lounge.status !== 'online' ? '서버 연결 중…' : lounge.inviteLoading ? '초대방 확인 중…' : !ready ? '경기장 준비 중…' : '라운지 입장'
   function join(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (disabled) return
@@ -40,6 +42,21 @@ export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }
     <h2 id="entry-title">{invite ? '친구의 관람방' : '나의 관람방 열기'}</h2>
     <p className="card-description">{invite ? '닉네임을 정하고 같은 응원석에 합류하세요.' : '닉네임으로 입장한 뒤 친구를 초대하세요.'}</p>
     <form onSubmit={join}>
+      {invite ? <p className="invite-stadium"><Icon name="pin" size={15}/>{lounge.inviteLoading ? '초대받은 구장 확인 중…' : lounge.stadium.name}</p>
+        : <fieldset className="stadium-picker" disabled={lounge.joining}>
+          <legend>홈 구장</legend>
+          {PLAYABLE_STADIUMS.map(stadium => {
+            const club = getClub(stadium.clubId)
+            return <label key={stadium.id} className="stadium-choice">
+              <input type="radio" name="stadium" value={stadium.id} checked={lounge.stadium.id === stadium.id}
+                onChange={() => lounge.selectStadium(stadium.id)}/>
+              <span className="stadium-choice-content">
+                <img className="stadium-choice-image" src={'/stadiums/' + stadium.id + '-preview.png'} alt="" width="240" height="135"/>
+                <span><strong>{stadium.name}</strong><small>{club.nameKo}</small></span>
+              </span>
+            </label>
+          })}
+        </fieldset>}
       <div className="field-head"><label htmlFor="nickname">닉네임</label><span>{Array.from(name).length} / {NICKNAME_MAX}</span></div>
       <div className="input-wrap"><Icon name="user" size={17}/><input id="nickname" value={name} onChange={e => { setName(Array.from(e.target.value).slice(0, NICKNAME_MAX).join('')); setValidation('') }} placeholder="닉네임 입력" autoComplete="off" aria-invalid={Boolean(validation || lounge.error)} aria-describedby={validation || lounge.error ? 'join-error' : undefined} required/></div>
       {(validation || lounge.error) && <p id="join-error" role="alert" className="form-error">{validation || lounge.error}</p>}

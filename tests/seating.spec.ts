@@ -1,6 +1,9 @@
 import { devices, expect, test, type Page } from '@playwright/test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { SEAT_BY_ID, type Seat } from '../shared/seats'
+import type { Seat } from '../shared/seats'
+import { getStadium } from '../shared/stadiums'
+
+const SEAT_BY_ID = getStadium('anfield').layout.seatById
 
 async function directEntry(page: Page, name: string, invitation = '/') {
   await page.goto(invitation)
@@ -10,7 +13,8 @@ async function directEntry(page: Page, name: string, invitation = '/') {
   await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'follow')
 }
 
-// Project a chair in the initial follow view so the test clicks its rendered mesh.
+// Project the real rotated chair using the camera's measured orientation.
+// Its heading can differ from the avatar after orbiting or collision compression.
 async function chairOnScreen(page: Page, seat: Seat) {
   const canvas = page.locator('canvas')
   await canvas.scrollIntoViewIfNeeded()
@@ -18,13 +22,16 @@ async function chairOnScreen(page: Page, seat: Seat) {
   if (!box) throw new Error('경기장 캔버스를 찾을 수 없습니다.')
   const position = await canvas.evaluate(el => ({
     x: Number(el.dataset.cameraX), y: Number(el.dataset.cameraY), z: Number(el.dataset.cameraZ),
+    fov: Number(el.dataset.cameraFov),
+    quaternion: el.dataset.cameraQuaternion?.split(',').map(Number),
   }))
-  const camera = new PerspectiveCamera(58, box.width / box.height, 0.06, 140)
+  expect(position.quaternion).toHaveLength(4)
+  const camera = new PerspectiveCamera(position.fov, box.width / box.height, 0.06, 550)
   camera.position.set(position.x, position.y, position.z)
-  const actor = page.locator('[data-self="true"]')
-  camera.lookAt(Number(await actor.getAttribute('data-x')), 2.72, Number(await actor.getAttribute('data-z')) - 1.55)
+  camera.quaternion.fromArray(position.quaternion!)
   camera.updateMatrixWorld()
-  const ndc = new Vector3(seat.x, seat.y + 0.31, seat.z + 0.18).project(camera)
+  const ndc = new Vector3(seat.x - Math.sin(seat.yaw) * 0.20, seat.y + 0.20,
+    seat.z - Math.cos(seat.yaw) * 0.20).project(camera)
   const x = box.x + (ndc.x + 1) * box.width / 2
   const y = box.y + (1 - ndc.y) * box.height / 2
   expect(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.tagName, { x, y })).toBe('CANVAS')
@@ -40,7 +47,8 @@ test('지정한 의자에 앉아 응원하고 서로의 착석과 일어서기�
     const self = page.locator('[data-self="true"]')
     const remote = friend.locator('[data-self="false"]').filter({ hasText: '의자팬' })
     const initial = await self.getAttribute('data-x')
-    const seat = SEAT_BY_ID.get('terrace-0-0-2')!
+    // The rear row is visible from this entrance; forward rows are behind its backrests.
+    const seat = SEAT_BY_ID.get('terrace-0-2-2')!
     const { x, y } = await chairOnScreen(page, seat)
     await page.mouse.move(x, y)
     await page.mouse.down()
@@ -50,7 +58,8 @@ test('지정한 의자에 앉아 응원하고 서로의 착석과 일어서기�
     // Give the server time to broadcast a seat change if dragging generated a click.
     await page.waitForTimeout(300)
     await expect(self).not.toHaveAttribute('data-seat-id', /.+/)
-    await page.mouse.click(x, y)
+    const target = await chairOnScreen(page, seat)
+    await page.mouse.click(target.x, target.y)
     await expect(self).toHaveAttribute('data-seat-id', seat.id)
     await expect(remote).toHaveAttribute('data-seat-id', seat.id)
     await expect.poll(async () => Number(await self.getAttribute('data-x'))).toBeCloseTo(seat.x, 2)
@@ -80,7 +89,7 @@ test('지정한 의자에 앉아 응원하고 서로의 착석과 일어서기�
     await friend.setViewportSize({ width: 915, height: 412 })
     await friend.getByRole('button', { name: '전체 화면', exact: true }).tap()
     await expect(friend.locator('.world-card')).toHaveClass(/expanded/)
-    const otherSeat = SEAT_BY_ID.get('terrace-1-0-0')!
+    const otherSeat = SEAT_BY_ID.get('terrace-0-2-1')!
     const chair = await chairOnScreen(friend, otherSeat)
     await friend.touchscreen.tap(chair.x, chair.y)
     await expect(friendAvatar).toHaveAttribute('data-seat-id', otherSeat.id)

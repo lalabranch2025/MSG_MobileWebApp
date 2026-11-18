@@ -1,8 +1,10 @@
-"""Render the original North End Derby. Requires Pillow, NumPy and FFmpeg on PATH.
+"""Render SportVerse's authored demo matches. Requires Pillow, NumPy and FFmpeg on PATH.
 
-Run from any directory with: python scripts/build-match.py
+Run: python scripts/build-match.py --stadium anfield
+Use --stadium tottenham for the reverse fixture; north-end preserves the legacy demo.
 Field coordinates are metres, measured from the far left corner of the pitch.
 """
+import argparse
 import json
 import math
 import os
@@ -18,11 +20,31 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MATCH = json.loads((ROOT / 'shared/match.json').read_text(encoding='utf-8'))
+arguments = argparse.ArgumentParser(description=__doc__)
+arguments.add_argument('--stadium', choices=['north-end', 'anfield', 'tottenham'], default='north-end')
+STADIUM_ID = arguments.parse_args().stadium
+# Read the same registry used by the server and UI so media names and timing stay aligned.
+metadata_script = """
+import { getMatch } from './shared/match.ts';
+import { getClub } from './shared/clubs.ts';
+import { getStadium } from './shared/stadiums.ts';
+const stadium = getStadium(process.argv[1]);
+const match = getMatch(stadium.matchId);
+console.log(JSON.stringify({ match, home: getClub(match.homeClubId), away: getClub(match.awayClubId) }));
+"""
+METADATA = json.loads(subprocess.check_output(
+    ['node', '--import', 'tsx', '--input-type=module', '-e', metadata_script, STADIUM_ID],
+    cwd=ROOT, text=True, encoding='utf-8'))
+MATCH = METADATA['match']
 END, GOAL = MATCH['duration'], MATCH['goalAt']
 WIDTH, HEIGHT, FPS = 960, 540, 24
 PAN_W, PAN_H = 2080, 900
-HOME, AWAY = '#58e0b0', '#ff826c'
+def shirt(club):
+    return club['accent'] if club['id'] == 'tottenham' else club['color']
+
+
+HOME, AWAY = ('#58e0b0', '#ff826c') if STADIUM_ID == 'north-end' else (shirt(METADATA['home']), shirt(METADATA['away']))
+VENUE_LABEL = {'north-end': 'NORTH END', 'anfield': 'ANFIELD', 'tottenham': 'TOTTENHAM'}[STADIUM_ID]
 CHALK = '#c9ead0'
 
 
@@ -79,7 +101,7 @@ def stadium():
     d.rectangle((0, 152, PAN_W, 181), fill='#122740')
     for x in range(-50, PAN_W, 292):
         d.polygon([(x, 175), (x + 13, 157), (x + 26, 157), (x + 12, 175)], fill='#71e4b0')
-        d.text((x + 34, 155), 'SPORTVERSE   /   NORTH END', fill='#cfe3ed', font=font(15))
+        d.text((x + 34, 155), 'SPORTVERSE   /   ' + VENUE_LABEL, fill='#cfe3ed', font=font(15))
     d.rectangle((0, 181, PAN_W, PAN_H), fill='#294e48')
     for x in [-5.5, 110.5]:
         # Low perimeter parapet behind the goals.
@@ -148,6 +170,9 @@ PASSES = [(0,'F10'),(2.2,'F10'),(3.6,'F8'),(8.1,'F8'),(10,'F7'),(15.5,'F7'),
           (17.2,'F10'),(21.2,'F10'),(23,'F8'),(24.6,'F8'),(26.4,'F11'),(31.5,'F11'),(33.4,'F9'),(39,'F9')]
 KITS = {'F':(HOME,'#255952','#19483e'),'C':(AWAY,'#a44949','#653c47'),
         'FG':('#f3d586','#95764f','#5d5747'),'CG':('#ffda64','#c3993f','#665a38')}
+if STADIUM_ID != 'north-end':
+    for key, team in [('F', METADATA['home']), ('C', METADATA['away'])]:
+        KITS[key] = (shirt(team), '#aab5c6' if team['id'] == 'tottenham' else '#8d1027', team['color'])
 
 
 def lerp(a, b, t):
@@ -263,7 +288,7 @@ def graphics(frame, seconds):
         d.rectangle((x+88,y+31,x+189,y+51),fill='#68dfae')
         d.text((x+139,y+42),'GOAL',font=CLOCK_FONT,anchor='mm',fill='#12372c')
     d.rounded_rectangle((WIDTH-115,22,WIDTH-26,47),3,fill='#182a38')
-    d.text((WIDTH-71,35),'SV SPORT',font=CLOCK_FONT,anchor='mm',fill='#e4ebed')
+    d.text((WIDTH-71,35),'SV DEMO',font=CLOCK_FONT,anchor='mm',fill='#e4ebed')
 
 
 def frame_at(seconds, plate):
@@ -333,7 +358,7 @@ def main():
              '-s',f'{WIDTH}x{HEIGHT}','-r',str(FPS),'-i','pipe:0','-i',str(work/'crowd.wav'),
              '-c:v','libx264','-profile:v','main','-pix_fmt','yuv420p','-preset','veryfast','-threads','3',
              '-crf','23','-g',str(FPS),'-c:a','aac','-b:a','64k','-movflags','+faststart',
-             '-metadata','title=SportVerse original — North End Derby',str(draft)]
+             '-metadata',f"title=SportVerse demo — {MATCH['home']} v {MATCH['away']}",str(draft)]
         process=subprocess.Popen(cmd,stdin=subprocess.PIPE)
         try:
             for i in range(round(END*FPS)):

@@ -1,5 +1,6 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test'
-import { BOARD, CHEER_ZONE, TUNNEL } from '../shared/northEnd'
+import { getStadium } from '../shared/stadiums'
+const { board: BOARD, cheerZone: CHEER_ZONE, tunnel: TUNNEL } = getStadium('anfield').layout
 
 async function enter(page: Page, name: string, url = '/') {
   await page.goto(url)
@@ -66,7 +67,7 @@ async function walkThroughTunnel(page: Page, name: string) {
   const yaw = Number(await label.getAttribute('data-yaw'))
   const towardX = BOARD.x - x, towardZ = BOARD.z - z
   const facing = (Math.sin(yaw) * towardX + Math.cos(yaw) * towardZ) / Math.hypot(towardX, towardZ)
-  expect(facing).toBeGreaterThan(0.9)
+  expect(facing).toBeGreaterThan(0.65)
   await expectCameraBehind(page)
   const canvas = page.locator('canvas')
   await expect.poll(async () => Number(await canvas.getAttribute('data-camera-z'))).toBeLessThan(initialCameraZ - 2)

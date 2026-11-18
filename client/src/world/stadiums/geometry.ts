@@ -1,0 +1,245 @@
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Euler,
+  Matrix4, Quaternion, Shape, ShapeGeometry, SphereGeometry, Vector3,
+} from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { StadiumDefinition } from '../../../../shared/stadiums';
+
+export interface StadiumTheme {
+  modern: boolean;
+  primary: string;
+  secondary: string;
+  wall: string;
+  club: string;
+  stand: string;
+  entrance: string;
+}
+
+export interface BackgroundSeat {
+  x: number; y: number; z: number; yaw: number; color: string;
+}
+
+// Static architectural parts share a vertex-colour material and one draw call.
+export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
+  const parts: BufferGeometry[] = [];
+  const seats: BackgroundSeat[] = [];
+  const matrix = new Matrix4(), rotation = new Quaternion(), euler = new Euler();
+  const position = new Vector3(), unit = new Vector3(1, 1, 1);
+  function add(source: BufferGeometry, color: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) {
+    const geometry = source.index ? source.toNonIndexed() : source;
+    if (source !== geometry) source.dispose();
+    geometry.deleteAttribute('uv');
+    const rgb = new Color(color);
+    const colors = new Float32Array(geometry.getAttribute('position').count * 3);
+    for (let i = 0; i < colors.length; i += 3) { colors[i] = rgb.r; colors[i + 1] = rgb.g; colors[i + 2] = rgb.b; }
+    geometry.setAttribute('color', new BufferAttribute(colors, 3));
+    matrix.compose(position.set(x, y, z), rotation.setFromEuler(euler.set(rx, ry, rz)), unit);
+    geometry.applyMatrix4(matrix);
+    parts.push(geometry);
+  }
+  function box(x: number, y: number, z: number, w: number, h: number, d: number, color: string, rx = 0, ry = 0) {
+    add(new BoxGeometry(w, h, d), color, x, y, z, rx, ry);
+  }
+  function beam(a: number[], b: number[], radius: number, color: string) {
+    const start = new Vector3(...a), end = new Vector3(...b);
+    const direction = end.clone().sub(start), midpoint = start.add(end).multiplyScalar(0.5);
+    const geometry = new CylinderGeometry(radius, radius, direction.length(), 6);
+    geometry.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), direction.normalize()));
+    add(geometry, color, midpoint.x, midpoint.y, midpoint.z);
+  }
+  const { layout, pitch } = stadium;
+  const cx = layout.tunnel.x, near = -14, far = near - pitch.length, cz = (near + far) / 2;
+  const halfWidth = pitch.width / 2, concrete = theme.modern ? '#aebbc7' : '#a99b91';
+  const steel = '#586579', chalk = '#edf3dc';
+
+  // A full-size pitch provides the visual scale reference even from the small fan deck.
+  box(cx, -0.54, cz, pitch.width + 15, 0.7, pitch.length + 14, '#446d55');
+  for (let stripe = 0; stripe < 14; stripe++) {
+    box(cx, -0.17, far + (stripe + 0.5) * pitch.length / 14, pitch.width, 0.035, pitch.length / 14,
+      stripe % 2 ? '#467e5c' : '#538e66');
+  }
+  const line = (x: number, z: number, width: number, depth: number) => box(x, -0.142, z, width, 0.018, depth, chalk);
+  line(cx, cz, pitch.width, 0.13);
+  for (const side of [-1, 1]) {
+    line(cx + side * halfWidth, cz, 0.13, pitch.length);
+    const end = side < 0 ? far : near, direction = side < 0 ? 1 : -1;
+    line(cx, end, pitch.width, 0.13);
+    for (const [width, depth] of [[40.32, 16.5], [18.32, 5.5]]) {
+      line(cx, end + direction * depth, width, 0.13);
+      for (const flank of [-1, 1]) line(cx + flank * width / 2, end + direction * depth / 2, 0.13, depth);
+    }
+    for (const flank of [-1, 1]) {
+      beam([cx + flank * 3.66, -0.1, end], [cx + flank * 3.66, 2.34, end], 0.065, chalk);
+      beam([cx + flank * 3.66, 2.34, end], [cx + flank * 3.66, 0, end + side * 2], 0.04, chalk);
+      beam([cx + flank * 3.66, 0, end + side * 2], [cx + flank * 3.66, 0, end], 0.04, chalk);
+    }
+    beam([cx - 3.66, 2.34, end], [cx + 3.66, 2.34, end], 0.065, chalk);
+    for (let cord = -3.6; cord <= 3.6; cord += 0.6) beam([cx + cord, 2.3, end], [cx + cord, 0, end + side * 2], 0.012, '#b6c8b9');
+  }
+  for (let step = 0; step < 64; step++) {
+    const a = step / 64 * Math.PI * 2, b = (step + 1) / 64 * Math.PI * 2;
+    beam([cx + Math.cos(a) * 9.15, -0.13, cz + Math.sin(a) * 9.15],
+      [cx + Math.cos(b) * 9.15, -0.13, cz + Math.sin(b) * 9.15], 0.055, chalk);
+  }
+
+  // Far terraces use broad steps and instanced seats, independent of interactive seats.
+  function terrace(x: number, z: number, width: number, rows: number, yaw: number, rise: number) {
+    const sine = Math.sin(yaw), cosine = Math.cos(yaw);
+    for (let row = 0; row < rows; row++) {
+      const depth = row * 1.05, y = 0.2 + row * rise;
+      box(x + sine * depth, y - rise / 2, z + cosine * depth, width, rise + 0.05, 1.1, concrete, 0, yaw);
+      const count = Math.floor(width / 0.92);
+      for (let column = 0; column < count; column++) {
+        if (column % 18 === 0 || column % 18 === 1) continue;
+        const localX = (column - (count - 1) / 2) * 0.92;
+        seats.push({
+          x: x + cosine * localX + sine * depth, y: y + 0.16,
+          z: z - sine * localX + cosine * depth, yaw: yaw + Math.PI,
+          color: row % 9 === 0 ? theme.secondary : theme.primary,
+        });
+      }
+    }
+  }
+  const farRows = theme.modern ? 32 : 25;
+  terrace(cx, far - 5, pitch.width + 12, farRows, Math.PI, theme.modern ? 0.98 : 0.75);
+  terrace(cx - halfWidth - 5, cz, pitch.length + 8, theme.modern ? 24 : 28, -Math.PI / 2, theme.modern ? 0.76 : 0.9);
+  terrace(cx + halfWidth + 5, cz, pitch.length + 8, theme.modern ? 24 : 20, Math.PI / 2, theme.modern ? 0.76 : 0.85);
+  // Leave a large central opening around the actual walkable entry and fan deck.
+  terrace(cx - 27, 4, 27, 18, 0, 0.82);
+  terrace(cx + 27, 4, 27, 18, 0, 0.82);
+  const farRoofY = theme.modern ? 35 : 23;
+
+  if (theme.modern) {
+    // Continuous rounded roof, with a raised southern end above the single tier.
+    const vertices: number[] = [];
+    const segments = 96;
+    function roofPoint(angle: number, outer: boolean) {
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      const exponent = 0.65;
+      const radiusX = halfWidth + (outer ? 33 : 4);
+      const radiusZ = pitch.length / 2 + (outer ? 35 : 4);
+      return [cx + Math.sign(cosine) * Math.pow(Math.abs(cosine), exponent) * radiusX,
+        25 + Math.max(0, -sine) * 10 + (outer ? 1.1 : 0),
+        cz + Math.sign(sine) * Math.pow(Math.abs(sine), exponent) * radiusZ];
+    }
+    for (let segment = 0; segment < segments; segment++) {
+      const a = segment / segments * Math.PI * 2, b = (segment + 1) / segments * Math.PI * 2;
+      const innerA = roofPoint(a, false), outerA = roofPoint(a, true);
+      const innerB = roofPoint(b, false), outerB = roofPoint(b, true);
+      vertices.push(...innerA, ...outerB, ...outerA, ...innerA, ...innerB, ...outerB);
+      if (segment % 3 === 0) beam(innerA, outerA, 0.11, '#d6e3e9');
+      beam(innerA, innerB, 0.16, '#f0f4f2');
+    }
+    const roof = new BufferGeometry();
+    roof.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
+    roof.computeVertexNormals();
+    add(roof, '#a4b7c7', 0, 0, 0);
+  } else {
+    box(cx, farRoofY, far - 17, pitch.width + 27, 0.65, 31, '#5a6271', -0.035);
+    box(cx - halfWidth - 19, 28, cz, 32, 0.7, pitch.length + 25, '#778088', 0, 0);
+    box(cx + halfWidth + 15, 21, cz, 25, 0.55, pitch.length + 20, '#646e77');
+    for (const flank of [-1, 1]) {
+      box(cx + flank * 28, 18.7, 15, 31, 0.55, 26, '#68747e');
+    }
+    for (let column = 0; column < 9; column++) {
+      const x = cx - 38 + column * 9.5;
+      beam([x, farRoofY, far - 2], [x, farRoofY + 3, far - 19], 0.16, '#a5acaf');
+      beam([x, farRoofY + 3, far - 19], [x, farRoofY, far - 32], 0.16, '#a5acaf');
+    }
+  }
+
+  // Roof-mounted light strips give the far bowl depth without expensive real lights.
+  for (const flank of [-1, 1]) {
+    for (let bay = 0; bay < 10; bay++) {
+      const z = far + 4 + bay * pitch.length / 10;
+      box(cx + flank * (halfWidth + 5), theme.modern ? 25 : flank < 0 ? 27 : 20, z, 0.4, 0.3, 4.1, '#e4edda');
+    }
+  }
+  box(cx, farRoofY - 2, far - 4, 35, 1.8, 0.6, theme.primary);
+  // Perimeter advertising is abstract club-colour panelling.
+  for (let panel = 0; panel < 18; panel++) {
+    box(cx - halfWidth + (panel + 0.5) * pitch.width / 18, 0.5, far - 2.6, pitch.width / 18 - 0.13, 1.1, 0.12,
+      panel % 3 === 0 ? theme.primary : '#d1d9dd');
+  }
+
+  const t = layout.tunnel, b = layout.board, k = layout.kiosk;
+  box(cx, -0.06, 0, 25, 0.2, 19, '#b7b2a5');
+  box(t.x, 0, (t.frontZ + t.backZ) / 2, t.width, 0.13, t.backZ - t.frontZ, '#b3ada1');
+  const wallX = (t.width - t.wall) / 2;
+  for (const side of [-1, 1]) {
+    const x = t.x + side * wallX, midZ = (t.frontZ + t.backZ) / 2;
+    box(x, t.ceiling / 2, midZ, t.wall, t.ceiling, t.backZ - t.frontZ, theme.wall);
+    box(x - side * 0.12, 0.9, midZ, 0.04, 1.25, t.backZ - t.frontZ, theme.primary);
+    if (!theme.modern) {
+      for (let row = 0; row < 12; row++) {
+        box(x - side * 0.121, 1.6 + row * 0.19, midZ, 0.012, 0.012, t.backZ - t.frontZ, '#aa7a67');
+      }
+    }
+    box(x, 2.15, t.frontZ - 0.05, 0.48, 4.3, 0.65, theme.modern ? '#dce4e7' : '#8e5345');
+  }
+  box(t.x, t.ceiling + 0.12, (t.frontZ + t.backZ) / 2, t.width + 0.4, 0.24, t.backZ - t.frontZ, theme.modern ? '#dce4e7' : '#5b626e');
+  box(t.x, 4.45, t.frontZ, t.width + 0.5, 0.65, 0.4, theme.primary);
+  for (const fraction of [0.2, 0.5, 0.8]) {
+    const z = t.frontZ + (t.backZ - t.frontZ) * fraction;
+    box(t.x, t.ceiling - 0.03, z, 3.8, 0.04, 0.16, '#f6e9c9');
+  }
+
+  for (const stand of [...layout.cheerStands, layout.stand]) {
+    const rowSeats = layout.seats.filter(seat => Math.abs(seat.x - stand.x) <= stand.width / 2 && Math.abs(seat.z - stand.z) <= stand.depth / 2);
+    const rows = new Map<number, number>();
+    for (const seat of rowSeats) rows.set(seat.z, seat.y);
+    for (const [z, y] of rows) box(stand.x, (y - 0.12) / 2, z, stand.width, y - 0.12, stand.depth / Math.max(rows.size, 1), concrete);
+  }
+  // These are the only individually interactive chairs.
+  for (const seat of layout.seats) {
+    const sine = Math.sin(seat.yaw), cosine = Math.cos(seat.yaw);
+    box(seat.x, seat.y - 0.04, seat.z, 0.46, 0.09, 0.45, theme.primary, 0, seat.yaw);
+    box(seat.x - sine * 0.20, seat.y + 0.20, seat.z - cosine * 0.20, 0.46, 0.43, 0.08, theme.primary, 0, seat.yaw);
+    box(seat.x, seat.y - 0.27, seat.z, 0.10, 0.45, 0.10, steel);
+  }
+  for (const [x, z] of layout.benches) {
+    box(x, 0.47, z, 1.85, 0.12, 0.64, theme.primary);
+    for (const side of [-1, 1]) box(x + side * 0.65, 0.24, z, 0.12, 0.47, 0.54, steel);
+    box(x, 0.25, z, 1.55, 0.08, 0.08, steel);
+  }
+  box(b.x, b.centerY, b.z, b.width + 0.28, b.height + 0.28, 0.50, '#172332');
+  for (const side of [-1, 1]) box(b.x + side * (b.width / 2 - 0.5), 1.3, b.z, 0.18, 2.6, 0.24, steel);
+  box(k.x, 1.03, k.z, k.width, 2.06, k.depth, theme.wall);
+  box(k.x, 2.1, k.z, k.width + 0.35, 0.18, k.depth + 0.4, theme.primary);
+  box(k.x, 1.15, k.z + k.depth / 2 + 0.01, k.width - 0.5, 0.8, 0.05, '#1e2c3a');
+  box(k.x, 0.74, k.z + k.depth / 2 + 0.13, k.width - 0.4, 0.1, 0.35, '#e0d7c5');
+  box(k.x, 2.47, k.z + 0.1, 2.8, 0.58, 0.16, theme.primary);
+
+  // Rails explain where the accessible deck ends; the huge bowl remains scenery.
+  const limits = layout.worldLimits;
+  function rail(a: number[], end: number[]) {
+    beam([a[0], 0.96, a[1]], [end[0], 0.96, end[1]], 0.045, steel);
+    const span = Math.hypot(end[0] - a[0], end[1] - a[1]), posts = Math.ceil(span / 1.4);
+    for (let i = 0; i <= posts; i++) {
+      const x = a[0] + (end[0] - a[0]) * i / posts, z = a[1] + (end[1] - a[1]) * i / posts;
+      box(x, 0.5, z, 0.065, 1, 0.065, steel);
+    }
+  }
+  rail([limits.minX, -7], [limits.minX, 6.8]);
+  rail([limits.maxX, -7], [limits.maxX, 6.8]);
+  rail([limits.minX + 1, limits.minZ], [limits.maxX - 1, limits.minZ]);
+  for (const side of [-1, 1]) rail([side < 0 ? limits.minX : limits.maxX, 6.8], [t.x + side * t.width / 2, 8.1]);
+
+  if (theme.modern) {
+    const gold = '#d5b466', symbolY = farRoofY + 1.8, symbolZ = far - 7;
+    add(new SphereGeometry(0.8, 12, 8), gold, cx, symbolY, symbolZ);
+    const bird = new Shape();
+    bird.moveTo(-0.1, 0.5); bird.lineTo(-0.4, 1.45); bird.lineTo(-1.3, 2.3);
+    bird.lineTo(-2.0, 3.6); bird.lineTo(-0.9, 3.05); bird.lineTo(-1.35, 4.15);
+    bird.lineTo(-0.25, 3.25); bird.lineTo(0.35, 3.2); bird.lineTo(0.7, 4.25);
+    bird.lineTo(0.65, 4.85); bird.lineTo(0.95, 5.15); bird.lineTo(1.35, 4.9);
+    bird.lineTo(1.9, 4.7); bird.lineTo(1.3, 4.45); bird.lineTo(1.15, 3.2);
+    bird.lineTo(0.85, 2.0); bird.lineTo(0.25, 1.25); bird.lineTo(0.30, 0.5); bird.closePath();
+    add(new ShapeGeometry(bird), gold, cx, symbolY, symbolZ);
+  }
+
+  const geometry = mergeGeometries(parts)!;
+  for (const part of parts) part.dispose();
+  geometry.computeBoundingSphere();
+  return { geometry, seats, far, farRoofY, cx, cz };
+}

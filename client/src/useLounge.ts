@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
+import { getStadium } from '../../shared/stadiums'
 import type {
   ChatMessage, ClientToServerEvents, Emote, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
@@ -42,6 +43,10 @@ export function useLounge() {
   const socket = useRef<LoungeSocket | null>(null)
   const wanted = useRef<JoinRequest | null>(null)
   const [room, setRoom] = useState<WatchRoom | null>(null)
+  const [previewRoom, setPreviewRoom] = useState<WatchRoom | null>(null)
+  const [selectedStadiumId, setSelectedStadiumId] = useState('anfield')
+  const [inviteLoading, setInviteLoading] = useState(Boolean(invitedRoom()))
+  const stadium = getStadium(room?.stadiumId ?? previewRoom?.stadiumId ?? selectedStadiumId)
   const [expired, setExpired] = useState(false)
   const clockOffset = useRef(Date.now() - performance.now())
   const serverNow = useCallback(() => performance.now() + clockOffset.current, [])
@@ -63,6 +68,37 @@ export function useLounge() {
       reconnectionDelayMax: 4000,
     })
     socket.current = connection
+    let inviteRequest: AbortController | undefined
+    async function loadInvite() {
+      const roomId = invitedRoom()
+      if (!roomId) { setInviteLoading(false); return }
+      // A restored identity receives the authoritative stadium in joined.
+      if (wanted.current) return
+      inviteRequest?.abort()
+      const request = new AbortController()
+      inviteRequest = request
+      setInviteLoading(true)
+      let timedOut = false
+      const timeout = window.setTimeout(() => { timedOut = true; request.abort() }, 8000)
+      try {
+        const server = import.meta.env.VITE_SERVER_URL || window.location.origin
+        const response = await fetch(new URL('/api/rooms/' + encodeURIComponent(roomId), server), { signal: request.signal })
+        if (request.signal.aborted || invitedRoom() !== roomId) return
+        if (response.status === 404) {
+          setExpired(true)
+          setPreviewRoom(null)
+          return
+        }
+        if (!response.ok) throw new Error('Room lookup failed')
+        const metadata: WatchRoom = await response.json()
+        if (!request.signal.aborted && invitedRoom() === roomId) setPreviewRoom(metadata)
+      } catch {
+        if ((!request.signal.aborted || timedOut) && invitedRoom() === roomId) setError('초대방 정보를 불러오지 못했어요. 입장하면 다시 확인합니다.')
+      } finally {
+        window.clearTimeout(timeout)
+        if (!request.signal.aborted || timedOut) setInviteLoading(false)
+      }
+    }
     let lastClockSample = -Infinity
     const syncClock = () => {
       if (!connection.connected) return
@@ -82,6 +118,7 @@ export function useLounge() {
       setError('')
       lastClockSample = -Infinity
       syncClock()
+      void loadInvite()
       if (wanted.current) {
         awaitingJoin.current = true
         setJoining(true)
@@ -107,6 +144,8 @@ export function useLounge() {
       persistIntent(wanted.current)
       setRoomUrl(joinedRoom.id)
       setRoom(joinedRoom)
+      setPreviewRoom(joinedRoom)
+      setInviteLoading(false)
       setExpired(false)
       awaitingJoin.current = false
       setSelfId(player.id)
@@ -130,6 +169,8 @@ export function useLounge() {
       awaitingJoin.current = false
       setExpired(true)
       setRoom(null)
+      setPreviewRoom(null)
+      setInviteLoading(false)
       setSelfId(null)
       setNickname(null)
       setPlayers([])
@@ -144,6 +185,7 @@ export function useLounge() {
         wanted.current = null
         persistIntent(null)
         setJoining(false)
+        setInviteLoading(false)
         setNickname(null)
       }
     })
@@ -156,6 +198,7 @@ export function useLounge() {
       connection.io.off('reconnect_attempt')
       connection.removeAllListeners()
       connection.disconnect()
+      inviteRequest?.abort()
       socket.current = null
     }
   }, [])
@@ -163,7 +206,7 @@ export function useLounge() {
   function join(name: string, direct = false) {
     const connection = socket.current
     if (!connection?.connected || awaitingJoin.current) return
-    wanted.current = { nickname: name.trim(), roomId: invitedRoom(), direct }
+    wanted.current = { nickname: name.trim(), roomId: invitedRoom(), direct, stadiumId: stadium.id }
     awaitingJoin.current = true
     setError('')
     setJoining(true)
@@ -178,6 +221,8 @@ export function useLounge() {
     awaitingJoin.current = false
     if (socket.current?.connected) socket.current.emit('leave')
     setRoom(null)
+    setPreviewRoom(null)
+    setInviteLoading(false)
     setExpired(false)
     setSelfId(null)
     setNickname(null)
@@ -222,6 +267,9 @@ export function useLounge() {
       socket.current.emit('emote', kind)
     }
   }
-  return { status, room, expired, serverNow, players, selfId, nickname, joining, messages, error, voice,
+  function selectStadium(id: string) {
+    if (!room && !joining && !invitedRoom()) setSelectedStadiumId(id)
+  }
+  return { status, room, stadium, selectStadium, inviteLoading, expired, serverNow, players, selfId, nickname, joining, messages, error, voice,
     correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote }
 }

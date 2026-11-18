@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
     server: {
       host: '127.0.0.1', port: 5173, strictPort: true,
       fs: { allow: [project] },
-      proxy: { '/socket.io': { target, ws: true }, '/health': { target } },
+      proxy: { '/socket.io': { target, ws: true }, '/health': { target }, '/api': { target } },
     },
     build: { target: 'es2022' },
   }

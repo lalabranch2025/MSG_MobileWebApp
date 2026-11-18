@@ -2,20 +2,19 @@ import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { Vector3 } from 'three';
 import type { Player, Pose } from '../../../shared/protocol';
-import { SEAT_BY_ID } from '../../../shared/seats';
+import type { Seat } from '../../../shared/seats';
 
 const compassLabels = ['앞', '오른쪽 앞', '오른쪽', '오른쪽 뒤', '뒤', '왼쪽 뒤', '왼쪽', '왼쪽 앞'];
 const screenLabels = ['화면 위', '화면 오른쪽 위', '화면 오른쪽', '화면 오른쪽 아래', '화면 아래', '화면 왼쪽 아래', '화면 왼쪽', '화면 왼쪽 위'];
 
 // Only the requested friend gets a marker. It shares the nameplates' DOM layer
 // so that a marker at the edge of the screen never intercepts a look gesture.
-export function FriendDirection({ player, pose, labelLayer }: {
-  player: Player; pose: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
+export function FriendDirection({ seat, player, pose, labelLayer }: {
+  seat?: Seat; player: Player; pose: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
 }) {
   const marker = useRef<HTMLDivElement | null>(null);
   const point = useRef(new Vector3());
   const forward = useRef(new Vector3());
-  const seat = player.seatId ? SEAT_BY_ID.get(player.seatId) : undefined;
 
   useLayoutEffect(() => {
     const el = document.createElement('div');

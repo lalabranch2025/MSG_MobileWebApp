@@ -1,0 +1,56 @@
+import { devices, expect, test } from '@playwright/test'
+import { getStadium } from '../shared/stadiums'
+
+test('두 홈 구장을 선택하고 초대·재접속 후에도 같은 구장에서 관람한다', async ({ page, browser, baseURL }, info) => {
+  const phone = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, baseURL })
+  try {
+    const friend = await phone.newPage()
+    for (const stadiumId of ['anfield', 'tottenham']) {
+      const stadium = getStadium(stadiumId)
+      await page.goto('/')
+      await page.locator('input[name="stadium"][value="' + stadiumId + '"]').check()
+      await expect(page.locator('[data-stadium-id]')).toHaveAttribute('data-stadium-id', stadiumId)
+      await page.getByLabel('닉네임', { exact: true }).fill('홈구장팬')
+      await page.getByRole('button', { name: '바로 관람', exact: true }).click()
+      await expect(page.locator('[data-self="true"]')).toBeVisible()
+      await expect(page.locator('video')).toHaveAttribute('src', '/media/' + stadiumId + '-demo.mp4')
+      const invite = page.url()
+      const resumeKey = await page.evaluate(() => JSON.parse(sessionStorage.getItem('sportverse.watch.session')!).resumeKey)
+      await friend.goto(invite)
+      await expect(friend.locator('.invite-stadium')).toHaveText(stadium.name)
+      await expect(friend.locator('input[name="stadium"]')).toHaveCount(0)
+      await friend.getByLabel('닉네임', { exact: true }).fill('초대친구')
+      await friend.getByRole('button', { name: '바로 관람', exact: true }).tap()
+      await expect(friend.locator('[data-stadium-id]')).toHaveAttribute('data-stadium-id', stadiumId)
+      await expect(page.locator('[data-self="false"]')).toHaveText('초대친구')
+      await page.getByRole('button', { name: '앉기', exact: true }).click()
+      const self = page.locator('[data-self="true"]')
+      await expect(self).toHaveAttribute('data-seat-id', /.+/)
+      const seatId = await self.getAttribute('data-seat-id')
+      expect(stadium.layout.seatById.has(seatId!)).toBe(true)
+      await page.getByRole('button', { name: '전광판 바라보기', exact: true }).click()
+      await expect.poll(() => page.locator('canvas').evaluate(el =>
+        Math.hypot(Number(el.dataset.boardX), Number(el.dataset.boardY)))).toBeLessThan(0.02)
+      await page.reload()
+      await expect(page.locator('[data-stadium-id]')).toHaveAttribute('data-stadium-id', stadiumId)
+      await expect(self).toHaveText('홈구장팬')
+      expect(page.url()).toBe(invite)
+      expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('sportverse.watch.session')!).resumeKey)).toBe(resumeKey)
+      // Disconnect releases the seat; the same participant resumes at their standing pose.
+      await expect(self).not.toHaveAttribute('data-seat-id', /.+/)
+      await expect(friend.locator('[data-self="false"]')).not.toHaveAttribute('data-seat-id', /.+/)
+      await expect(page.locator('video')).toHaveAttribute('src', '/media/' + stadiumId + '-demo.mp4')
+      await page.getByRole('button', { name: '앉기', exact: true }).click()
+      await expect(self).toHaveAttribute('data-seat-id', seatId!)
+      await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
+      await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'overview')
+      await page.locator('.world-card').screenshot({ path: info.outputPath(stadiumId + '-overview.png') })
+      await page.getByRole('button', { name: '집중 보기', exact: true }).click()
+      await expect(page.locator('[data-view="focus"]')).toBeVisible()
+      await expect.poll(() => page.locator('video').evaluate(video => video.readyState >= 2 && !video.paused)).toBe(true)
+      await expect(friend.locator('[data-self="false"]')).toHaveAttribute('data-seat-id', seatId!)
+      await friend.getByRole('button', { name: '나가기', exact: true }).tap()
+      await page.getByRole('button', { name: '나가기', exact: true }).click()
+    }
+  } finally { await phone.close() }
+})

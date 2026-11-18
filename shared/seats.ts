@@ -47,10 +47,10 @@ export function isSeatReachable(seat: Seat, x: number, z: number) {
   return Math.hypot(x - seat.x, z - seat.z) <= reach;
 }
 
-export function nearestAvailableSeat(x: number, z: number, occupied: ReadonlySet<string>) {
+export function nearestAvailableSeat(x: number, z: number, occupied: ReadonlySet<string>, seats: readonly Seat[] = SEATS) {
   let nearest: Seat | undefined;
   let minDistance = Infinity;
-  for (const seat of SEATS) {
+  for (const seat of seats) {
     if (occupied.has(seat.id)) continue;
     const distance = Math.hypot(x - seat.x, z - seat.z);
     if (distance <= reach && distance < minDistance) {

@@ -1,7 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Component, useRef, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
-import { SEAT_BY_ID, type Seat } from '../../../shared/seats';
+import { type Seat } from '../../../shared/seats';
 import type { ChatMessage, Player, Pose } from '../../../shared/protocol';
 import { Avatar } from '../player/Avatar';
 import { useChatBubbles } from '../player/useChatBubbles';
@@ -10,7 +10,12 @@ import { CameraRig } from './CameraRig';
 import { FriendDirection } from './FriendDirection';
 import Lounge from './Lounge';
 
+import type { StadiumDefinition } from '../../../shared/stadiums';
+import type { MatchDefinition } from '../../../shared/match';
+
 interface WorldProps {
+  stadium: StadiumDefinition;
+  match: MatchDefinition;
   video: HTMLVideoElement | null;
   watching: boolean;
   serverNow: () => number;
@@ -30,19 +35,18 @@ interface WorldProps {
   onReady?: () => void;
 }
 
-function Scene({ players, messages, selfId, onMove, onSit, input, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
+function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
   correction, onReady, labelLayer, video, watching, serverNow }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
-  const ready = useRef(false);
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const self = players.find(p => p.id === selfId);
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
-  const seat = self?.seatId ? SEAT_BY_ID.get(self.seatId) : undefined;
+  const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined;
   const { pose, orbitHeading, updateMovement } = useLocalMovement({
-    self, selfId, enabled: !watching && !seat, input, correction, onMove,
+    layout: stadium.layout, self, selfId, enabled: !watching && !seat, input, correction, onMove,
   });
 
-  useFrame(({ camera, viewport, setDpr }, delta) => {
+  useFrame(({ camera, viewport, setDpr, gl }, delta) => {
     // Give slower GPUs headroom for video decoding while keeping UI and text at native resolution.
     if (self && !watching && !document.hidden && delta < 1) {
       const sample = frameBudget.current;
@@ -50,6 +54,9 @@ function Scene({ players, messages, selfId, onMove, onSit, input, overview, firs
       sample.frames++;
       if (sample.seconds >= 2) {
         const frameMs = 1000 * sample.seconds / sample.frames;
+        gl.domElement.dataset.frameMs = frameMs.toFixed(1);
+        gl.domElement.dataset.drawCalls = String(gl.info.render.calls);
+        gl.domElement.dataset.triangles = String(gl.info.render.triangles);
         const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
         if (frameMs > 42 && viewport.dpr > 0.75) setDpr(Math.max(0.75, viewport.dpr - 0.25));
         if (frameMs < 18 && viewport.dpr < maxDpr) setDpr(Math.min(maxDpr, viewport.dpr + 0.25));
@@ -58,21 +65,20 @@ function Scene({ players, messages, selfId, onMove, onSit, input, overview, firs
       }
     }
     updateMovement(camera, delta);
-    if (!ready.current) { ready.current = true; onReady?.(); }
   }, -2);
 
   return <>
-    <CameraRig key={self?.id ?? 'preview'} pose={pose} joined={!!self} overview={overview} firstPerson={firstPerson}
+    <CameraRig stadium={stadium} key={self?.id ?? 'preview'} pose={pose} joined={!!self} overview={overview} firstPerson={firstPerson}
       touchSensitivity={touchSensitivity} boardLookRequest={boardLookRequest}
       watching={watching} orbitHeading={orbitHeading} seat={seat} jumpAt={self?.jumpAt ?? null} serverNow={serverNow} />
     <color attach="background" args={['#101d32']} />
-    <fog attach="fog" args={['#152941', 29, 78]} />
+    <fog attach="fog" args={['#152941', stadium.id === 'north-end' ? 29 : 175, stadium.id === 'north-end' ? 78 : 440]} />
     <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
-    <Lounge video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} />
-    {!watching && self && locatedFriend && <FriendDirection player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
-    {players.map(player => <Avatar key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
+    <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} />
+    {!watching && self && locatedFriend && <FriendDirection seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
+    {players.map(player => <Avatar seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
       hidden={firstPerson && !overview && player.id === selfId}
       bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
   </>;
@@ -92,10 +98,10 @@ class GraphicsBoundary extends Component<{ children: ReactNode }, { failed: bool
 export default function World(props: WorldProps) {
   // Guests already in the room may mount before Fiber connects its event target.
   const labelLayer = useRef<HTMLDivElement>(null!);
-  return <div ref={labelLayer} aria-label="스포츠 라운지 3D 월드" data-preview-seat={props.previewSeat?.id}
+  return <div ref={labelLayer} aria-label="스포츠 라운지 3D 월드" data-preview-seat={props.previewSeat?.id} data-stadium-id={props.stadium.id}
     style={{ width: '100%', height: '100%', position: 'relative', background: '#101d32' }}>
     <GraphicsBoundary>
-      <Canvas orthographic camera={{ position: [13, 17, 22], zoom: 24, near: 0.1, far: 130 }}
+      <Canvas key={props.stadium.id} orthographic camera={{ position: [13, 17, 22], zoom: 24, near: 0.1, far: props.stadium.id === 'north-end' ? 130 : 550 }}
         frameloop={props.watching ? 'never' : props.players.length ? 'always' : 'demand'} dpr={[1, 1.5]}
         gl={{ antialias: true, alpha: false, toneMapping: NoToneMapping }}
         fallback={<GraphicsError />}>

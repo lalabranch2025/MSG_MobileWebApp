@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { MATCH } from '../../shared/match'
+import type { MatchDefinition } from '../../shared/match'
+import type { StadiumDefinition } from '../../shared/stadiums'
 import type { Emote, Player } from '../../shared/protocol'
-import { inCheerZone, insideTunnel } from '../../shared/northEnd'
-import { nearestAvailableSeat, SEAT_BY_ID } from '../../shared/seats'
+import { nearestAvailableSeat } from '../../shared/seats'
 import { Icon } from './ClubGraphics'
 import { ChatDrawer, VoiceSettings } from './RoomPanels'
 import { TouchMovement } from './TouchMovement'
@@ -19,11 +19,12 @@ function clockTime(s: number) {
   return Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0')
 }
 
-export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, touch, guideOpen, focus, setFocus, locateRequest, locatedFriend }: {
+export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, touch, guideOpen, focus, setFocus, locateRequest, locatedFriend, stadium, match }: {
   lounge: Lounge; playback: Playback; video: HTMLVideoElement | null; setVideo: (el: HTMLVideoElement | null) => void;
   ready: boolean; onReady: () => void
   touch: TouchPreferences; guideOpen: boolean; focus: boolean; setFocus: (focus: boolean) => void
   locateRequest: { playerId: string } | null; locatedFriend?: Player
+  stadium: StadiumDefinition; match: MatchDefinition
 }) {
   const input = useRef({ x: 0, z: 0 })
   const stage = useRef<HTMLElement>(null)
@@ -54,7 +55,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   ].filter(Boolean).join(', ')
   const micLabel = speaking ? '근거리 음성 끄기' : voice.status === 'requesting' ? '마이크 연결 취소' : '근거리 음성 켜기'
   const self = lounge.players.find(p => p.id === lounge.selfId)
-  const seat = self?.seatId ? SEAT_BY_ID.get(self.seatId) : undefined
+  const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined
   const [worldNotice, setWorldNotice] = useState('')
   useEffect(() => {
     setWorldNotice(lounge.error)
@@ -63,7 +64,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     return () => window.clearTimeout(timeout)
   }, [lounge.error])
   const nearbySeat = self && !seat && !watching
-    ? nearestAvailableSeat(self.x, self.z, new Set(lounge.players.flatMap(p => p.seatId ? [p.seatId] : [])))
+    ? nearestAvailableSeat(self.x, self.z, new Set(lounge.players.flatMap(p => p.seatId ? [p.seatId] : [])), stadium.layout.seats)
     : undefined
   const seatAction = useCallback(() => {
     if (seat) lounge.stand()
@@ -95,8 +96,8 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     return () => window.removeEventListener('keydown', jumpOnSpace)
   }, [joined, watching, chat, more, seat, lounge.jump])
   const reactions = lounge.players.filter(p => p.id !== lounge.selfId && p.emote !== null)
-  const location = !self ? '경기장 미리보기' : insideTunnel(self.x, self.z) ? '선수 입장 터널' :
-    inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
+  const location = !self ? stadium.name + ' 미리보기' : stadium.layout.insideTunnel(self.x, self.z) ? '선수 입장 터널' :
+    stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : '클럽하우스 광장'
   const pinned = chat || more || voiceSettingsOpen || keyboardUser || playback.blocked || playback.failed || voice.status === 'requesting' || Boolean(voice.error)
   const shown = !watching || controls || pinned
   const reveal = useCallback(() => {
@@ -185,18 +186,19 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     <div className="stage">
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
-          <World serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} overview={overview} firstPerson={firstPerson}
+          {lounge.inviteLoading ? <div className="world-loading" role="status">초대받은 구장을 확인하는 중…</div>
+            : <World stadium={stadium} match={match} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} overview={overview} firstPerson={firstPerson}
             touchSensitivity={touch.sensitivity} boardLookRequest={boardLookRequest} previewSeat={!chat && !more && !voiceSettingsOpen && !guideOpen ? nearbySeat : undefined}
             locatedFriend={!watching ? locatedFriend : undefined}
-            onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>
+            onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>}
         </Suspense>
       </div>
       <video ref={setVideo} className="broadcast-video" playsInline preload="metadata" disablePictureInPicture
-        aria-label={`${MATCH.homeKo} 대 ${MATCH.awayKo} 가상 축구 경기`} aria-hidden={!watching}/>
+        aria-label={`${match.homeKo} 대 ${match.awayKo} 데모 축구 경기`} aria-hidden={!watching}/>
       {watching && <button className="video-hit-area" type="button" aria-label="관람 조작 표시" onClick={reveal}/>}
       <div className="stage-tools overlay-controls" inert={!shown} aria-hidden={!shown}>
         {watching ? <div className="play-title"><button className="glass-button back-button" type="button" aria-label="응원석으로" onClick={changeView}><Icon name="back"/><span>응원석으로</span></button>
-          <div className="play-title-text"><strong>{MATCH.homeKo} · {MATCH.awayKo}</strong><small>가상 경기</small></div>
+          <div className="play-title-text"><strong>{match.homeKo} · {match.awayKo}</strong><small>데모 경기</small></div>
         </div> : null}
         <div className="view-buttons">
           {joined && !watching && <button className="glass-button" type="button" disabled={!ready}
@@ -230,8 +232,8 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
       {chat && active && <ChatDrawer lounge={lounge} close={closeChat}/>}
       {active && <div className="stage-bottom overlay-controls" inert={!shown} aria-hidden={!shown}>
         {watching && <div className="progress-row"><span className="live-label"><i/>LIVE</span>
-          <progress aria-label="가상 경기 진행" max={MATCH.duration} value={playback.seconds}/>
-          <span className="play-clock">{clockTime(playback.seconds)} / {clockTime(MATCH.duration)}</span>
+          <progress aria-label="데모 경기 진행" max={match.duration} value={playback.seconds}/>
+          <span className="play-clock">{clockTime(playback.seconds)} / {clockTime(match.duration)}</span>
         </div>}
         <div className="control-row">
           <div className="audio-controls">

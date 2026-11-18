@@ -2,8 +2,9 @@ import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sirv from 'sirv';
+import type { WatchRoom } from '../../shared/protocol.js';
 
-export function createHttpServer() {
+export function createHttpServer(roomInfo?: (id: string) => WatchRoom | undefined) {
   const assets = resolve('client/dist');
   const serve = process.env.NODE_ENV === 'production' && existsSync(resolve(assets, 'index.html'))
     ? sirv(assets, { etag: true }) : undefined;
@@ -13,6 +14,13 @@ export function createHttpServer() {
     if (healthy) {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify({ status: 'ok' }));
+      return;
+    }
+    if (request.url?.startsWith('/api/rooms/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      const id = request.url.slice('/api/rooms/'.length).split('?')[0];
+      const room = roomInfo?.(id);
+      response.writeHead(room ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      response.end(request.method === 'HEAD' ? undefined : JSON.stringify(room ?? { error: 'roomExpired' }));
       return;
     }
     if (serve && (request.method === 'GET' || request.method === 'HEAD')) {
