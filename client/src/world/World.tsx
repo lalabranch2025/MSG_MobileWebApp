@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Component, useRef, type ReactNode, type RefObject } from 'react';
+import { Component, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
 import { type Seat } from '../../../shared/seats';
 import type { BallSnapshot, ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
@@ -40,8 +40,8 @@ interface WorldProps {
 }
 
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
-  correction, onReady, labelLayer, video, watching, serverNow, ball }:
-  WorldProps & { labelLayer: RefObject<HTMLDivElement> }) {
+  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange }:
+  WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const self = players.find(p => p.id === selfId);
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
@@ -50,7 +50,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     layout: stadium.layout, self, selfId, enabled: !watching && !seat, input, sprint, correction, onMove,
   });
 
-  useFrame(({ camera, viewport, setDpr, gl }, delta) => {
+  useFrame(({ camera, viewport, gl }, delta) => {
     // Give slower GPUs headroom for video decoding while keeping UI and text at native resolution.
     if (self && !watching && !document.hidden && delta < 1) {
       const sample = frameBudget.current;
@@ -62,8 +62,10 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
         gl.domElement.dataset.drawCalls = String(gl.info.render.calls);
         gl.domElement.dataset.triangles = String(gl.info.render.triangles);
         const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        if (frameMs > 42 && viewport.dpr > 0.75) setDpr(Math.max(0.75, viewport.dpr - 0.25));
-        if (frameMs < 18 && viewport.dpr < maxDpr) setDpr(Math.min(maxDpr, viewport.dpr + 0.25));
+        // Keep the existing severe-slowdown threshold: reducing resolution at
+        // 18.5 ms did not improve the measured 20-player workload.
+        if (frameMs > 42 && viewport.dpr > 0.75) onDprChange(Math.max(0.75, viewport.dpr - 0.25));
+        if (frameMs < 18 && viewport.dpr < maxDpr) onDprChange(Math.min(maxDpr, viewport.dpr + 0.25));
         sample.seconds = 0;
         sample.frames = 0;
       }
@@ -104,14 +106,17 @@ class GraphicsBoundary extends Component<{ children: ReactNode }, { failed: bool
 export default function World(props: WorldProps) {
   // Guests already in the room may mount before Fiber connects its event target.
   const labelLayer = useRef<HTMLDivElement>(null!);
+  // Canvas.configure reapplies its dpr prop on React updates. Keep the adaptive
+  // value here so incoming player snapshots cannot reset it to the device DPR.
+  const [dpr, setDpr] = useState(() => Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5)));
   return <div ref={labelLayer} aria-label="스포츠 라운지 3D 월드" data-preview-seat={props.previewSeat?.id} data-stadium-id={props.stadium.id}
     style={{ width: '100%', height: '100%', position: 'relative', background: '#101d32' }}>
     <GraphicsBoundary>
       <Canvas key={props.stadium.id} orthographic camera={{ position: [13, 17, 22], zoom: 24, near: 0.1, far: props.stadium.id === 'north-end' ? 130 : 550 }}
-        frameloop={props.watching ? 'never' : props.players.length ? 'always' : 'demand'} dpr={[1, 1.5]}
+        frameloop={props.watching ? 'never' : props.players.length ? 'always' : 'demand'} dpr={dpr}
         gl={{ antialias: true, alpha: false, toneMapping: NoToneMapping }}
         fallback={<GraphicsError />}>
-        <Scene {...props} labelLayer={labelLayer} />
+        <Scene {...props} labelLayer={labelLayer} onDprChange={setDpr} />
       </Canvas>
     </GraphicsBoundary>
   </div>;

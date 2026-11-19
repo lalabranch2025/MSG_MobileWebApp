@@ -65,6 +65,8 @@ python scripts/build-match.py --stadium tottenham
 | `npm start` | 빌드된 웹·서버를 한 프로세스에서 제공. 기본 주소는 [127.0.0.1:3001](http://127.0.0.1:3001) |
 | `npm run test:e2e` | 빌드된 앱을 임시 포트 4317에서 실행해 Playwright 시나리오 검증 |
 
+배포용 Docker 빌드·실행은 [배포 안내](docs/DEPLOYMENT.md#docker-운영-이미지)를 따릅니다. PC·모바일 화면의 1명/20명 측정과 최적화 결과는 [성능 기록](docs/PERFORMANCE.md)에 있으며, 재측정은 [벤치마크 안내](scripts/benchmark-README.md)를 사용합니다.
+
 브라우저 테스트를 처음 실행할 때는 프로젝트 폴더에서 다음 순서로 진행합니다.
 
 ```sh

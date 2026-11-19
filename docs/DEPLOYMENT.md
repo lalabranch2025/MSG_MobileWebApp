@@ -23,6 +23,39 @@ npm start
 
 `VITE_` 변수는 브라우저용 파일에 포함되므로 공개 가능한 값만 사용합니다. [환경 변수 예시](../.env.example)
 
+## Docker 운영 이미지
+
+로컬 개발은 기존 `npm run dev`를 사용합니다. Docker는 동일한 빌드와 Node 실행 환경으로 배포·검증하기 위한 선택지이며, 브라우저의 3D 렌더링을 대신하지 않습니다. Windows에서 성능을 비교할 때는 이미지 빌드와 Docker Desktop의 자원 사용이 브라우저 측정에 섞이지 않도록 분리합니다.
+
+프로젝트 루트에서 Linux 컨테이너 엔진으로 이미지를 만듭니다. [Dockerfile](../Dockerfile)은 Node 24 기반의 빌드·운영 의존성·실행 단계를 분리하고, 실행 이미지에는 빌드 결과와 운영 의존성만 포함합니다. 컨테이너는 `node` 사용자로 실행하며 `/health`를 검사합니다. 현재 npm 의존성 목록은 클라이언트와 서버가 공유하므로 프런트엔드 라이브러리도 운영 의존성에 남습니다. 이미지 용량은 사용자가 내려받는 웹 번들 용량과 별개입니다.
+
+구성 근거는 Docker 공식 [다단계 빌드](https://docs.docker.com/build/building/multi-stage/)와 [HEALTHCHECK](https://docs.docker.com/reference/dockerfile/#healthcheck) 문서입니다.
+
+```sh
+docker build --tag sportverse:local .
+docker run --rm --name sportverse-local --publish 127.0.0.1:3001:3001 sportverse:local
+```
+
+로컬 주소는 `http://127.0.0.1:3001`이며 이 명령은 PC 외부로 포트를 공개하지 않습니다. 이미 사용 중인 포트라면 앞의 호스트 포트만 바꿉니다(예: `127.0.0.1:3012:3001`). 다른 터미널에서 `docker stop sportverse-local`로 종료합니다. 명령은 Node에 SIGTERM을 전달하고 기존 종료 처리로 연결과 타이머를 정리합니다.
+
+컨테이너 안의 `HOST`는 기본 `0.0.0.0`입니다. `.env`는 이미지에 복사하지 않습니다. 실행 시 `--env` 또는 `--env-file`로 값을 전달하며, 기존 로컬 `.env`를 쓰면 그 안의 `HOST=127.0.0.1`을 `--env HOST=0.0.0.0`으로 덮어써야 합니다. `PORT`를 바꾸면 포트 매핑의 컨테이너 포트도 맞춥니다. 웹과 Socket.IO 서버를 분리하는 경우에만 `docker build --build-arg VITE_SERVER_URL=https://api.example.com --tag sportverse:local .`처럼 웹 번들의 공개 서버 주소를 빌드 시 지정합니다.
+
+이 이미지도 **인스턴스 하나**로 운영합니다. 초대방·참가자·경기 시각은 메모리 상태이므로 재시작 시 사라집니다. 볼륨이나 컨테이너 복제만으로 상태가 저장·공유되지 않습니다. 여러 인스턴스가 필요해지면 방 상태·소유권, Socket.IO 세션 라우팅과 서버 간 메시지 전달을 함께 설계합니다. 공개 서비스의 HTTPS·WebSocket 프록시·TURN은 아래 운영 조건을 따릅니다.
+
+이미지 검증은 호스트에 프로젝트 의존성을 설치한 상태에서 실행합니다.
+
+```sh
+node scripts/docker-smoke.mjs sportverse:local
+```
+
+이 검사는 임의의 로컬 포트에 임시 컨테이너 하나를 만들고, 비루트 실행·Docker health 상태·웹 번들·두 구장의 영상 Range 응답·WebSocket/HTTP 폴링 입장·양방향 채팅·재접속 복원·SIGTERM 종료를 확인합니다. 끝나면 자신이 만든 컨테이너만 제거합니다. 브라우저 화면·FPS·실제 음성 품질은 별도 검증 대상입니다.
+
+### 2026-11-19 로컬 이미지 검증
+
+Windows의 Docker Desktop/Engine 29.9.2에서 `sportverse:local`을 Linux/amd64 이미지로 빌드하고 위 smoke 검사 10항목을 모두 통과했습니다. 컨테이너의 Node는 24.22.3이었으며 SIGTERM 종료 코드는 0, OOM 발생은 없었습니다. 두 참가자는 WebSocket과 HTTP 폴링으로 같은 방에 입장했고, 재접속 시 공개 참가자 ID와 방 시작 시각이 유지됐습니다. 임시 컨테이너는 검사 후 제거했습니다.
+
+검증한 이미지 ID는 `sha256:2c4075f5f6c8ab831808514e1415ef2ed533536bbf35c65a79657f3c11afd9e3`, Docker가 보고한 이미지 크기는 615,144,427바이트(약 615MB)입니다. 재빌드하면 기반 이미지와 소스에 따라 ID·버전·크기는 달라질 수 있습니다. 빌드에는 공통 3D 번들 크기 경고가 남았고, 이번 컨테이너 검사는 실제 휴대폰 성능이나 공개 HTTPS·TURN 검증을 포함하지 않습니다.
+
 ## 근거리 음성 테스트
 
 브라우저는 사용자가 음성 버튼을 누를 때 마이크 권한을 요청합니다. 한 PC에서 시험할 때는 `localhost` 또는 `127.0.0.1`로 열고 두 창을 같은 초대방에 입장시키세요. 서로 다른 기기는 앞단의 HTTPS 프록시를 통해 같은 주소로 접속합니다. 인증서는 두 기기에서 신뢰되고 접속한 호스트 이름과 일치해야 합니다.

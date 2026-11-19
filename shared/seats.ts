@@ -1,5 +1,6 @@
 import { BENCHES, CHEER_STANDS, STAND } from './northEnd.js';
 import type { Pose } from './protocol.js';
+import { SpatialGrid } from './spatialGrid.js';
 
 export interface Seat extends Pose {
   id: string;
@@ -46,6 +47,8 @@ for (const [bench, [x, z]] of BENCHES.entries()) {
 export const SEAT_BY_ID = new Map(SEATS.map(seat => [seat.id, seat]));
 
 const reach = 3.6;
+// Stadium layouts keep their seat arrays and coordinates fixed for their lifetime.
+const seatGrids = new WeakMap<readonly Seat[], SpatialGrid<Seat>>();
 
 export function isSeatReachable(seat: Seat, x: number, z: number, floorY = 0) {
   return Math.hypot(x - seat.x, z - seat.z) <= reach
@@ -53,15 +56,20 @@ export function isSeatReachable(seat: Seat, x: number, z: number, floorY = 0) {
 }
 
 export function nearestAvailableSeat(x: number, z: number, occupied: ReadonlySet<string>, seats: readonly Seat[] = SEATS, floorY = 0) {
+  let grid = seatGrids.get(seats);
+  if (!grid) { grid = new SpatialGrid(seats); seatGrids.set(seats, grid); }
   let nearest: Seat | undefined;
   let minDistance = Infinity;
-  for (const seat of seats) {
-    if (occupied.has(seat.id)) continue;
+  let nearestIndex = Infinity;
+  grid.forEachNearby(x, z, reach, (seat, index) => {
+    if (occupied.has(seat.id)) return;
     const distance = Math.hypot(x - seat.x, z - seat.z);
-    if (isSeatReachable(seat, x, z, floorY) && distance < minDistance) {
+    if (isSeatReachable(seat, x, z, floorY)
+        && (distance < minDistance || (distance === minDistance && index < nearestIndex))) {
       nearest = seat;
       minDistance = distance;
+      nearestIndex = index;
     }
-  }
+  });
   return nearest;
 }

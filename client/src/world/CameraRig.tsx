@@ -5,6 +5,7 @@ import type { StadiumDefinition, StadiumLayout } from '../../../shared/stadiums'
 import type { Pose } from '../../../shared/protocol';
 import type { Seat } from '../../../shared/seats';
 import { groundHeight } from '../../../shared/movement';
+import { SpatialGrid } from '../../../shared/spatialGrid';
 import { goalObstacles, PITCH_SURFACE_Y } from '../../../shared/goals';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
@@ -98,7 +99,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const layout = stadium.layout;
   const legacy = stadium.id === 'north-end';
   const { stands, obstructions } = useMemo(() => cameraObstacles(layout), [layout]);
-  const chairBacks = useMemo(() => layout.terraces ? layout.seats.map(chair => {
+  const chairBacks = useMemo(() => new SpatialGrid(layout.terraces ? layout.seats.map(chair => {
     const sideways = Math.abs(Math.sin(chair.yaw)) > 0.5;
     const x = chair.x - Math.sin(chair.yaw) * 0.20;
     const z = chair.z - Math.cos(chair.yaw) * 0.20;
@@ -107,7 +108,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       new Vector3(x - width / 2, chair.y - 0.08, z - depth / 2),
       new Vector3(x + width / 2, chair.y + 0.52, z + depth / 2),
     ) };
-  }) : [], [layout]);
+  }) : []), [layout]);
   const boardCenter = useMemo(() => screenCenter(layout, seat?.x ?? layout.tunnel.x,
     seat?.z ?? layout.tunnel.frontZ, new Vector3()), [layout, seat]);
   const overviewOffset = useMemo(() => legacy ? new Vector3(13, 17, 22) : new Vector3(100, 118, 142), [legacy]);
@@ -230,14 +231,14 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
           }
         }
         // Higher rows can put a chair back directly in the chase camera's path.
-        // Cull by distance first; the thousands of other seats need no ray test.
+        // Query nearby cells before the original distance and ray tests.
         const reachSquared = (requestedDistance + 1) ** 2;
-        for (const chair of chairBacks) {
-          if ((chair.x - player.x) ** 2 + (chair.z - player.z) ** 2 > reachSquared) continue;
+        chairBacks.forEachNearby(player.x, player.z, requestedDistance + 1, chair => {
+          if ((chair.x - player.x) ** 2 + (chair.z - player.z) ** 2 > reachSquared) return;
           if (state.ray.intersectBox(chair.bounds, state.hit)) {
             clearance = Math.min(clearance, Math.max(0, anchor.distanceTo(state.hit) - 0.12));
           }
-        }
+        });
         // Follow the actual treads instead of treating a walkable stand as a tall wall.
         // Sampling also stops the camera from dipping through a higher row behind us.
         if (layout.terraces) {

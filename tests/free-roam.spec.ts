@@ -74,7 +74,9 @@ for (const stadiumId of ['anfield', 'tottenham']) {
       try {
         await page.waitForTimeout(600)
         const stopped = await pose(self)
-        expect(stopped.z).toBeGreaterThanOrEqual(edge + 0.33)
+        // The rendered pose is reported to three decimals; compare the boundary
+        // at the same precision instead of failing on -144.87 vs -144.8699999.
+        expect(stopped.z).toBeGreaterThanOrEqual(Number((edge + 0.33).toFixed(3)))
         expect(stopped.z).toBeLessThan(edge + 0.5)
         await page.waitForTimeout(500)
         expect(Math.abs((await pose(self)).z - stopped.z)).toBeLessThan(0.025)

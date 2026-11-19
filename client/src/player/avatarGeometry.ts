@@ -1,0 +1,64 @@
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, MeshStandardMaterial, SphereGeometry } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+type Point = [number, number, number];
+type Part = { at: Point; size: Point; color: string; square?: boolean };
+const sphere = new SphereGeometry(1, 12, 9);
+const cube = new BoxGeometry(1, 1, 1);
+const fur = '#c99565', muzzle = '#f3d2a6', ink = '#373a39', ivory = '#fff6de';
+
+// Bake only parts that move together. Vertex colours preserve the original
+// palette while each torso/limb needs one draw call instead of one per part.
+function mergeParts(parts: Part[]) {
+  const transformed = parts.map(part => {
+    const geometry = (part.square ? cube : sphere).clone();
+    geometry.scale(...part.size).translate(...part.at);
+    const color = new Color(part.color);
+    const colors = new Float32Array(geometry.getAttribute('position').count * 3);
+    for (let i = 0; i < colors.length; i += 3) {
+      colors[i] = color.r; colors[i + 1] = color.g; colors[i + 2] = color.b;
+    }
+    geometry.setAttribute('color', new BufferAttribute(colors, 3));
+    return geometry;
+  });
+  const geometry = mergeGeometries(transformed)!;
+  for (const part of transformed) part.dispose();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+export const avatarMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
+const thigh = mergeParts([{ at: [0, -0.112, 0], size: [0.093, 0.14, 0.09], color: fur }]);
+const calf = mergeParts([
+  { at: [0, -0.026, 0], size: [0.101, 0.113, 0.096], color: ivory },
+  { at: [0, -0.159, 0.048], size: [0.127, 0.093, 0.182], color: '#485d62' },
+]);
+const palette = new Map<string, { body: BufferGeometry; arm: BufferGeometry; thigh: BufferGeometry; calf: BufferGeometry }>();
+
+// The server assigns a fixed jersey palette. Geometry is shared across players
+// and reconnects, just like the original shared sphere/cube and materials.
+export function avatarGeometry(jersey: string) {
+  let geometry = palette.get(jersey);
+  if (geometry) return geometry;
+  const body: Part[] = [
+    { at: [0, 0.84, 0], size: [0.356, 0.371, 0.251], color: jersey },
+    { at: [0, 1.088, 0], size: [0.24, 0.084, 0.17], color: ivory },
+    { at: [0, 0.584, 0], size: [0.307, 0.18, 0.216], color: '#394955' },
+    { at: [0.08, 0.867, 0.219], size: [0.048, 0.135, 0.026], color: ivory, square: true },
+    { at: [0.048, 0.927, 0.219], size: [0.102, 0.035, 0.026], color: ivory, square: true },
+    { at: [0, 1.39, 0.035], size: [0.432, 0.39, 0.345], color: fur },
+    { at: [0, 1.3, 0.293], size: [0.223, 0.148, 0.132], color: muzzle },
+    { at: [0, 1.352, 0.414], size: [0.078, 0.048, 0.034], color: ink },
+  ];
+  for (const side of [-1, 1]) body.push(
+    { at: [side * 0.316, 1.675, 0.01], size: [0.143, 0.146, 0.111], color: fur },
+    { at: [side * 0.327, 1.686, 0.092], size: [0.075, 0.073, 0.04], color: muzzle },
+    { at: [side * 0.165, 1.462, 0.344], size: [0.039, 0.049, 0.025], color: ink },
+  );
+  geometry = { body: mergeParts(body), arm: mergeParts([
+    { at: [0, -0.07, 0], size: [0.115, 0.147, 0.13], color: jersey },
+    { at: [0, -0.203, 0.007], size: [0.099, 0.117, 0.102], color: fur },
+  ]), thigh, calf };
+  palette.set(jersey, geometry);
+  return geometry;
+}

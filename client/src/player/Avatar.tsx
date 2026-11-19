@@ -1,28 +1,41 @@
 import { Html } from '@react-three/drei/web/Html.js';
 import { useFrame } from '@react-three/fiber';
-import { useRef, type RefObject } from 'react';
-import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
+import { memo, useRef, type RefObject } from 'react';
+import { Group, MathUtils, Mesh, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { type Seat } from '../../../shared/seats';
 import type { StadiumLayout } from '../../../shared/stadiums';
 import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
+import { avatarGeometry, avatarMaterial } from './avatarGeometry';
 import './chatBubble.css';
-
-const sphere = new SphereGeometry(1, 12, 9);
-const cube = new BoxGeometry(1, 1, 1);
-const palette = new Map<string, MeshStandardMaterial>();
-function material(color: string) {
-  if (!palette.has(color)) palette.set(color, new MeshStandardMaterial({ color, roughness: 0.93 }));
-  return palette.get(color)!;
-}
-type Point = [number, number, number];
-function Part({ at, size, color, square = false }: { at: Point; size: Point; color: string; square?: boolean }) {
-  return <mesh geometry={square ? cube : sphere} material={material(color)} position={at} scale={size} castShadow />;
-}
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
 const labelHeight = 2.1;
 const eyeOffset = 1.462;
+
+// Position changes still project through Html's frame loop. Only label content
+// changes need to update its separate React DOM root.
+const AvatarLabel = memo(function AvatarLabel({ playerId, nickname, expression, seatId, self, hidden,
+  bubble, labelLayer, label, bubbleAnchor }: {
+  playerId: string; nickname: string; expression: Player['emote']; seatId?: string; self: boolean; hidden: boolean;
+  bubble?: ChatMessage; labelLayer: RefObject<HTMLDivElement>;
+  label: RefObject<HTMLSpanElement | null>; bubbleAnchor: RefObject<HTMLDivElement | null>;
+}) {
+  return <Html portal={labelLayer} center position={[0, labelHeight, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+    <div ref={bubbleAnchor} className="avatar-label-anchor" hidden={hidden}>
+      <span ref={label} data-player-id={playerId} data-self={self} data-emote={expression ?? ''} data-seat-id={seatId}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
+          background: self ? '#163b34ed' : '#fffaf0ee', color: self ? '#fffbee' : '#25463e',
+          padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
+        {expression && <span aria-label={expression} style={{ fontSize: 14 }}>{EXPRESSIONS[expression]}</span>}
+        {nickname}
+      </span>
+      {bubble && <div className="avatar-speech" aria-hidden="true">
+        <span className="avatar-speech-text">{bubble.text}</span>
+      </div>}
+    </div>
+  </Html>;
+});
 
 // The bottom of the shorts is 0.40m above the model origin.
 function modelBaseY(seat?: Seat, floorY = 0) { return seat ? seat.y - 0.40 : floorY + 0.13; }
@@ -113,51 +126,27 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       anchor.style.setProperty('--bubble-right-space', (size.width - x - 8).toFixed(1) + 'px');
     }
   });
-  const fur = '#c99565', muzzle = '#f3d2a6', ink = '#373a39', ivory = '#fff6de';
+  const geometry = avatarGeometry(player.color);
   return <group ref={root} visible={!hidden} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
     <mesh ref={groundShadow} visible={!seat} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}>
       <circleGeometry args={[1, 16]} />
       <meshBasicMaterial color="#101b2d" transparent opacity={0.43} depthWrite={false} />
     </mesh>
     <group ref={body} rotation-y={initial.current.yaw}>
-      <Part at={[0, 0.84, 0]} size={[0.356, 0.371, 0.251]} color={player.color} />
-      <Part at={[0, 1.088, 0]} size={[0.24, 0.084, 0.17]} color={ivory} />
-      <Part at={[0, 0.584, 0]} size={[0.307, 0.18, 0.216]} color="#394955" />
-      <Part at={[0.08, 0.867, 0.219]} size={[0.048, 0.135, 0.026]} color={ivory} square />
-      <Part at={[0.048, 0.927, 0.219]} size={[0.102, 0.035, 0.026]} color={ivory} square />
-      <Part at={[0, 1.39, 0.035]} size={[0.432, 0.39, 0.345]} color={fur} />
-      <Part at={[0, 1.3, 0.293]} size={[0.223, 0.148, 0.132]} color={muzzle} />
-      <Part at={[0, 1.352, 0.414]} size={[0.078, 0.048, 0.034]} color={ink} />
+      <mesh geometry={geometry.body} material={avatarMaterial} castShadow />
       {([-1, 1] as const).map(side => <group key={side}>
-        <Part at={[side * 0.316, 1.675, 0.01]} size={[0.143, 0.146, 0.111]} color={fur} />
-        <Part at={[side * 0.327, 1.686, 0.092]} size={[0.075, 0.073, 0.04]} color={muzzle} />
-        <Part at={[side * 0.165, eyeOffset, 0.344]} size={[0.039, 0.049, 0.025]} color={ink} />
         <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}>
-          <Part at={[0, -0.07, 0]} size={[0.115, 0.147, 0.13]} color={player.color} />
-          <Part at={[0, -0.203, 0.007]} size={[0.099, 0.117, 0.102]} color={fur} />
+          <mesh geometry={geometry.arm} material={avatarMaterial} castShadow />
         </group>
         <group ref={side < 0 ? leftFoot : rightFoot} position={[side * 0.145, 0.47, 0]}>
-          <Part at={[0, -0.112, 0]} size={[0.093, 0.14, 0.09]} color={fur} />
+          <mesh geometry={geometry.thigh} material={avatarMaterial} castShadow />
           <group ref={side < 0 ? leftKnee : rightKnee} position={[0, -0.205, 0]}>
-            <Part at={[0, -0.026, 0]} size={[0.101, 0.113, 0.096]} color={ivory} />
-            <Part at={[0, -0.159, 0.048]} size={[0.127, 0.093, 0.182]} color="#485d62" />
+            <mesh geometry={geometry.calf} material={avatarMaterial} castShadow />
           </group>
         </group>
       </group>)}
     </group>
-    <Html portal={labelLayer} center position={[0, labelHeight, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
-      <div ref={bubbleAnchor} className="avatar-label-anchor" hidden={hidden}>
-        <span ref={label} data-player-id={player.id} data-self={!!localPose} data-emote={expression ?? ''} data-seat-id={seat?.id}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
-            background: localPose ? '#163b34ed' : '#fffaf0ee', color: localPose ? '#fffbee' : '#25463e',
-            padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
-          {expression && <span aria-label={expression} style={{ fontSize: 14 }}>{EXPRESSIONS[expression]}</span>}
-          {player.nickname}
-        </span>
-        {bubble && <div className="avatar-speech" aria-hidden="true">
-          <span className="avatar-speech-text">{bubble.text}</span>
-        </div>}
-      </div>
-    </Html>
+    <AvatarLabel playerId={player.id} nickname={player.nickname} expression={expression} seatId={seat?.id}
+      self={!!localPose} hidden={hidden} bubble={bubble} labelLayer={labelLayer} label={label} bubbleAnchor={bubbleAnchor}/>
   </group>;
 }
