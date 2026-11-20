@@ -7,6 +7,7 @@ import type { Seat } from '../../../shared/seats';
 import { groundHeight } from '../../../shared/movement';
 import { SpatialGrid } from '../../../shared/spatialGrid';
 import { goalObstacles, PITCH_SURFACE_Y } from '../../../shared/goals';
+import { districtCanopy, insideAnfieldDistrict } from '../../../shared/anfieldDistrict';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
 
@@ -79,6 +80,18 @@ function cameraObstacles(layout: StadiumLayout) {
     ),
     ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
     obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
+    ...(layout.cityDistrict ? [...layout.cityDistrict.buildings, ...layout.cityDistrict.barriers]
+      .map(part => obstacle(part.x, part.z, part.width, part.depth, part.height)) : []),
+    ...(layout.cityDistrict?.buildings ?? []).map(building => {
+      const canopy = districtCanopy(building);
+      const sine = Math.abs(Math.sin(canopy.roll)), cosine = Math.abs(Math.cos(canopy.roll));
+      const halfX = (canopy.width * cosine + canopy.height * sine) / 2 + 0.12;
+      const halfY = (canopy.width * sine + canopy.height * cosine) / 2 + 0.12;
+      return new Box3(
+        new Vector3(canopy.x - halfX, canopy.y - halfY, canopy.z - canopy.depth / 2 - 0.12),
+        new Vector3(canopy.x + halfX, canopy.y + halfY, canopy.z + canopy.depth / 2 + 0.12),
+      );
+    }),
     ...screen, ...bowl,
     ...(layout.goals ?? []).flatMap(goal => [
       ...goalObstacles(goal).map(([x, z, hw, hd]) => obstacle(x, z, hw * 2, hd * 2, goal.height + PITCH_SURFACE_Y + 0.12, 0.06)),
@@ -268,20 +281,24 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       }
       camera.lookAt(target);
     } else if (!follow && camera instanceof OrthographicCamera) {
+      // The overview follows the district being explored; the stadium view stays
+      // unchanged for spectators and the original entry/preview flow.
+      const district = joined && pose.current.z > layout.tunnel.backZ
+        && insideAnfieldDistrict(pose.current.x, pose.current.z) ? layout.cityDistrict : undefined;
       const focusX = closePreview ? layout.tunnel.x : legacy ? 0.55 : layout.tunnel.x;
-      const focusZ = closePreview ? 4.15 : legacy ? 1.55 : -15 - stadium.pitch.length / 2;
+      const focusZ = district ? district.square.z + 5 : closePreview ? 4.15 : legacy ? 1.55 : -15 - stadium.pitch.length / 2;
       target.x = MathUtils.lerp(target.x, focusX, blend);
-      target.y = MathUtils.lerp(target.y, legacy || closePreview ? 0.68 : 8, blend);
+      target.y = MathUtils.lerp(target.y, district ? 5 : legacy || closePreview ? 0.68 : 8, blend);
       target.z = MathUtils.lerp(target.z, focusZ, blend);
-      camera.position.copy(target).add(closePreview ? state.hit.set(13, 17, 22) : overviewOffset);
+      camera.position.copy(target).add(district ? state.hit.set(70, 88, 95) : closePreview ? state.hit.set(13, 17, 22) : overviewOffset);
       camera.lookAt(target);
       // The canvas may have been resized or taken fullscreen using the chase camera.
       if (switched) {
         camera.left = -size.width / 2; camera.right = size.width / 2;
         camera.top = size.height / 2; camera.bottom = -size.height / 2;
       }
-      const width = closePreview ? 20.5 : legacy ? 31.8 : stadium.pitch.width + 120;
-      const height = closePreview ? 14.8 : legacy ? 21.8 : stadium.pitch.length + 75;
+      const width = district ? 113 : closePreview ? 20.5 : legacy ? 31.8 : stadium.pitch.width + 120;
+      const height = district ? 102 : closePreview ? 14.8 : legacy ? 21.8 : stadium.pitch.length + 75;
       const zoom = state.zoom * Math.min(size.width / width, size.height / height);
       camera.zoom = MathUtils.lerp(camera.zoom, zoom, blend);
       camera.updateProjectionMatrix();

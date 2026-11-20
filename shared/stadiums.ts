@@ -5,6 +5,7 @@ import {
 import { SEATS, SEAT_BY_ID, type Seat } from './seats.js';
 import { createGoals, goalObstacles, type StadiumGoal } from './goals.js';
 import type { Pose } from './protocol.js';
+import { ANFIELD_DISTRICT, insideAnfieldDistrict, type AnfieldDistrict } from './anfieldDistrict.js';
 import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace } from './terraces.js';
 
 type Footprint = { x: number; z: number; width: number; depth: number };
@@ -38,6 +39,7 @@ export interface StadiumLayout {
   gatePosts?: readonly Footprint[];
   board: StadiumBoard;
   plaza?: StadiumPlaza;
+  cityDistrict?: AnfieldDistrict;
   field?: StadiumField;
   goals?: readonly StadiumGoal[];
   walkBoundary?: readonly Point[];
@@ -174,11 +176,23 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
   };
 }
 
+function withAnfieldDistrict(layout: StadiumLayout): StadiumLayout {
+  const { square } = ANFIELD_DISTRICT;
+  return {
+    ...layout,
+    cityDistrict: ANFIELD_DISTRICT,
+    worldLimits: { ...layout.worldLimits, maxZ: square.z + square.depth / 2 },
+    insideGround: (x, z) => layout.insideGround(x, z) || insideAnfieldDistrict(x, z),
+    obstacles: [...layout.obstacles, ...[...ANFIELD_DISTRICT.buildings, ...ANFIELD_DISTRICT.barriers]
+      .map(item => [item.x, item.z, item.width / 2, item.depth / 2])],
+  };
+}
+
 export const STADIUMS: readonly StadiumDefinition[] = [
   { id: 'north-end', name: '야간 응원석', clubId: 'forest-demo', matchId: 'north-end-derby',
     pitch: { length: 12, width: 8 }, layout: LEGACY_LAYOUT },
   { id: 'anfield', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
-    pitch: { length: 101, width: 68 }, layout: clubLayout('리버풀', 101, 68) },
+    pitch: { length: 101, width: 68 }, layout: withAnfieldDistrict(clubLayout('리버풀', 101, 68)) },
   { id: 'tottenham', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
     pitch: { length: 105, width: 68 }, layout: clubLayout('토트넘', 105, 68) },
 ];

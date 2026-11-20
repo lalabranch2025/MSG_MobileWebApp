@@ -90,6 +90,13 @@ for (const stadiumId of ['anfield', 'tottenham']) {
       }).map(chair => chair.id)
       expect(enclosingBacks, '카메라가 관중석 등받이 내부에 있으면 안 됩니다.').toEqual([])
       await page.locator('.world-card').screenshot({ path: info.outputPath(stadiumId + '-upper-row-seat.png') })
+      // These upper rows extend behind the gate in Z, but still belong to the
+      // stadium. Their overview must keep the match screen in view.
+      await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
+      await expect(canvas).toHaveAttribute('data-camera-mode', 'overview')
+      await expect(canvas).toHaveAttribute('data-board-visible', 'true')
+      await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
+      await expect(canvas).toHaveAttribute('data-camera-mode', 'follow')
       const video = page.locator('video')
       const frames = await video.evaluate(el => el.getVideoPlaybackQuality().totalVideoFrames)
       await expect.poll(() => video.evaluate(el => el.getVideoPlaybackQuality().totalVideoFrames)).toBeGreaterThan(frames)
