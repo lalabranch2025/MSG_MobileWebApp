@@ -1,7 +1,8 @@
 """Render SportVerse's authored demo matches. Requires Pillow, NumPy and FFmpeg on PATH.
 
 Run: python scripts/build-match.py --stadium anfield
-Use --stadium tottenham for the reverse fixture; north-end preserves the legacy demo.
+Use --stadium tottenham for the reverse fixture, old-trafford for United v Liverpool;
+north-end preserves the legacy demo.
 Field coordinates are metres, measured from the far left corner of the pitch.
 """
 import argparse
@@ -21,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 arguments = argparse.ArgumentParser(description=__doc__)
-arguments.add_argument('--stadium', choices=['north-end', 'anfield', 'tottenham'], default='north-end')
+arguments.add_argument('--stadium', choices=['north-end', 'anfield', 'tottenham', 'old-trafford'], default='north-end')
 STADIUM_ID = arguments.parse_args().stadium
 # Read the same registry used by the server and UI so media names and timing stay aligned.
 metadata_script = """
@@ -40,11 +41,14 @@ END, GOAL = MATCH['duration'], MATCH['goalAt']
 WIDTH, HEIGHT, FPS = 960, 540, 24
 PAN_W, PAN_H = 2080, 900
 def shirt(club):
+    # Authored cream away kit avoids a red/red clash in the United demonstration.
+    if STADIUM_ID == 'old-trafford' and club['id'] == 'liverpool':
+        return '#f5e8b8'
     return club['accent'] if club['id'] == 'tottenham' else club['color']
 
 
 HOME, AWAY = ('#58e0b0', '#ff826c') if STADIUM_ID == 'north-end' else (shirt(METADATA['home']), shirt(METADATA['away']))
-VENUE_LABEL = {'north-end': 'NORTH END', 'anfield': 'ANFIELD', 'tottenham': 'TOTTENHAM'}[STADIUM_ID]
+VENUE_LABEL = {'north-end': 'NORTH END', 'anfield': 'ANFIELD', 'tottenham': 'TOTTENHAM', 'old-trafford': 'OLD TRAFFORD'}[STADIUM_ID]
 CHALK = '#c9ead0'
 
 
@@ -172,7 +176,12 @@ KITS = {'F':(HOME,'#255952','#19483e'),'C':(AWAY,'#a44949','#653c47'),
         'FG':('#f3d586','#95764f','#5d5747'),'CG':('#ffda64','#c3993f','#665a38')}
 if STADIUM_ID != 'north-end':
     for key, team in [('F', METADATA['home']), ('C', METADATA['away'])]:
-        KITS[key] = (shirt(team), '#aab5c6' if team['id'] == 'tottenham' else '#8d1027', team['color'])
+        shadow = '#aab5c6' if team['id'] == 'tottenham' else '#8d1027'
+        shorts = team['color']
+        if STADIUM_ID == 'old-trafford':
+            shadow = '#8d201b' if key == 'F' else '#b4a46d'
+            shorts = '#f2eeea' if key == 'F' else '#263443'
+        KITS[key] = (shirt(team), shadow, shorts)
 
 
 def lerp(a, b, t):

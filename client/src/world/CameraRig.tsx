@@ -7,7 +7,7 @@ import type { Seat } from '../../../shared/seats';
 import { groundHeight } from '../../../shared/movement';
 import { SpatialGrid } from '../../../shared/spatialGrid';
 import { goalObstacles, PITCH_SURFACE_Y } from '../../../shared/goals';
-import { districtCanopy, insideAnfieldDistrict } from '../../../shared/anfieldDistrict';
+import { districtCanopy, insideCityDistrict } from '../../../shared/cityDistrict';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
 
@@ -83,7 +83,7 @@ function cameraObstacles(layout: StadiumLayout) {
     ...(layout.cityDistrict ? [...layout.cityDistrict.buildings, ...layout.cityDistrict.barriers]
       .map(part => obstacle(part.x, part.z, part.width, part.depth, part.height)) : []),
     ...(layout.cityDistrict?.buildings ?? []).map(building => {
-      const canopy = districtCanopy(building);
+      const canopy = districtCanopy(building, layout.cityDistrict!.square.x);
       const sine = Math.abs(Math.sin(canopy.roll)), cosine = Math.abs(Math.cos(canopy.roll));
       const halfX = (canopy.width * cosine + canopy.height * sine) / 2 + 0.12;
       const halfY = (canopy.width * sine + canopy.height * cosine) / 2 + 0.12;
@@ -284,7 +284,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       // The overview follows the district being explored; the stadium view stays
       // unchanged for spectators and the original entry/preview flow.
       const district = joined && pose.current.z > layout.tunnel.backZ
-        && insideAnfieldDistrict(pose.current.x, pose.current.z) ? layout.cityDistrict : undefined;
+        && layout.cityDistrict && insideCityDistrict(layout.cityDistrict, pose.current.x, pose.current.z) ? layout.cityDistrict : undefined;
       const focusX = closePreview ? layout.tunnel.x : legacy ? 0.55 : layout.tunnel.x;
       const focusZ = district ? district.square.z + 5 : closePreview ? 4.15 : legacy ? 1.55 : -15 - stadium.pitch.length / 2;
       target.x = MathUtils.lerp(target.x, focusX, blend);

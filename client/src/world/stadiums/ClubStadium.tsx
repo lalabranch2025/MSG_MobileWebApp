@@ -11,6 +11,17 @@ import type { Seat } from '../../../../shared/seats';
 import ClubPlaza from './ClubPlaza';
 import HangingScoreboard from './HangingScoreboard';
 
+const unitedLetters: Record<string, string[]> = {
+  M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
+  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+  N: ['10001', '11001', '11001', '10101', '10011', '10011', '10001'],
+  U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
+  T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+  D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+};
+const unitedSeatWord = Array.from({ length: 7 }, (_, row) =>
+  [...'MAN UTD'].map(letter => letter === ' ' ? '000' : unitedLetters[letter][row]).join('0'));
+
 function lettering(text: string, background: string, foreground: string, secondary?: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024; canvas.height = secondary ? 512 : 128;
@@ -46,10 +57,18 @@ function BowlSeats({ seats, theme, onSit }: { seats: readonly Seat[]; theme: Sta
   useLayoutEffect(() => {
     const matrix = new Matrix4(), rotation = new Quaternion(), axis = new Vector3(0, 1, 0);
     const position = new Vector3(), scale = new Vector3(1, 1, 1), color = new Color();
+    const united = theme.variant === 'old-trafford';
+    const farColumns = united ? Math.max(...seats.filter(seat => seat.terraceId === 'far').map(seat => seat.column ?? 0)) + 1 : 0;
+    const wordStart = Math.floor((farColumns - unitedSeatWord[0].length) / 2);
     for (const [index, seat] of seats.entries()) {
       matrix.compose(position.set(seat.x, seat.y, seat.z), rotation.setFromAxisAngle(axis, seat.yaw), scale);
       mesh.current.setMatrixAt(index, matrix);
-      mesh.current.setColorAt(index, color.set((seat.row ?? 0) % 9 === 0 ? theme.secondary : theme.primary));
+      // A white chair mosaic adds the club's lettering without altering seat identity or position.
+      // The far terrace's local columns run right-to-left when viewed from the pitch.
+      const wordColumn = farColumns - 1 - (seat.column ?? 0) - wordStart;
+      const wordPixel = united && seat.terraceId === 'far' && unitedSeatWord[10 - (seat.row ?? 0)]?.[wordColumn] === '1';
+      const secondary = united ? wordPixel : (seat.row ?? 0) % 9 === 0;
+      mesh.current.setColorAt(index, color.set(secondary ? theme.secondary : theme.primary));
     }
     mesh.current.instanceMatrix.needsUpdate = true;
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
@@ -99,6 +118,10 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     <mesh position={[structure.cx, structure.farRoofY - 2, structure.far - 3.68]}>
       <planeGeometry args={[34, 1.45]}/><meshBasicMaterial map={textures.stand} toneMapped={false}/>
     </mesh>
+    {theme.variant === 'old-trafford' && [-1, 1].map(side => <mesh key={side}
+      position={[structure.cx + side * 28, 20.8, 1.68]} rotation-y={Math.PI}>
+      <planeGeometry args={[26, 1.45]}/><meshBasicMaterial map={textures.club} toneMapped={false}/>
+    </mesh>)}
     <mesh position={[tunnel.x, 4.44, tunnel.frontZ + 0.22]}>
       <planeGeometry args={[tunnel.width, 0.53]}/><meshBasicMaterial map={textures.gate} toneMapped={false}/>
     </mesh>

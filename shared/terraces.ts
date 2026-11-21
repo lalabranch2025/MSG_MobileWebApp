@@ -73,7 +73,10 @@ export function terraceSeats(terraces: readonly Terrace[]): Seat[] {
     }).filter((seat): seat is NonNullable<typeof seat> => seat !== null)).flat());
 }
 
-export function createTerraces(cx: number, near: number, far: number, width: number, length: number, modern: boolean): Terrace[] {
+export type TerraceStyle = 'anfield' | 'tottenham' | 'old-trafford';
+
+export function createTerraces(cx: number, near: number, far: number, width: number, length: number, modern: boolean,
+  style: TerraceStyle = modern ? 'tottenham' : 'anfield'): Terrace[] {
   const make = (id: string, label: string, x: number, z: number, span: number, oldRows: number, yaw: number, rise: number): Terrace => {
     const columns = Math.floor(span / 0.92);
     const center = Math.floor((columns - 1) / 2);
@@ -83,11 +86,13 @@ export function createTerraces(cx: number, near: number, far: number, width: num
       rowDepth: 1.8, columns, columnSpacing: 0.92, aisleColumns };
   };
   const cz = (near + far) / 2;
+  const united = style === 'old-trafford';
+  // Names vary by stadium; all authored stairs and chair coordinates keep the same rules.
   return [
-    make('far', modern ? '사우스 스탠드' : '코프 스탠드', cx, far - 5, width + 12, modern ? 32 : 25, Math.PI, modern ? 0.98 : 0.75),
-    make('left', '서쪽 관중석', cx - width / 2 - 5, cz, length + 8, modern ? 24 : 28, -Math.PI / 2, modern ? 0.76 : 0.9),
-    make('right', '동쪽 관중석', cx + width / 2 + 5, cz, length + 8, modern ? 24 : 20, Math.PI / 2, modern ? 0.76 : 0.85),
-    make('near-left', '입구 왼쪽 관중석', cx - 27, 4, 27, 18, 0, 0.82),
-    make('near-right', '입구 오른쪽 관중석', cx + 27, 4, 27, 18, 0, 0.82),
+    make('far', united ? '스트레트퍼드 엔드' : modern ? '사우스 스탠드' : '코프 스탠드', cx, far - 5, width + 12, modern ? 32 : 25, Math.PI, modern ? 0.98 : 0.75),
+    make('left', united ? '서 알렉스 퍼거슨 스탠드' : '서쪽 관중석', cx - width / 2 - 5, cz, length + 8, modern ? 24 : 28, -Math.PI / 2, modern ? 0.76 : 0.9),
+    make('right', united ? '서 보비 찰턴 스탠드' : '동쪽 관중석', cx + width / 2 + 5, cz, length + 8, modern ? 24 : 20, Math.PI / 2, modern ? 0.76 : 0.85),
+    make('near-left', united ? '이스트 스탠드 왼쪽' : '입구 왼쪽 관중석', cx - 27, 4, 27, 18, 0, 0.82),
+    make('near-right', united ? '이스트 스탠드 오른쪽' : '입구 오른쪽 관중석', cx + 27, 4, 27, 18, 0, 0.82),
   ];
 }

@@ -95,9 +95,19 @@ test('안필드: 두 팬이 도시 광장과 수변을 왕복하며 충돌·채�
       expect(Math.abs((await actorPosition(actor)).x - stopped.x)).toBeLessThan(0.03)
     } finally { await page.keyboard.up('KeyW') }
     await samePosition(actor, remote)
-    // Face away from the wall with the chase camera behind us: it must shorten
-    // its arm instead of entering the building when switching out of first person.
-    await walkToPoint(page, actor, { x: 17.8, z: 40 })
+    // walkToPoint may correct an overshoot in the opposite direction, so arriving
+    // at a coordinate alone does not establish the avatar's final heading.
+    // Make one measured westward walk and verify its heading before enabling the
+    // chase camera: its uncompressed arm must then point into the wall behind us.
+    const wallPose = await actorPosition(actor)
+    await lookAt(page, { x: wallPose.x - 8, y: Number(await page.locator('canvas').getAttribute('data-camera-y')), z: wallPose.z })
+    await page.keyboard.down('KeyW')
+    try {
+      await expect.poll(async () => wallPose.x - (await actorPosition(actor)).x,
+        { timeout: 5_000, intervals: [30, 50] }).toBeGreaterThan(0.75)
+    } finally { await page.keyboard.up('KeyW') }
+    await expect.poll(async () => Math.sin(Number(await actor.getAttribute('data-yaw')))).toBeLessThan(-0.99)
+    expect(wallPose.x - (await actorPosition(actor)).x).toBeLessThan(2)
     await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).click()
     const camera = page.locator('canvas')
     await expect(camera).toHaveAttribute('data-camera-mode', 'follow')

@@ -1,20 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { getStadium } from '../shared/stadiums'
-import { actorPosition, lookAt } from './world-helpers'
+import { actorPosition, lookAt, walkToPoint } from './world-helpers'
 
 async function walkTo(page: Page, actor: Locator, target: { x: number; z: number }) {
-  const start = await actorPosition(actor)
-  const distance = Math.hypot(target.x - start.x, target.z - start.z)
-  if (distance < 0.25) return
-  const eye = Number(await page.locator('canvas').getAttribute('data-camera-y'))
-  await lookAt(page, { ...target, y: eye })
-  await page.keyboard.down('KeyW')
-  try {
-    await expect.poll(async () => {
-      const now = await actorPosition(actor)
-      return ((now.x - start.x) * (target.x - start.x) + (now.z - start.z) * (target.z - start.z)) / distance
-    }, { intervals: [30, 50], timeout: 15_000 }).toBeGreaterThan(distance - 0.25)
-  } finally { await page.keyboard.up('KeyW') }
+  // The shared helper corrects overshoot with real walking input after the
+  // released pose reaches the nameplate; keep this plaza's stricter arrival check.
+  await walkToPoint(page, actor, target)
   await expect.poll(async () => {
     const current = await actorPosition(actor)
     return Math.hypot(current.x - target.x, current.z - target.z)

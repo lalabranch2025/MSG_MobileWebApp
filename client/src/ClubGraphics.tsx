@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
+import { getClub } from '../../shared/clubs'
 
 type SymbolName = 'world' | 'guide' | 'user' | 'users' | 'arrow' | 'enter' | 'keyboard' | 'chat' | 'expand' | 'shrink' | 'camera' | 'close' | 'ball' | 'pin' | 'send' | 'exit' | 'wave' | 'cheer' | 'heart' | 'up' | 'watch' | 'back' | 'volume' | 'muted' | 'mic' | 'micOff' | 'settings' | 'link' | 'check' | 'more'
 
@@ -47,8 +48,9 @@ export function Brand() {
 }
 
 export function Crest({ coral = false, clubId }: { coral?: boolean; clubId?: string }) {
-  if (clubId === 'liverpool' || clubId === 'tottenham') {
-    return <span className={'team-mark ' + clubId} aria-hidden="true">{clubId === 'liverpool' ? 'LFC' : 'THFC'}</span>
+  if (clubId && clubId !== 'forest-demo' && clubId !== 'coral-demo') {
+    const club = getClub(clubId)
+    return <span className={'team-mark ' + clubId} aria-hidden="true">{club.shortName}</span>
   }
   return <svg width="44" height="48" aria-hidden="true" viewBox="0 0 50 54" fill="none">
     {coral ? <>

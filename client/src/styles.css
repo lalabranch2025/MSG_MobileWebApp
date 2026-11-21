@@ -72,6 +72,7 @@ button, input, a { border-radius: 0; }
 .team-mark { display: grid; place-items: center; width: 44px; height: 48px; border: 1px solid #ffffff60; border-radius: 8px 8px 17px 17px; font-size: 12px; font-weight: 850; }
 .team-mark.liverpool { background: #b7192c; color: #fff1dc; }
 .team-mark.tottenham { background: #edf2f8; color: #132247; }
+.team-mark.manchester-united { background: #da291c; color: #ffe26b; }
 .field-head { margin-bottom: 8px; }
 .field-head label, .copy-field { font-size: 12px; font-weight: 700; }
 .field-head span { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
@@ -244,8 +245,8 @@ kbd { padding: 2px 4px; color: #c7d5e6; background: #1b2634; font: 650 10px/1.2 
   .main-nav { margin-left: auto; gap: 0; }
   .main-nav a { display: none; }
   .main-nav button { font-size: 11px; min-height: 44px; }
-  .masthead-inner { gap: 10px; }
-  .connection { font-size: 10px; gap: 4px; margin-left: 0; }
+  .masthead-inner { gap: 0 10px; flex-wrap: wrap; padding-block: 6px; }
+  .connection { font-size: 10px; gap: 4px; margin-left: auto; }
   .page { padding-block: 23px; }
   .page-title { margin-bottom: 15px; }
   .page-title h1 { font-size: 31px; }

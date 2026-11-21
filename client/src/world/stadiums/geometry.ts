@@ -7,6 +7,7 @@ import type { StadiumDefinition } from '../../../../shared/stadiums';
 
 export interface StadiumTheme {
   modern: boolean;
+  variant?: 'old-trafford';
   primary: string;
   secondary: string;
   wall: string;
@@ -43,10 +44,11 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     add(geometry, color, midpoint.x, midpoint.y, midpoint.z);
   }
   const { layout, pitch } = stadium;
+  const united = theme.variant === 'old-trafford';
   const field = layout.field;
   const cx = field?.centerX ?? layout.tunnel.x, near = field?.nearZ ?? -14;
   const far = field?.farZ ?? near - pitch.length, cz = field?.centerZ ?? (near + far) / 2;
-  const halfWidth = pitch.width / 2, concrete = theme.modern ? '#aebbc7' : '#a99b91';
+  const halfWidth = pitch.width / 2, concrete = united ? '#969da1' : theme.modern ? '#aebbc7' : '#a99b91';
   const steel = '#586579', chalk = '#edf3dc';
 
   // The pitch and the front apron share the deck's ground level, with no step to trap walkers.
@@ -142,9 +144,54 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     beam(point(-width / 2, depth, top + 1), point(width / 2, depth, top + 1), 0.045, steel);
     for (let u = -width / 2; u <= width / 2; u += 2) beam(point(u, depth, top), point(u, depth, top + 1), 0.045, steel);
   }
-  const farRoofY = theme.modern ? 35 : 23;
+  const farRoofY = united ? 27 : theme.modern ? 35 : 23;
 
-  if (theme.modern) {
+  if (united) {
+    // Separate rectangular cantilever roofs and visible steel webs distinguish Old Trafford.
+    // All trusses stay above the seating bowl; they add no supports in walking routes.
+    const roof = '#9ba1a5', edge = '#cbd0d0', truss = '#d7dbd7';
+    box(cx, farRoofY, far - 17, pitch.width + 30, 0.65, 31, roof);
+    box(cx, farRoofY - 0.4, far - 1.6, pitch.width + 30, 0.9, 0.32, edge);
+    box(cx - halfWidth - 20, 31, cz, 34, 0.7, pitch.length + 31, roof);
+    box(cx - halfWidth - 3.1, 30.5, cz, 0.32, 1.0, pitch.length + 31, edge);
+    box(cx + halfWidth + 16, 23, cz, 27, 0.65, pitch.length + 31, roof);
+    box(cx + halfWidth + 2.6, 22.5, cz, 0.32, 1.0, pitch.length + 31, edge);
+    for (const flank of [-1, 1]) {
+      box(cx + flank * 28, 22, 15, 31, 0.65, 26, roof);
+      box(cx + flank * 28, 20.8, 1.9, 30, 1.8, 0.35, theme.primary);
+    }
+    function cantilever(inner: number[], outer: number[]) {
+      const point = (fraction: number, upper: boolean) => [
+        inner[0] + (outer[0] - inner[0]) * fraction,
+        inner[1] + (upper ? 0.35 + fraction * 3.8 : -0.5),
+        inner[2] + (outer[2] - inner[2]) * fraction,
+      ];
+      for (let part = 0; part <= 4; part++) {
+        const t = part / 4;
+        beam(point(t, false), point(t, true), 0.09, truss);
+        if (part === 4) continue;
+        const next = (part + 1) / 4;
+        beam(point(t, false), point(next, false), 0.14, truss);
+        beam(point(t, true), point(next, true), 0.14, truss);
+        beam(point(t, part % 2 === 0), point(next, part % 2 !== 0), 0.09, truss);
+      }
+    }
+    for (let bay = 0; bay <= 10; bay++) {
+      const x = cx - halfWidth - 10 + bay * (pitch.width + 20) / 10;
+      cantilever([x, farRoofY, far - 1.7], [x, farRoofY, far - 32.3]);
+    }
+    for (let bay = 0; bay <= 9; bay++) {
+      const z = far - 10 + bay * (pitch.length + 20) / 9;
+      cantilever([cx - halfWidth - 3.2, 31, z], [cx - halfWidth - 36.7, 31, z]);
+      cantilever([cx + halfWidth + 2.7, 23, z], [cx + halfWidth + 29.3, 23, z]);
+    }
+    for (const flank of [-1, 1]) {
+      for (let bay = 0; bay < 4; bay++) {
+        const x = cx + flank * 28 - 13 + bay * 8.67;
+        cantilever([x, 22, 2.1], [x, 22, 27.8]);
+      }
+    }
+  } else if (theme.modern) {
     // Continuous rounded roof, with a raised southern end above the single tier.
     const vertices: number[] = [];
     const segments = 96;
@@ -187,7 +234,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   for (const flank of [-1, 1]) {
     for (let bay = 0; bay < 10; bay++) {
       const z = far + 4 + bay * pitch.length / 10;
-      box(cx + flank * (halfWidth + 5), theme.modern ? 25 : flank < 0 ? 27 : 20, z, 0.4, 0.3, 4.1, '#e4edda');
+      box(cx + flank * (halfWidth + 5), united ? flank < 0 ? 30 : 22 : theme.modern ? 25 : flank < 0 ? 27 : 20, z, 0.4, 0.3, 4.1, '#e4edda');
     }
   }
   box(cx, farRoofY - 2, far - 4, 35, 1.8, 0.6, theme.primary);
@@ -199,14 +246,14 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     const x = t.x + side * wallX, midZ = (t.frontZ + t.backZ) / 2;
     box(x, t.ceiling / 2, midZ, t.wall, t.ceiling, t.backZ - t.frontZ, theme.wall);
     box(x - side * 0.12, 0.9, midZ, 0.04, 1.25, t.backZ - t.frontZ, theme.primary);
-    if (!theme.modern) {
+    if (!theme.modern && !united) {
       for (let row = 0; row < 12; row++) {
         box(x - side * 0.121, 1.6 + row * 0.19, midZ, 0.012, 0.012, t.backZ - t.frontZ, '#aa7a67');
       }
     }
     const gatePost = layout.gatePosts?.[side < 0 ? 0 : 1];
     box(gatePost?.x ?? x, 2.15, gatePost?.z ?? t.frontZ - 0.05, gatePost?.width ?? 0.48,
-      4.3, gatePost?.depth ?? 0.65, theme.modern ? '#dce4e7' : '#8e5345');
+      4.3, gatePost?.depth ?? 0.65, united ? '#aab0b3' : theme.modern ? '#dce4e7' : '#8e5345');
   }
   box(t.x, t.ceiling + 0.12, (t.frontZ + t.backZ) / 2, t.width + 0.4, 0.24, t.backZ - t.frontZ, theme.modern ? '#dce4e7' : '#5b626e');
   box(t.x, 4.45, t.frontZ, t.width + 0.5, 0.65, 0.4, theme.primary);

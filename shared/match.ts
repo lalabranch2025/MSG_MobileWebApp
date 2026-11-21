@@ -31,6 +31,7 @@ function demoMatch(stadiumId: string, homeClubId: string, awayClubId: string): M
 
 export const MATCHES: readonly MatchDefinition[] = [
   MATCH, demoMatch('anfield', 'liverpool', 'tottenham'), demoMatch('tottenham', 'tottenham', 'liverpool'),
+  demoMatch('old-trafford', 'manchester-united', 'liverpool'),
 ]
 
 export function getMatch(id?: string): MatchDefinition {

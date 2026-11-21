@@ -203,7 +203,7 @@ describe('real lounge sockets', () => {
     });
   });
 
-  it.each(['anfield', 'tottenham'])('accepts the full %s field route and still corrects collisions and out-of-bounds movement', async stadiumId => {
+  it.each(['anfield', 'tottenham', 'old-trafford'])('accepts the full %s field route and still corrects collisions and out-of-bounds movement', async stadiumId => {
     const host = await enter('피치산책', undefined, { stadiumId });
     const { layout } = getStadium(stadiumId);
     const field = layout.field!;
@@ -255,7 +255,7 @@ describe('real lounge sockets', () => {
     await vi.waitFor(() => expect(host.room.players[0]).toMatchObject(position));
   });
 
-  it.each(['anfield', 'tottenham'])('accepts a climb, arbitrates an upper %s seat, and restores its row aisle', async stadiumId => {
+  it.each(['anfield', 'tottenham', 'old-trafford'])('accepts a climb, arbitrates an upper %s seat, and restores its row aisle', async stadiumId => {
     const host = await enter('계단팬', undefined, { stadiumId, direct: true });
     const friend = await enter('같은자리', host.watch.id, { direct: true });
     const { layout } = getStadium(stadiumId);

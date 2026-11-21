@@ -5,7 +5,7 @@ import type { Emote, Player } from '../../shared/protocol'
 import { nearestAvailableSeat } from '../../shared/seats'
 import { groundHeight } from '../../shared/movement'
 import { terraceAt, terraceLocal } from '../../shared/terraces'
-import { anfieldDistrictLocation } from '../../shared/anfieldDistrict'
+import { cityDistrictLocation } from '../../shared/cityDistrict'
 import { Icon } from './ClubGraphics'
 import { ChatDrawer, VoiceSettings } from './RoomPanels'
 import { TouchMovement } from './TouchMovement'
@@ -109,7 +109,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const inPlazaSpot = (spot: { x: number; z: number; radius: number } | undefined) => self && spot
     && Math.hypot(self.x - spot.x, self.z - spot.z) <= spot.radius
   const plazaLabel = inPlazaSpot(plaza?.photo) ? '클럽 문양 포토존' : inPlazaSpot(plaza?.meet) ? '친구 만남 광장' : ''
-  const districtLabel = self && stadium.layout.cityDistrict ? anfieldDistrictLocation(self.x, self.z) : undefined
+  const districtLabel = self && stadium.layout.cityDistrict ? cityDistrictLocation(stadium.layout.cityDistrict, self.x, self.z) : undefined
   const location = !self ? stadium.name + ' 미리보기' : stadium.layout.insideTunnel(self.x, self.z) ? '선수 입장 터널' :
     terraceLabel || districtLabel || plazaLabel || (stadium.layout.inCheerZone(self.x, self.z) ? '전광판 앞 응원 구역' : onPitch ? '피치 자유 관람' :
     field && self.z < field.nearZ + 7 ? '경기장 순환 통로' : '클럽하우스 광장')

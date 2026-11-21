@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test'
 
-test('토트넘 초대와 새로고침에서는 해당 구장의 장면만 불러온다', async ({ page: host, browser, baseURL }) => {
+for (const stadium of [
+  { id: 'tottenham', name: '토트넘', module: 'Tottenham' },
+  { id: 'old-trafford', name: '맨유', module: 'OldTrafford' },
+]) test(`${stadium.name} 초대와 새로고침에서는 해당 구장의 장면만 불러온다`, async ({ page: host, browser, baseURL }) => {
   await host.goto('/')
-  await host.getByRole('radio', { name: /토트넘 홋스퍼 스타디움/ }).check()
-  await host.getByLabel('닉네임', { exact: true }).fill('토트넘호스트')
+  await host.locator(`input[name="stadium"][value="${stadium.id}"]`).check()
+  await host.getByLabel('닉네임', { exact: true }).fill(stadium.name + '호스트')
   await host.getByRole('button', { name: '바로 관람', exact: true }).click()
-  await expect(host.locator('[data-self="true"]')).toHaveText('토트넘호스트')
+  await expect(host.locator('[data-self="true"]')).toHaveText(stadium.name + '호스트')
   const friendContext = await browser.newContext({ baseURL })
   let releaseLookup: () => void = () => {}
   try {
@@ -20,22 +23,22 @@ test('토트넘 초대와 새로고침에서는 해당 구장의 장면만 불�
     await expect(friend.getByText('초대받은 구장을 확인하는 중…', { exact: true })).toBeVisible()
     await expect(world).toHaveCount(0)
     releaseLookup()
-    await expect(world).toHaveAttribute('data-stadium-id', 'tottenham')
-    await friend.getByLabel('닉네임', { exact: true }).fill('토트넘친구')
+    await expect(world).toHaveAttribute('data-stadium-id', stadium.id)
+    await friend.getByLabel('닉네임', { exact: true }).fill(stadium.name + '친구')
     await friend.getByRole('button', { name: '바로 관람', exact: true }).click()
-    await expect(friend.locator('[data-self="true"]')).toHaveText('토트넘친구')
+    await expect(friend.locator('[data-self="true"]')).toHaveText(stadium.name + '친구')
 
     async function checkLoadedStadium() {
       const loaded = await friend.evaluate(() => performance.getEntriesByType('resource')
         .map(entry => new URL(entry.name).pathname)
-        .filter(url => new RegExp('/(Anfield|Tottenham|LegacyLounge)-[^/]+[.]js$').test(url)))
-      expect(loaded.filter(url => url.includes('/Tottenham-'))).toHaveLength(1)
-      expect(loaded.filter(url => url.includes('/Anfield-') || url.includes('/LegacyLounge-'))).toHaveLength(0)
+        .filter(url => new RegExp('/(Anfield|Tottenham|OldTrafford|LegacyLounge)-[^/]+[.]js$').test(url)))
+      expect(loaded.filter(url => url.includes('/' + stadium.module + '-'))).toHaveLength(1)
+      expect(loaded.filter(url => !url.includes('/' + stadium.module + '-'))).toHaveLength(0)
     }
     await checkLoadedStadium()
     await friend.reload()
-    await expect(friend.locator('[data-self="true"]')).toHaveText('토트넘친구')
-    await expect(world).toHaveAttribute('data-stadium-id', 'tottenham')
+    await expect(friend.locator('[data-self="true"]')).toHaveText(stadium.name + '친구')
+    await expect(world).toHaveAttribute('data-stadium-id', stadium.id)
     await checkLoadedStadium()
   } finally {
     releaseLookup()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANFIELD_DISTRICT } from './anfieldDistrict.js';
+import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
 import { groundHeight, isWalkable, moveWithinWorld, SPRINT_SPEED } from './movement.js';
 import { getStadium, LEGACY_LAYOUT, type StadiumLayout } from './stadiums.js';
 import { spawnPosition } from './northEnd.js';
@@ -24,30 +25,34 @@ function walkRoute(start: Point, points: Point[], layout: StadiumLayout) {
   return position;
 }
 
-describe('Anfield city district', () => {
+describe.each([
+  { stadiumId: 'anfield', district: ANFIELD_DISTRICT },
+  { stadiumId: 'old-trafford', district: MANCHESTER_DISTRICT },
+])('$stadiumId city district', ({ stadiumId, district }) => {
+  const layout = getStadium(stadiumId).layout;
   it('lets every existing tunnel spawn walk to both streets and the waterfront, then back into the stadium', () => {
     for (let slot = 0; slot < 24; slot++) {
-      const start = anfield.spawnPosition(slot);
+      const start = layout.spawnPosition(slot);
       expect(start).toEqual(spawnPosition(slot));
-      expect(anfield.insideTunnel(start.x, start.z)).toBe(true);
+      expect(layout.insideTunnel(start.x, start.z)).toBe(true);
       const finish = walkRoute(start, [
         { x: 2.45, z: start.z }, { x: 2.45, z: 28 },
         { x: -16, z: 28 }, { x: -16, z: 36 }, { x: -16, z: 47 },
         { x: 17, z: 47 }, { x: 17, z: 37 }, { x: 17, z: 62 },
         { x: -16, z: 62 }, { x: 2.45, z: 62 }, { x: 2.45, z: -5 },
-      ], anfield);
-      expect(groundHeight(finish.x, finish.z, anfield)).toBe(0);
+      ], layout);
+      expect(groundHeight(finish.x, finish.z, layout)).toBe(0);
     }
   });
 
   it('keeps buildings solid even when a long movement crosses their full footprint', () => {
-    for (const building of ANFIELD_DISTRICT.buildings) {
-      const direction = Math.sign(building.x - ANFIELD_DISTRICT.square.x);
-      expect(isWalkable(building.x, building.z, anfield)).toBe(false);
-      const stopped = moveWithinWorld(ANFIELD_DISTRICT.square.x, building.z, direction * 50, 0, anfield);
+    for (const building of district.buildings) {
+      const direction = Math.sign(building.x - district.square.x);
+      expect(isWalkable(building.x, building.z, layout)).toBe(false);
+      const stopped = moveWithinWorld(district.square.x, building.z, direction * 50, 0, layout);
       expect(direction * (stopped.x - building.x)).toBeLessThan(-building.width / 2);
-      expect(isWalkable(stopped.x, stopped.z, anfield)).toBe(true);
-      const again = moveWithinWorld(stopped.x, stopped.z, direction * SPRINT_SPEED, 0, anfield);
+      expect(isWalkable(stopped.x, stopped.z, layout)).toBe(true);
+      const again = moveWithinWorld(stopped.x, stopped.z, direction * SPRINT_SPEED, 0, layout);
       expect(Math.abs(again.x - stopped.x)).toBeLessThan(0.11);
     }
   });
@@ -63,16 +68,28 @@ describe('Anfield city district', () => {
       { x: 2.45, z: 20, dx: -20, dz: 0, axis: 'x' as const, limit: -0.1, direction: -1 },
     ];
     for (const route of approaches) {
-      const stopped = moveWithinWorld(route.x, route.z, route.dx, route.dz, anfield);
+      const stopped = moveWithinWorld(route.x, route.z, route.dx, route.dz, layout);
       expect(route.direction * (stopped[route.axis] - route.limit)).toBeLessThan(-0.3);
-      expect(isWalkable(stopped.x, stopped.z, anfield)).toBe(true);
+      expect(isWalkable(stopped.x, stopped.z, layout)).toBe(true);
     }
     for (const point of [{ x: 2.45, z: 66 }, { x: -30, z: 47 }, { x: 35, z: 47 }, { x: 9, z: 20 }]) {
-      expect(isWalkable(point.x, point.z, anfield)).toBe(false);
+      expect(isWalkable(point.x, point.z, layout)).toBe(false);
     }
   });
 
-  it('only expands Anfield and leaves other grounds, direct admission and all seat identities intact', () => {
+  it('uses the selected city district while keeping direct admission inside the stadium', () => {
+    expect(layout.cityDistrict).toBe(district);
+    expect(layout.worldLimits.maxZ).toBe(65);
+    for (let slot = 0; slot < layout.terraceSpawnCount; slot++) {
+      const point = layout.terraceSpawn(slot);
+      expect(point.z).toBeLessThan(layout.tunnel.frontZ);
+      expect(isWalkable(point.x, point.z, layout)).toBe(true);
+    }
+  });
+});
+
+describe('existing grounds outside the city expansion', () => {
+  it('preserves Tottenham and North End boundaries and the existing seat identities', () => {
     const tottenham = getStadium('tottenham').layout;
     expect(anfield.cityDistrict).toBe(ANFIELD_DISTRICT);
     expect(tottenham.cityDistrict).toBeUndefined();
@@ -87,11 +104,5 @@ describe('Anfield city district', () => {
         expect(isWalkable(point.x, point.z, layout)).toBe(false);
       }
     }
-    for (let slot = 0; slot < anfield.terraceSpawnCount; slot++) {
-      const point = anfield.terraceSpawn(slot);
-      expect(point.z).toBeLessThan(anfield.tunnel.frontZ);
-      expect(isWalkable(point.x, point.z, anfield)).toBe(true);
-    }
   });
-
 });
