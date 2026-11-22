@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
 import { getStadium } from '../../shared/stadiums'
+import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
 import type {
   BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
@@ -139,6 +140,9 @@ export function useLounge() {
     connection.on('connect_error', offline)
     connection.io.on('reconnect_attempt', () => setStatus('connecting'))
     connection.on('players', roster => { if (wanted.current) setPlayers(roster) })
+    connection.on('roomUpdated', updated => {
+      if (wanted.current?.roomId === updated.id) setRoom(updated)
+    })
     connection.on('ball', snapshot => {
       if (wanted.current?.roomId !== snapshot.roomId) return
       const previous = ball.current
@@ -211,10 +215,10 @@ export function useLounge() {
     }
   }, [])
 
-  function join(name: string, direct = false) {
+  function join(name: string, direct = false, options: Partial<Pick<JoinRequest, 'roomId' | 'visibility' | 'mood' | 'access'>> = {}) {
     const connection = socket.current
     if (!connection?.connected || awaitingJoin.current) return
-    wanted.current = { nickname: name.trim(), roomId: invitedRoom(), direct, stadiumId: stadium.id }
+    wanted.current = { nickname: name.trim(), roomId: invitedRoom(), direct, stadiumId: stadium.id, ...options }
     awaitingJoin.current = true
     setError('')
     setJoining(true)
@@ -279,6 +283,11 @@ export function useLounge() {
   function selectStadium(id: string) {
     if (!room && !joining && !invitedRoom()) setSelectedStadiumId(id)
   }
+  function equip(equipment: Equipment | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('equip', equipment) } }
+  function snackTake(snack: Snack) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack) } }
+  function snackGive(target: string) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target) } }
+  function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual') } }
+  function setPhase(phase: MatchdayPhase) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase) } }
   return { status, room, stadium, selectStadium, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase }
 }

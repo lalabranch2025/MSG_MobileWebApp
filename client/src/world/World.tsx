@@ -1,5 +1,5 @@
-import { Canvas, useFrame } from '@react-three/fiber';
-import { Component, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Component, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
 import { type Seat } from '../../../shared/seats';
 import type { BallSnapshot, ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
@@ -14,6 +14,10 @@ import Lounge from './Lounge';
 
 import type { StadiumDefinition } from '../../../shared/stadiums';
 import type { MatchDefinition } from '../../../shared/match';
+import type { AtmospherePhase, AtmosphereQuality, StaffRole } from '../../../shared/stadiumAtmosphere';
+import StadiumAtmosphere from './atmosphere/StadiumAtmosphere';
+import { MatchdayPlaces } from './MatchdayPlaces';
+import type { Destination } from '../matchday/MatchdayHub';
 
 interface WorldProps {
   stadium: StadiumDefinition;
@@ -37,12 +41,29 @@ interface WorldProps {
   locatedFriend?: Player;
   correction?: (Pose & { sequence: number }) | null;
   onReady?: () => void;
+  atmosphereQuality?: AtmosphereQuality;
+  quiet?: boolean;
+  phase?: AtmospherePhase;
+  ritualAt?: number;
+  onInteract?: (role: StaffRole) => void;
+  destination?: Destination;
+  capture?: RefObject<(() => Promise<Blob | null>) | null>;
 }
 
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
-  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange }:
+  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', ritualAt, onInteract, destination, capture }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    if (!capture) return;
+    // Capture immediately after drawing, without retaining every WebGL frame buffer.
+    capture.current = () => new Promise(resolve => {
+      try { gl.render(scene, camera); gl.domElement.toBlob(resolve, 'image/png'); }
+      catch { resolve(null); }
+    });
+    return () => { capture.current = null; };
+  }, [capture, gl, scene, camera]);
   const self = players.find(p => p.id === selfId);
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
   const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined;
@@ -61,6 +82,12 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
         gl.domElement.dataset.frameMs = frameMs.toFixed(1);
         gl.domElement.dataset.drawCalls = String(gl.info.render.calls);
         gl.domElement.dataset.triangles = String(gl.info.render.triangles);
+        const atmosphere = scene.getObjectByName('stadium-atmosphere');
+        const crowd = scene.getObjectByName('stadium-crowd');
+        gl.domElement.dataset.crowdQuality = String(atmosphere?.userData.quality ?? 'off');
+        gl.domElement.dataset.crowdNear = String(crowd?.userData.nearCount ?? 0);
+        gl.domElement.dataset.crowdFar = String(crowd?.userData.farCount ?? 0);
+        gl.domElement.dataset.crowdReaction = String(crowd?.userData.reaction ?? 'ambient');
         const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
         // Keep the existing severe-slowdown threshold: reducing resolution at
         // 18.5 ms did not improve the measured 20-player workload.
@@ -83,6 +110,8 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} />
+    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer}/>
+    {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}

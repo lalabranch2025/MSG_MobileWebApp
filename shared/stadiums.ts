@@ -6,6 +6,7 @@ import { SEATS, SEAT_BY_ID, type Seat } from './seats.js';
 import { createGoals, goalObstacles, type StadiumGoal } from './goals.js';
 import type { Pose } from './protocol.js';
 import { ANFIELD_DISTRICT } from './anfieldDistrict.js';
+import { FAN_TABLE } from './matchdayPlaces.js';
 import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
 import { insideCityDistrict, type CityDistrict } from './cityDistrict.js';
 import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace } from './terraces.js';
@@ -186,7 +187,7 @@ function withCityDistrict(layout: StadiumLayout, district: CityDistrict): Stadiu
     cityDistrict: district,
     worldLimits: { ...layout.worldLimits, maxZ: square.z + square.depth / 2 },
     insideGround: (x, z) => layout.insideGround(x, z) || insideCityDistrict(district, x, z),
-    obstacles: [...layout.obstacles, ...[...district.buildings, ...district.barriers]
+    obstacles: [...layout.obstacles, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2], ...[...district.buildings, ...district.barriers]
       .map(item => [item.x, item.z, item.width / 2, item.depth / 2])],
   };
 }

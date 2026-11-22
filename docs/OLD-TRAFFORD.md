@@ -27,7 +27,7 @@
 
 캐슬필드의 운하·산업 유산, 노던 쿼터의 음악·독립 가게를 한 공간으로 압축한 가상 도시다. 실제 올드 트래퍼드 바로 뒤에 이러한 풍경이 모여 있다는 뜻은 아니다. 도시 모티프는 [Visit Manchester 지역 안내](https://www.visitmanchester.com/ideas-and-inspiration/blog/post/manchester-neighbourhood-guide-summer-edition/)를, 벌의 의미는 [맨체스터 시의 안내](https://www.manchester.gov.uk/the-council-and-democracy/the-manchester-bee)를 참고했다. 벌 문양은 코드로 직접 그렸다.
 
-상점은 현재 외관만 있으며 실내·구매·음식 수령·음악 재생 기능은 없다. 운하와 고가교는 보행 영역 밖 배경이다. 건물과 난간에는 충돌이 있다.
+초기에는 상점 외관만 제공했다. 2026-11-22 경기일 확장에서 직원 NPC, 가상 깃발·간식, 모의 상품·음식 화면과 수변 기념 관람권을 연결한다. 실제 구매·실내·음악 재생 기능은 없다. [경기일 경험 통합 구현](MATCHDAY-EXPERIENCE.md)을 참고한다. 운하와 고가교는 보행 영역 밖 배경이다. 건물·난간·팬 테이블에는 충돌이 있다.
 
 ## 구현과 확인
 

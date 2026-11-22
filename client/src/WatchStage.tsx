@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { MatchDefinition } from '../../shared/match'
 import type { StadiumDefinition } from '../../shared/stadiums'
 import type { Emote, Player } from '../../shared/protocol'
@@ -12,6 +12,10 @@ import { TouchMovement } from './TouchMovement'
 import type { TouchPreferences } from './TouchSettings'
 import type { Lounge } from './useLounge'
 import type { useMatchPlayback } from './useMatchPlayback'
+import type { Activity, Destination } from './matchday/MatchdayHub'
+import type { AtmosphereQuality, StaffRole } from '../../shared/stadiumAtmosphere'
+import { useCrowdAudio } from './matchday/useCrowdAudio'
+import { isMatchdayStadium } from '../../shared/matchday'
 
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
@@ -22,12 +26,15 @@ function clockTime(s: number) {
   return Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0')
 }
 
-export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, touch, guideOpen, focus, setFocus, locateRequest, locatedFriend, stadium, match }: {
+export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, touch, guideOpen, focus, setFocus, locateRequest, locatedFriend, stadium, match,
+  activityOpen, onInteract, destination, atmosphereQuality, quiet, crowdVolume, capture }: {
   lounge: Lounge; playback: Playback; video: HTMLVideoElement | null; setVideo: (el: HTMLVideoElement | null) => void;
   ready: boolean; onReady: () => void
   touch: TouchPreferences; guideOpen: boolean; focus: boolean; setFocus: (focus: boolean) => void
   locateRequest: { playerId: string } | null; locatedFriend?: Player
   stadium: StadiumDefinition; match: MatchDefinition
+  activityOpen: boolean; onInteract: (role: Activity) => void; destination?: Destination; atmosphereQuality: AtmosphereQuality;
+  quiet: boolean; crowdVolume: number; capture: RefObject<(() => Promise<Blob | null>) | null>
 }) {
   const input = useRef({ x: 0, z: 0 })
   const sprint = useRef(false)
@@ -52,6 +59,8 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const joined = !!lounge.selfId
   const voice = lounge.voice
   const speaking = voice.status === 'on'
+  useCrowdAudio(video, match, active && isMatchdayStadium(stadium.id), crowdVolume, quiet, speaking)
+  useEffect(() => { if (activityOpen) { input.current = { x: 0, z: 0 }; sprint.current = false } }, [activityOpen])
   const mutedInRoom = lounge.players.filter(p => p.id !== lounge.selfId && voice.mutedParticipants.has(p.participantId ?? p.id)).length
   const muteSummary = [
     voice.micMuted && '내 마이크 음소거 중',
@@ -127,6 +136,11 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   useEffect(() => {
     if (locateRequest) stage.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [locateRequest])
+  useEffect(() => {
+    if (!destination) return
+    setFocus(false)
+    stage.current?.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }, [destination, setFocus])
   useEffect(() => {
     const sync = () => setExpanded(document.fullscreenElement === stage.current)
     document.addEventListener('fullscreenchange', sync)
@@ -206,7 +220,9 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
             : <World stadium={stadium} match={match} ball={lounge.ball} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} sprint={sprint} overview={overview} firstPerson={firstPerson}
             touchSensitivity={touch.sensitivity} boardLookRequest={boardLookRequest} previewSeat={!chat && !more && !voiceSettingsOpen && !guideOpen ? nearbySeat : undefined}
             locatedFriend={!watching ? locatedFriend : undefined}
-            onReady={onReady} correction={lounge.correction} video={video} watching={watching}/>}
+            onReady={onReady} correction={lounge.correction} video={video} watching={watching}
+            atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} ritualAt={lounge.room?.ritualAt}
+            onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture}/>}
         </Suspense>
       </div>
       <video ref={setVideo} className="broadcast-video" playsInline preload="metadata" disablePictureInPicture
@@ -227,7 +243,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
           <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
         </div>
       </div>
-      {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && <TouchMovement input={input} sprint={sprint} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
+      {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && !activityOpen && <TouchMovement input={input} sprint={sprint} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
       {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat) && <div className="seat-action">
         <button className="glass-button" type="button" aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'}
           aria-description={seat?.label ?? nearbySeat?.label} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>

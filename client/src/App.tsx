@@ -8,6 +8,8 @@ import { TouchSettings, useTouchPreferences } from './TouchSettings'
 import { useLounge } from './useLounge'
 import { useMatchPlayback } from './useMatchPlayback'
 import './styles.css'
+import { MatchdayHub, type Activity, type Destination } from './matchday/MatchdayHub'
+import type { AtmosphereQuality } from '../../shared/stadiumAtmosphere'
 
 export default function App() {
   const lounge = useLounge()
@@ -23,6 +25,13 @@ export default function App() {
   const settings = useRef<HTMLDetailsElement>(null)
   const [guideOpen, setGuideOpen] = useState(false)
   const [focus, setFocus] = useState(false)
+  const [activity, setActivity] = useState<Activity | null>(null)
+  const [destination, setDestination] = useState<Destination>()
+  const [quality, setQuality] = useState<AtmosphereQuality>('auto')
+  const [quiet, setQuiet] = useState(false)
+  const [crowdVolume, setCrowdVolume] = useState(0)
+  const capture = useRef<(() => Promise<Blob | null>) | null>(null)
+  useEffect(() => { setActivity(null); setDestination(undefined); setQuiet(lounge.room?.mood === 'quiet') }, [lounge.room?.id])
   const [locate, setLocate] = useState<{ playerId: string } | null>(null)
   const friend = locate && lounge.players.find(player => player.id === locate.playerId)
   const touch = useTouchPreferences()
@@ -60,6 +69,7 @@ export default function App() {
           <article className="match-surface">
             <WatchStage lounge={lounge} playback={playback} video={video} setVideo={setVideo} ready={ready} onReady={onReady}
               stadium={stadium} match={match}
+              activityOpen={Boolean(activity)} onInteract={setActivity} destination={destination} atmosphereQuality={quality} quiet={quiet} crowdVolume={crowdVolume} capture={capture}
               touch={touch.preferences} guideOpen={guideOpen} focus={focus} setFocus={setFocus}
               locateRequest={locate} locatedFriend={friend ?? undefined}/>
             <div className="world-caption">
@@ -68,6 +78,8 @@ export default function App() {
             </div>
           </article>
           {lounge.room && controlsStrip}
+          <MatchdayHub lounge={lounge} match={match} activity={activity} setActivity={setActivity} destination={destination} setDestination={setDestination}
+            quality={quality} setQuality={setQuality} quiet={quiet} setQuiet={setQuiet} crowdVolume={crowdVolume} setCrowdVolume={setCrowdVolume} capture={capture}/>
         </div>
         <aside className="sidebar">
           {lounge.room ? <RoomCard key={lounge.room.id} lounge={lounge} onLocate={focus ? undefined : playerId => setLocate({ playerId })}/> : <GuestEntry lounge={lounge} ready={ready}/>}

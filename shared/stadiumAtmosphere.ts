@@ -1,0 +1,76 @@
+/** Presentation data only: these people never become room players or reserve seats. */
+export type AtmospherePhase = 'pre' | 'live' | 'halftime' | 'post';
+export type AtmosphereQuality = 'auto' | 'low';
+export type StaffRole = 'guide' | 'food' | 'shop' | 'club';
+export interface AtmospherePoint { x: number; z: number }
+export interface StaffSpec extends AtmospherePoint {
+  id: string; role: StaffRole; label: string; yaw: number;
+}
+export interface WalkerRoute {
+  id: string; points: readonly AtmospherePoint[]; count: number; speed: number;
+}
+export interface VisualStandSpec {
+  terraceId: string;
+  /** Includes the unchanged, walkable lower tier. One means a continuous rake. */
+  tierCount: 1 | 2 | 3;
+  addedRows: readonly number[];
+  roofY: number;
+  compact?: boolean;
+}
+export interface StadiumAtmosphereConfig {
+  seed: number;
+  staff: readonly StaffSpec[];
+  routes: readonly WalkerRoute[];
+  gatherings: readonly AtmospherePoint[];
+  visualStands: readonly VisualStandSpec[];
+}
+export interface AtmosphereBudget { staff: number; walkers: number; near: number; far: number }
+/** Initial scene budgets, not a claim about the frame rate of any device. */
+export const ATMOSPHERE_BUDGETS: Readonly<Record<'base' | 'low', AtmosphereBudget>> = {
+  base: { staff: 4, walkers: 12, near: 32, far: 512 },
+  low: { staff: 4, walkers: 4, near: 12, far: 256 },
+};
+
+const staff: readonly StaffSpec[] = [
+  { id: 'gate-guide', role: 'guide', label: '광장 안내 NPC', x: 7, z: 28.5, yaw: Math.PI },
+  { id: 'club-store-staff', role: 'shop', label: '클럽 스토어 NPC', x: -16, z: 36, yaw: Math.PI / 2 },
+  { id: 'cafe-staff', role: 'food', label: '카페 안내 NPC', x: -16, z: 54, yaw: Math.PI / 2 },
+  { id: 'club-guide', role: 'club', label: '구단 이야기 NPC', x: 16, z: 54, yaw: -Math.PI / 2 },
+];
+// Keep the entire narrow entrance approach clear. These loops stay in the plaza,
+// outside shops, canopies and rails; shared movement tests check their segments.
+const routes: readonly WalkerRoute[] = [-1, 1].flatMap(side => [0, 1, 2].map(lane => {
+  const x = side < 0 ? [-14, -7.8, -4.8][lane] : 10 + lane * 2.6;
+  return { id: `plaza-${side}-${lane}`, count: 2, speed: 0.65 + lane * 0.09,
+    points: [{ x, z: 31 + lane }, { x, z: 60 - lane },
+      { x: x + 1.1, z: 60 - lane }, { x: x + 1.1, z: 31 + lane }] };
+}));
+const gatherings = [{ x: -14, z: 43 }, { x: -14, z: 58 }, { x: 15, z: 58 }, { x: 15, z: 46.5 }];
+
+const configs: Readonly<Record<string, StadiumAtmosphereConfig>> = {
+  anfield: { seed: 1892, staff, routes, gatherings, visualStands: [
+    { terraceId: 'far', tierCount: 1, addedRows: [8], roofY: 24 },
+    { terraceId: 'left', tierCount: 3, addedRows: [5, 5], roofY: 35 },
+    { terraceId: 'right', tierCount: 2, addedRows: [7], roofY: 25 },
+    { terraceId: 'near-left', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
+    { terraceId: 'near-right', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
+  ] },
+  'old-trafford': { seed: 1910, staff, routes, gatherings, visualStands: [
+    { terraceId: 'far', tierCount: 2, addedRows: [7], roofY: 28 },
+    { terraceId: 'left', tierCount: 3, addedRows: [5, 5], roofY: 35 },
+    { terraceId: 'right', tierCount: 1, addedRows: [7], roofY: 23 },
+    { terraceId: 'near-left', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
+    { terraceId: 'near-right', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
+  ] },
+};
+
+export function getStadiumAtmosphere(stadiumId: string): StadiumAtmosphereConfig | undefined {
+  return configs[stadiumId];
+}
+
+/** Stable visual variation shared by clients, without adding a network identity. */
+export function atmosphereHash(value: string, seed = 0): number {
+  let hash = (2166136261 ^ seed) >>> 0;
+  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619) >>> 0;
+  return hash / 4294967296;
+}

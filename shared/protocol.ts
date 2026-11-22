@@ -1,4 +1,5 @@
 import type { VoicePeer, VoiceSignal } from './voice.js';
+import type { DemoAccess, Equipment, MatchdayMood, MatchdayPhase, RoomVisibility, Snack } from './matchday.js';
 
 export const NICKNAME_MAX = 16;
 export const JUMP_DURATION_MS = 650;
@@ -26,6 +27,9 @@ export interface Player extends Pose {
   color: string;
   emote: Emote | null;
   emoteAt: number;
+  equipment?: Equipment | null;
+  snack?: Snack | null;
+  access?: DemoAccess;
 }
 
 export interface ChatMessage {
@@ -41,6 +45,17 @@ export interface WatchRoom {
   matchId: string;
   stadiumId: string;
   startedAt: number;
+  visibility?: RoomVisibility;
+  mood?: MatchdayMood;
+  hostParticipantId?: string;
+  phase?: MatchdayPhase;
+  phaseChangedAt?: number;
+  ritualAt?: number;
+}
+
+export interface PublicRoomSummary extends WatchRoom {
+  participantCount: number;
+  capacity: number;
 }
 
 export interface BallSnapshot {
@@ -63,6 +78,9 @@ export interface JoinRequest {
   resumeKey?: string;
   direct?: boolean;
   stadiumId?: string;
+  visibility?: RoomVisibility;
+  mood?: MatchdayMood;
+  access?: DemoAccess;
 }
 
 export interface ClientToServerEvents {
@@ -75,6 +93,11 @@ export interface ClientToServerEvents {
   stand: () => void;
   chat: (text: string) => void;
   emote: (kind: Emote) => void;
+  equip: (equipment: Equipment | null) => void;
+  snackTake: (snack: Snack) => void;
+  snackGive: (targetParticipantId: string) => void;
+  ritual: () => void;
+  matchdayPhase: (phase: MatchdayPhase) => void;
   voiceSet: (enabled: boolean, ack: (accepted: boolean) => void) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;
 }
@@ -82,6 +105,7 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   ball: (state: BallSnapshot) => void;
   joined: (player: Player, resumeKey: string, room: WatchRoom, serverTime: number) => void;
+  roomUpdated: (room: WatchRoom) => void;
   roomExpired: () => void;
   players: (players: Player[]) => void;
   jumped: (playerId: string, at: number) => void;

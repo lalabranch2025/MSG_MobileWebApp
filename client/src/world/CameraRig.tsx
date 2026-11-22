@@ -10,6 +10,8 @@ import { goalObstacles, PITCH_SURFACE_Y } from '../../../shared/goals';
 import { districtCanopy, insideCityDistrict } from '../../../shared/cityDistrict';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
+import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
+import { FAN_TABLE } from '../../../shared/matchdayPlaces';
 
 const armLength = Math.hypot(4.1, 0.73);
 const defaultElevation = Math.atan2(0.73, 4.1);
@@ -112,6 +114,22 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const layout = stadium.layout;
   const legacy = stadium.id === 'north-end';
   const { stands, obstructions } = useMemo(() => cameraObstacles(layout), [layout]);
+  const decorativeObstructions = useMemo(() => getDecorativeCameraObstructions(stadium).map(part => new Box3(
+    new Vector3(part.x - part.width / 2, part.y - part.height / 2, part.z - part.depth / 2),
+    new Vector3(part.x + part.width / 2, part.y + part.height / 2, part.z + part.depth / 2),
+  )), [stadium]);
+  const visualBounds = useMemo(() => {
+    if (!decorativeObstructions.length || !layout.field) return null;
+    const bounds = new Box3(
+      new Vector3(layout.worldLimits.minX, 0, layout.worldLimits.minZ),
+      new Vector3(layout.worldLimits.maxX, 1, 22),
+    );
+    for (const box of decorativeObstructions) bounds.union(box);
+    const corners = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new Vector3(
+      x < 0 ? bounds.min.x : bounds.max.x, y < 0 ? bounds.min.y : bounds.max.y, z < 0 ? bounds.min.z : bounds.max.z,
+    ))));
+    return { center: bounds.getCenter(new Vector3()), corners };
+  }, [layout, decorativeObstructions]);
   const chairBacks = useMemo(() => new SpatialGrid(layout.terraces ? layout.seats.map(chair => {
     const sideways = Math.abs(Math.sin(chair.yaw)) > 0.5;
     const x = chair.x - Math.sin(chair.yaw) * 0.20;
@@ -135,8 +153,10 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const canvas = useThree(s => s.gl.domElement);
   const barriers = useMemo(() => [
     ...obstructions,
+    ...decorativeObstructions,
+    ...(layout.cityDistrict ? [obstacle(FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width, FAN_TABLE.depth, FAN_TABLE.height)] : []),
     ...stands.flatMap(stand => seat && stand.inside(seat) ? stand.rows : [stand.block]),
-  ], [seat, stands, obstructions]);
+  ], [seat, stands, obstructions, decorativeObstructions, layout.cityDistrict]);
   const rig = useRef({
     mode: '', heading: Math.PI, pitch: 0, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
     desiredZoom: 1, zoom: 1, boardDistance: 0,
@@ -285,10 +305,11 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       // unchanged for spectators and the original entry/preview flow.
       const district = joined && pose.current.z > layout.tunnel.backZ
         && layout.cityDistrict && insideCityDistrict(layout.cityDistrict, pose.current.x, pose.current.z) ? layout.cityDistrict : undefined;
-      const focusX = closePreview ? layout.tunnel.x : legacy ? 0.55 : layout.tunnel.x;
-      const focusZ = district ? district.square.z + 5 : closePreview ? 4.15 : legacy ? 1.55 : -15 - stadium.pitch.length / 2;
+      const fitVisual = !district && !closePreview ? visualBounds : null;
+      const focusX = fitVisual ? fitVisual.center.x : closePreview ? layout.tunnel.x : legacy ? 0.55 : layout.tunnel.x;
+      const focusZ = district ? district.square.z + 5 : fitVisual ? fitVisual.center.z : closePreview ? 4.15 : legacy ? 1.55 : -15 - stadium.pitch.length / 2;
       target.x = MathUtils.lerp(target.x, focusX, blend);
-      target.y = MathUtils.lerp(target.y, district ? 5 : legacy || closePreview ? 0.68 : 8, blend);
+      target.y = MathUtils.lerp(target.y, district ? 5 : fitVisual ? fitVisual.center.y : legacy || closePreview ? 0.68 : 8, blend);
       target.z = MathUtils.lerp(target.z, focusZ, blend);
       camera.position.copy(target).add(district ? state.hit.set(70, 88, 95) : closePreview ? state.hit.set(13, 17, 22) : overviewOffset);
       camera.lookAt(target);
@@ -297,8 +318,20 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
         camera.left = -size.width / 2; camera.right = size.width / 2;
         camera.top = size.height / 2; camera.bottom = -size.height / 2;
       }
-      const width = district ? 113 : closePreview ? 20.5 : legacy ? 31.8 : stadium.pitch.width + 120;
-      const height = district ? 102 : closePreview ? 14.8 : legacy ? 21.8 : stadium.pitch.length + 75;
+      let width = district ? 113 : closePreview ? 20.5 : legacy ? 31.8 : stadium.pitch.width + 120;
+      let height = district ? 102 : closePreview ? 14.8 : legacy ? 21.8 : stadium.pitch.length + 75;
+      // Decorative tiers extend beyond walking bounds. Fit their projected corners,
+      // without enlarging the area in which a player is allowed to walk.
+      if (fitVisual) {
+        const inverse = camera.quaternion.clone().invert();
+        let extentX = 0, extentY = 0;
+        for (const corner of fitVisual.corners) {
+          state.projected.copy(corner).sub(target).applyQuaternion(inverse);
+          extentX = Math.max(extentX, Math.abs(state.projected.x));
+          extentY = Math.max(extentY, Math.abs(state.projected.y));
+        }
+        width = extentX * 2 + 12; height = extentY * 2 + 12;
+      }
       const zoom = state.zoom * Math.min(size.width / width, size.height / height);
       camera.zoom = MathUtils.lerp(camera.zoom, zoom, blend);
       camera.updateProjectionMatrix();

@@ -4,6 +4,8 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
+import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
+import { createDecorativeStands, getDecorativeRoofs } from './decorativeStands';
 
 export interface StadiumTheme {
   modern: boolean;
@@ -144,9 +146,35 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     beam(point(-width / 2, depth, top + 1), point(width / 2, depth, top + 1), 0.045, steel);
     for (let u = -width / 2; u <= width / 2; u += 2) beam(point(u, depth, top), point(u, depth, top + 1), 0.045, steel);
   }
-  const farRoofY = united ? 27 : theme.modern ? 35 : 23;
+  const atmosphere = getStadiumAtmosphere(stadium.id);
+  const decorativeRoofs = atmosphere ? getDecorativeRoofs(stadium) : [];
+  const farRoofY = decorativeRoofs.find(roof => roof.terraceId === 'far')?.y ?? (united ? 27 : theme.modern ? 35 : 23);
 
-  if (united) {
+  if (atmosphere) {
+    // Keep the lower authored bowl intact. Only the visual tiers and their roofs
+    // grow; near-side floors and roofs finish at z=22, leaving the city open.
+    const addition = createDecorativeStands(stadium);
+    parts.push(addition.geometry);
+    for (const roof of decorativeRoofs) {
+      const cosine = Math.cos(roof.yaw), sine = Math.sin(roof.yaw);
+      const p = (u: number, d: number, y = roof.y) => [roof.x + cosine * u + sine * d, y, roof.z - sine * u + cosine * d];
+      box(roof.x, roof.y, roof.z, roof.localWidth, roof.height, roof.localDepth,
+        united ? '#9ba1a5' : '#697780', 0, roof.yaw);
+      const front = p(0, -roof.localDepth / 2 + 0.1, roof.y - 0.45);
+      box(front[0], front[1], front[2], roof.localWidth, 0.85, 0.25, '#c3cbc8', 0, roof.yaw);
+      // Cantilevers are entirely above the new bowl, never ground-level pillars.
+      const bays = Math.ceil(roof.localWidth / 12);
+      for (let bay = 0; bay <= bays; bay++) {
+        const u = -roof.localWidth / 2 + bay * roof.localWidth / bays;
+        const a = p(u, -roof.localDepth / 2, roof.y + 0.2);
+        const b = p(u, roof.localDepth * 0.22, roof.y + (united ? 3 : 2.1));
+        const c = p(u, roof.localDepth / 2, roof.y + 0.2);
+        beam(a, b, united ? 0.10 : 0.085, '#c5cecc');
+        beam(b, c, united ? 0.10 : 0.085, '#c5cecc');
+        if (united) beam(a, c, 0.09, '#c5cecc');
+      }
+    }
+  } else if (united) {
     // Separate rectangular cantilever roofs and visible steel webs distinguish Old Trafford.
     // All trusses stay above the seating bowl; they add no supports in walking routes.
     const roof = '#9ba1a5', edge = '#cbd0d0', truss = '#d7dbd7';
@@ -234,7 +262,8 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   for (const flank of [-1, 1]) {
     for (let bay = 0; bay < 10; bay++) {
       const z = far + 4 + bay * pitch.length / 10;
-      box(cx + flank * (halfWidth + 5), united ? flank < 0 ? 30 : 22 : theme.modern ? 25 : flank < 0 ? 27 : 20, z, 0.4, 0.3, 4.1, '#e4edda');
+      const raisedRoof = decorativeRoofs.find(roof => roof.terraceId === (flank < 0 ? 'left' : 'right'));
+      box(cx + flank * (halfWidth + 5), raisedRoof ? raisedRoof.y - 1 : united ? flank < 0 ? 30 : 22 : theme.modern ? 25 : flank < 0 ? 27 : 20, z, 0.4, 0.3, 4.1, '#e4edda');
     }
   }
   box(cx, farRoofY - 2, far - 4, 35, 1.8, 0.6, theme.primary);

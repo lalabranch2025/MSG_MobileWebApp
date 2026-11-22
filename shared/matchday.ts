@@ -1,0 +1,37 @@
+/** Shared demo choices. These values do not represent paid account entitlements. */
+export const ROOM_VISIBILITIES = ['private', 'public'] as const;
+export type RoomVisibility = (typeof ROOM_VISIBILITIES)[number];
+export const MATCHDAY_MOODS = ['quiet', 'chat', 'cheer'] as const;
+export type MatchdayMood = (typeof MATCHDAY_MOODS)[number];
+export const DEMO_ACCESS = ['sports-pass', 'match-ticket'] as const;
+export type DemoAccess = (typeof DEMO_ACCESS)[number];
+export const MATCHDAY_PHASES = ['pre', 'live', 'halftime', 'post'] as const;
+export type MatchdayPhase = (typeof MATCHDAY_PHASES)[number];
+export const EQUIPMENT = ['scarf', 'flag-stripes', 'flag-checks', 'flag-diagonal'] as const;
+export type Equipment = (typeof EQUIPMENT)[number];
+export const SNACKS = ['popcorn', 'drink'] as const;
+export type Snack = (typeof SNACKS)[number];
+
+export const PUBLIC_ROOM_CAPACITY = 6;
+export const RITUAL_DURATION_MS = 6000;
+export const SNACK_GIFT_DISTANCE = 4;
+export const MOOD_LABELS: Record<MatchdayMood, string> = {
+  quiet: '조용히 관람', chat: '가벼운 대화', cheer: '열정 응원',
+};
+export const PHASE_LABELS: Record<MatchdayPhase, string> = {
+  pre: '경기 전', live: '경기 진행', halftime: '하프타임', post: '경기 종료 후',
+};
+export const EQUIPMENT_LABELS: Record<Equipment, string> = {
+  scarf: '응원 스카프', 'flag-stripes': '줄무늬 깃발', 'flag-checks': '체크 깃발', 'flag-diagonal': '사선 깃발',
+};
+export const SNACK_LABELS: Record<Snack, string> = { popcorn: '팝콘', drink: '음료' };
+
+export function isMatchdayStadium(stadiumId: string) {
+  return stadiumId === 'anfield' || stadiumId === 'old-trafford';
+}
+
+export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
+  if (stadiumId === 'anfield') return ['scarf'];
+  if (stadiumId === 'old-trafford') return ['flag-stripes', 'flag-checks', 'flag-diagonal'];
+  return [];
+}

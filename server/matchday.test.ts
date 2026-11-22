@@ -1,0 +1,182 @@
+import type { AddressInfo } from 'node:net';
+import { io as connect, type Socket } from 'socket.io-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClientToServerEvents, JoinRequest, Player, PublicRoomSummary, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
+import { PUBLIC_ROOM_CAPACITY } from '../shared/matchday.js';
+import { createLounge } from './src/lounge.js';
+
+type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
+type JoinResult = { kind: 'joined'; self: Player; key: string; watch: WatchRoom } | { kind: 'rejected'; reason: string };
+
+describe('matchday rooms and shared props', () => {
+  let lounge: ReturnType<typeof createLounge>;
+  let address: string;
+  let elapsed: number;
+  const sockets: Client[] = [];
+
+  beforeEach(async () => {
+    elapsed = 0;
+    lounge = createLounge({ now: () => Date.now() + elapsed });
+    await new Promise<void>(resolve => lounge.http.listen(0, '127.0.0.1', resolve));
+    address = 'http://127.0.0.1:' + (lounge.http.address() as AddressInfo).port;
+  });
+  afterEach(async () => {
+    for (const socket of sockets.splice(0)) socket.disconnect();
+    await lounge.close();
+  });
+
+  function attempt(nickname: string, extra: Partial<JoinRequest> = {}) {
+    const socket: Client = connect(address, { autoConnect: false, forceNew: true, reconnection: false,
+      transports: ['websocket'], extraHeaders: { Origin: address } });
+    sockets.push(socket);
+    const state = { players: [] as Player[], notices: [] as string[], updates: [] as WatchRoom[] };
+    socket.on('players', players => { state.players = players; });
+    socket.on('notice', notice => state.notices.push(notice));
+    socket.on('roomUpdated', room => state.updates.push(room));
+    const result = new Promise<JoinResult>(resolve => {
+      socket.once('joined', (self, key, watch) => resolve({ kind: 'joined', self, key, watch }));
+      socket.once('notice', reason => resolve({ kind: 'rejected', reason }));
+      socket.once('roomExpired', () => resolve({ kind: 'rejected', reason: 'expired' }));
+      socket.once('connect_error', error => resolve({ kind: 'rejected', reason: error.message }));
+    });
+    socket.connect();
+    socket.emit('join', { nickname, ...extra });
+    return { socket, state, result };
+  }
+  async function enter(nickname: string, extra: Partial<JoinRequest> = {}) {
+    const pending = attempt(nickname, extra);
+    const joined = await pending.result;
+    if (joined.kind !== 'joined') throw new Error(joined.reason);
+    return { ...pending, ...joined };
+  }
+  async function publicRooms(stadiumId?: string): Promise<PublicRoomSummary[]> {
+    const response = await fetch(address + '/api/public-rooms' + (stadiumId ? '?stadiumId=' + stadiumId : ''));
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return response.json();
+  }
+
+  it('lists only occupied public city rooms with actual counts and keeps private invitations usable', async () => {
+    const publicHost = await enter('공개팬', { stadiumId: 'anfield', visibility: 'public', mood: 'quiet', access: 'match-ticket' });
+    const privateHost = await enter('친구방', { stadiumId: 'anfield' });
+    const unitedHost = await enter('맨유팬', { stadiumId: 'old-trafford', visibility: 'public', mood: 'cheer' });
+    const guest = await enter('합류', { roomId: publicHost.watch.id });
+    const all = await publicRooms();
+    expect(all.map(room => room.id).sort()).toEqual([publicHost.watch.id, unitedHost.watch.id].sort());
+    expect(await publicRooms('anfield')).toEqual([{ ...publicHost.watch, participantCount: 2, capacity: 6 }]);
+    expect(publicHost.self.access).toBe('match-ticket');
+    expect(privateHost.watch.visibility).toBe('private');
+    expect(await (await fetch(address + '/api/rooms/' + privateHost.watch.id)).json()).toEqual(privateHost.watch);
+    const head = await fetch(address + '/api/public-rooms?stadiumId=anfield', { method: 'HEAD' });
+    expect(head.status).toBe(200); expect(await head.text()).toBe('');
+    expect((await fetch(address + '/api/public-rooms?stadiumId=tottenham')).status).toBe(400);
+    guest.socket.disconnect(); publicHost.socket.disconnect();
+    await vi.waitFor(async () => expect(await publicRooms('anfield')).toEqual([]));
+  });
+
+  it('arbitrates concurrent admissions at six and allows a live session replacement without an extra seat', async () => {
+    const host = await enter('개설', { stadiumId: 'anfield', visibility: 'public', mood: 'chat' });
+    for (let index = 0; index < PUBLIC_ROOM_CAPACITY - 2; index++) await enter('팬' + index, { roomId: host.watch.id });
+    const requests = [attempt('마지막1', { roomId: host.watch.id }), attempt('마지막2', { roomId: host.watch.id })];
+    const results = await Promise.all(requests.map(request => request.result));
+    expect(results.filter(result => result.kind === 'joined')).toHaveLength(1);
+    expect(results.filter(result => result.kind === 'rejected')).toHaveLength(1);
+    await vi.waitFor(() => expect(host.state.players).toHaveLength(6));
+    expect((await publicRooms('anfield'))[0]).toMatchObject({ participantCount: 6, capacity: 6 });
+    const replacement = await enter('다시연결', { roomId: host.watch.id, resumeKey: host.key });
+    expect(replacement.self.participantId).toBe(host.self.participantId);
+    await vi.waitFor(() => expect(replacement.state.players).toHaveLength(6));
+    expect(host.socket.connected).toBe(false);
+  });
+
+  it('restricts phase changes to the creating participant and broadcasts without resetting the video clock', async () => {
+    const host = await enter('진행자', { stadiumId: 'anfield', visibility: 'public' });
+    const guest = await enter('참가자', { roomId: host.watch.id });
+    expect(host.watch).toMatchObject({ hostParticipantId: host.self.participantId, phase: 'pre' });
+    guest.socket.emit('matchdayPhase', 'post');
+    await vi.waitFor(() => expect(guest.state.notices.at(-1)).toContain('만든 팬'));
+    expect(host.state.updates).toHaveLength(0);
+    host.socket.emit('matchdayPhase', 'live');
+    await vi.waitFor(() => expect(guest.state.updates.at(-1)).toMatchObject({ phase: 'live', startedAt: host.watch.startedAt }));
+    host.socket.disconnect();
+    const restored = await enter('진행자복귀', { roomId: host.watch.id, resumeKey: host.key });
+    restored.socket.emit('matchdayPhase', 'halftime');
+    await vi.waitFor(() => expect(guest.state.updates.at(-1)?.phase).toBe('halftime'));
+    expect(restored.self.participantId).toBe(host.self.participantId);
+  });
+
+  it('validates club equipment and preserves props and mock access when reconnecting', async () => {
+    const host = await enter('리버풀팬', { stadiumId: 'anfield', access: 'match-ticket' });
+    host.socket.emit('equip', 'flag-checks');
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('소품'));
+    host.socket.emit('equip', 'scarf');
+    host.socket.emit('snackTake', 'popcorn');
+    await vi.waitFor(() => expect(host.state.players[0]).toMatchObject({ equipment: 'scarf', snack: 'popcorn', access: 'match-ticket' }));
+    host.socket.disconnect();
+    const restored = await enter('복귀', { roomId: host.watch.id, resumeKey: host.key, access: 'sports-pass' });
+    expect(restored.self).toMatchObject({ participantId: host.self.participantId, equipment: 'scarf', snack: 'popcorn', access: 'match-ticket' });
+    const united = await enter('맨유팬', { stadiumId: 'old-trafford' });
+    united.socket.emit('equip', 'flag-diagonal');
+    await vi.waitFor(() => expect(united.state.players[0]?.equipment).toBe('flag-diagonal'));
+    restored.socket.emit('equip', null);
+    await vi.waitFor(() => expect(restored.state.players[0]?.equipment).toBeNull());
+  });
+
+  it('transfers a snack only to a nearby empty-handed participant in the same room', async () => {
+    const host = await enter('주는팬', { stadiumId: 'anfield' });
+    const friend = await enter('받는팬', { roomId: host.watch.id });
+    const separate = await enter('다른방', { stadiumId: 'anfield' });
+    const distant = await enter('관중석팬', { roomId: host.watch.id, direct: true });
+    host.socket.emit('snackTake', 'drink');
+    await vi.waitFor(() => expect(host.state.players.find(player => player.id === host.self.id)?.snack).toBe('drink'));
+    host.socket.emit('snackGive', separate.self.participantId);
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('같은 모임'));
+    host.socket.emit('snackGive', distant.self.participantId);
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('가까이'));
+    friend.socket.emit('snackTake', 'popcorn');
+    await vi.waitFor(() => expect(host.state.players.find(player => player.id === friend.self.id)?.snack).toBe('popcorn'));
+    host.socket.emit('snackGive', friend.self.participantId);
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('이미'));
+    // Rejections leave the giver's original drink available for another nearby friend.
+    const empty = await enter('빈손친구', { roomId: host.watch.id });
+    host.socket.emit('snackGive', empty.self.participantId);
+    await vi.waitFor(() => {
+      expect(empty.state.players.find(player => player.id === host.self.id)?.snack).toBeNull();
+      expect(empty.state.players.find(player => player.id === empty.self.id)?.snack).toBe('drink');
+    });
+    host.socket.emit('snackGive', friend.self.participantId);
+    await new Promise<number>(resolve => host.socket.emit('clock', resolve));
+    expect(host.state.players.find(player => player.id === host.self.id)?.snack).toBeNull();
+    expect(separate.state.players[0]?.snack).toBeNull();
+    expect(distant.state.players.find(player => player.id === distant.self.id)?.snack).toBeNull();
+  });
+
+  it('lets both fans join one short ritual without restarting it and leaves legacy rooms unchanged', async () => {
+    const host = await enter('홈팬', { stadiumId: 'old-trafford' });
+    const friend = await enter('동행', { roomId: host.watch.id });
+    friend.socket.emit('ritual');
+    await vi.waitFor(() => expect(host.state.updates.at(-1)?.ritualAt).toBeTypeOf('number'));
+    const first = host.state.updates.at(-1)!.ritualAt;
+    host.socket.emit('ritual');
+    await vi.waitFor(() => {
+      for (const view of [host.state, friend.state]) {
+        expect(view.players.filter(player => player.emote === 'cheer').map(player => player.participantId).sort())
+          .toEqual([host.self.participantId, friend.self.participantId].sort());
+      }
+    });
+    expect(host.state.updates).toHaveLength(1);
+    expect(friend.state.updates).toHaveLength(1);
+    const metadata = await (await fetch(address + '/api/rooms/' + host.watch.id)).json();
+    expect(metadata.ritualAt).toBe(first);
+    elapsed += 7000;
+    host.socket.emit('ritual');
+    await vi.waitFor(() => expect(friend.state.updates.at(-1)!.ritualAt!).toBeGreaterThan(first!));
+    const legacy = await enter('기존팬', { stadiumId: 'tottenham' });
+    legacy.socket.emit('equip', 'scarf'); legacy.socket.emit('snackTake', 'drink'); legacy.socket.emit('ritual');
+    await new Promise<number>(resolve => legacy.socket.emit('clock', resolve));
+    expect(legacy.watch.phase).toBeUndefined();
+    expect(legacy.state.players[0]?.equipment).toBeUndefined();
+    expect(legacy.state.updates).toEqual([]);
+    const denied = await attempt('잘못된공개', { stadiumId: 'tottenham', visibility: 'public' }).result;
+    expect(denied.kind).toBe('rejected');
+  });
+});

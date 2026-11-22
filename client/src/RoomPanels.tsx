@@ -6,6 +6,8 @@ import { PLAYABLE_STADIUMS } from '../../shared/stadiums'
 import { Crest, Icon } from './ClubGraphics'
 import type { Lounge } from './useLounge'
 import './friendLocator.css'
+import { MatchdayEntry, MOOD_LABELS, type EntryChoices } from './matchday/MatchdayEntry'
+import { isMatchdayStadium } from '../../shared/matchday'
 
 export function MatchCard({ match, seconds, joined }: { match: MatchDefinition; seconds: number; joined: boolean }) {
   const [home, away] = scoreAt(seconds, match)
@@ -23,15 +25,17 @@ export function MatchCard({ match, seconds, joined }: { match: MatchDefinition; 
 export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }) {
   const [name, setName] = useState(lounge.nickname || '')
   const [validation, setValidation] = useState('')
+  const [choices, setChoices] = useState<EntryChoices>({ visibility: 'private', mood: 'chat', access: 'sports-pass' })
   const disabled = lounge.joining || lounge.inviteLoading || !ready || lounge.status !== 'online'
   const invite = new URLSearchParams(window.location.search).has('room')
+  const matchday = isMatchdayStadium(lounge.stadium.id)
   const status = lounge.joining ? '입장 중…' : lounge.status !== 'online' ? '서버 연결 중…' : lounge.inviteLoading ? '초대방 확인 중…' : !ready ? '경기장 준비 중…' : '라운지 입장'
   function join(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (disabled) return
     if (!name.trim()) { setValidation('사용할 닉네임을 입력하세요.'); return }
     const button = (event.nativeEvent as SubmitEvent).submitter
-    lounge.join(name.trim(), button instanceof HTMLButtonElement && button.value === 'direct')
+    lounge.join(name.trim(), button instanceof HTMLButtonElement && button.value === 'direct', matchday ? choices : {})
   }
   if (lounge.expired) return <section className="card entry-card">
     <h2>관람방이 종료됐어요</h2><p className="card-description">새 관람방을 만들고 친구에게 링크를 보내세요.</p>
@@ -60,7 +64,11 @@ export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }
       <div className="field-head"><label htmlFor="nickname">닉네임</label><span>{Array.from(name).length} / {NICKNAME_MAX}</span></div>
       <div className="input-wrap"><Icon name="user" size={17}/><input id="nickname" value={name} onChange={e => { setName(Array.from(e.target.value).slice(0, NICKNAME_MAX).join('')); setValidation('') }} placeholder="닉네임 입력" autoComplete="off" aria-invalid={Boolean(validation || lounge.error)} aria-describedby={validation || lounge.error ? 'join-error' : undefined} required/></div>
       {(validation || lounge.error) && <p id="join-error" role="alert" className="form-error">{validation || lounge.error}</p>}
-      <button type="submit" value="tunnel" className="primary-button" disabled={disabled}>{status} <Icon name="arrow" size={18}/></button>
+      <MatchdayEntry stadiumId={lounge.stadium.id} invited={invite} disabled={disabled} choices={choices} onChange={setChoices} onJoin={roomId => {
+        if (!name.trim()) { setValidation('사용할 닉네임을 입력하세요.'); document.getElementById('nickname')?.focus(); return }
+        lounge.join(name.trim(), false, { ...choices, roomId })
+      }}/>
+      <button type="submit" value="tunnel" className="primary-button" disabled={disabled}>{matchday && !invite && choices.visibility === 'public' && !disabled ? '공개 모임 시작' : status} <Icon name="arrow" size={18}/></button>
       <button type="submit" value="direct" className="secondary-button" disabled={disabled}><Icon name="watch" size={16}/> 바로 관람</button>
     </form>
   </section>
@@ -83,6 +91,7 @@ export function RoomCard({ lounge, onLocate }: { lounge: Lounge; onLocate?: (pla
   }, [copy])
   return <section className="card entry-card" aria-label="나의 관람방">
     <div className="card-head"><h2><Icon name="users" size={18}/> 나의 관람방</h2><span className="member-count">{lounge.players.length}명</span></div>
+    {lounge.room?.visibility === 'public' && <p className="meeting-label">공개 모임 · {MOOD_LABELS[lounge.room.mood ?? 'chat']} · 최대 6명</p>}
     <ul className="members">{lounge.players.map(p => {
       if (p.id === lounge.selfId || !onLocate) return <li key={p.id}><i style={{ background: p.color }}/><span>{p.nickname}</span>{p.id === lounge.selfId && <small>나</small>}</li>
       const sameName = lounge.players.some(other => other.id !== p.id && other.id !== lounge.selfId && other.nickname === p.nickname)

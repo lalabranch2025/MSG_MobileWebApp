@@ -13,6 +13,8 @@ import { createHttpServer } from './http.js';
 import { createIceServers, RoomVoice } from './voice.js';
 import { voiceHeight } from '../../shared/voice.js';
 import { RoomFootball } from '../../shared/football.js';
+import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
+  ROOM_VISIBILITIES, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
 
 const jerseys = ['#2a9778', '#e17458', '#507cac', '#b98740', '#966bb2', '#358d99'];
 const maxCredit = MOVE_SPEED * 0.45;
@@ -94,7 +96,10 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
   const http = createHttpServer(id => {
     const room = rooms.get(id);
     return room && room.emptyUntil > now() ? room.info : undefined;
-  });
+  }, stadiumId => [...rooms.values()]
+    .filter(room => room.info.visibility === 'public' && room.emptyUntil > now() && room.players.size > 0
+      && (stadiumId === undefined || room.info.stadiumId === stadiumId))
+    .map(room => ({ ...room.info, participantCount: room.players.size, capacity: PUBLIC_ROOM_CAPACITY })));
   const origins = new Set(options.clientOrigins ?? []);
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
     allowRequest: (request, done) => done(null, allowedOrigin(request, origins)),
@@ -150,6 +155,8 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     const canNotify = withinRate(3, 1000);
     const canEnableVoice = withinRate(6, 3000);
     const canSignal = withinRate(256, 1000);
+    const canMatchday = withinRate(12, 3000);
+    const canChangePhase = withinRate(4, 1000);
     let credit = maxCredit;
     let lastMove = performance.now();
     let lastAcceptedMove = lastMove;
@@ -185,6 +192,12 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         socket.emit('notice', '닉네임은 1~16자로 입력하고 꺾쇠와 제어 문자는 빼 주세요.');
         return;
       }
+      if ((request.visibility !== undefined && !ROOM_VISIBILITIES.includes(request.visibility))
+        || (request.mood !== undefined && !MATCHDAY_MOODS.includes(request.mood))
+        || (request.access !== undefined && !DEMO_ACCESS.includes(request.access))) {
+        socket.emit('notice', '모임 성향과 데모 관람권을 다시 선택해 주세요.');
+        return;
+      }
       const current = room?.players.get(socket.id);
       if (current && ownKey && room) { socket.emit('joined', current, ownKey, room.info, now()); return; }
       if (request.roomId !== undefined) {
@@ -197,7 +210,14 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
           return;
         }
         const stadium = getStadium(request.stadiumId);
+        if (request.visibility === 'public' && !isMatchdayStadium(stadium.id)) {
+          socket.emit('notice', '공개 모임은 안필드와 올드 트래퍼드에서 이용할 수 있어요.');
+          return;
+        }
         const info: WatchRoom = { id: randomUUID(), stadiumId: stadium.id, matchId: stadium.matchId, startedAt: now() };
+        if (isMatchdayStadium(stadium.id)) Object.assign(info, {
+          visibility: request.visibility ?? 'private', mood: request.mood ?? 'chat', phase: 'pre', phaseChangedAt: now(),
+        });
         room = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers, player => voiceHeight(player, stadium.layout)), players: new Map(),
           sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false,
           football: stadium.layout.field ? new RoomFootball(stadium.layout, now()) : undefined,
@@ -206,6 +226,14 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       }
       const saved = request.resumeKey ? room.sessions.get(request.resumeKey) : undefined;
       const returning = saved && saved.restoreUntil > now() ? saved.player : undefined;
+      // A live session replacement does not consume an extra place; all other admissions
+      // check the same synchronous count so concurrent requests cannot overfill a table.
+      const replacing = returning && room.players.has(returning.id) ? 1 : 0;
+      if (room.info.visibility === 'public' && room.players.size - replacing >= PUBLIC_ROOM_CAPACITY) {
+        room = undefined;
+        socket.emit('notice', '이 공개 모임은 6명이 모두 모였어요. 다른 모임을 선택해 주세요.');
+        return;
+      }
       let player: Player;
       if (returning) {
         io.sockets.sockets.get(returning.id)?.disconnect(true);
@@ -217,6 +245,12 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
           ? Math.atan2(room.layout.board.x - start.x, room.layout.board.z - start.z) : Math.PI;
         player = { id: socket.id, participantId: randomUUID(), nickname, ...start, yaw, jumpAt: null, seatId: null,
           color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0 };
+        if (isMatchdayStadium(room.info.stadiumId)) Object.assign(player, {
+          equipment: null, snack: null, access: request.access ?? 'sports-pass',
+        });
+      }
+      if (isMatchdayStadium(room.info.stadiumId) && !room.info.hostParticipantId) {
+        room.info.hostParticipantId = player.participantId;
       }
       room.players.set(socket.id, player);
       ownKey = returning && request.resumeKey ? request.resumeKey : randomUUID();
@@ -325,6 +359,62 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       player.emote = emote;
       player.emoteAt = now();
       room.dirty = true;
+    });
+    socket.on('equip', equipment => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !isMatchdayStadium(room.info.stadiumId) || !canMatchday()) return;
+      if (equipment !== null && !equipmentForStadium(room.info.stadiumId).includes(equipment)) {
+        notice('이 구장의 팀 소품에서 다시 선택해 주세요.'); return;
+      }
+      player.equipment = equipment;
+      room.dirty = true;
+    });
+    socket.on('snackTake', snack => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !isMatchdayStadium(room.info.stadiumId) || !canMatchday()) return;
+      if (!SNACKS.includes(snack)) { notice('가상 간식 메뉴에서 선택해 주세요.'); return; }
+      player.snack = snack;
+      room.dirty = true;
+    });
+    socket.on('snackGive', participantId => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !isMatchdayStadium(room.info.stadiumId) || !canMatchday()) return;
+      if (typeof participantId !== 'string' || participantId.length > 64 || !player.snack) {
+        notice('먼저 가상 간식을 받아 주세요.'); return;
+      }
+      const friend = [...room.players.values()].find(other => other.participantId === participantId);
+      if (!friend || friend.id === player.id) { notice('같은 모임의 다른 팬에게 건넬 수 있어요.'); return; }
+      const distance = Math.hypot(player.x - friend.x, player.z - friend.z,
+        voiceHeight(player, room.layout) - voiceHeight(friend, room.layout));
+      if (distance > SNACK_GIFT_DISTANCE) { notice('간식을 건넬 팬에게 조금 더 가까이 가 주세요.'); return; }
+      if (friend.snack) { notice('그 팬은 이미 간식을 들고 있어요.'); return; }
+      // Transfer one shared prop atomically; a repeated event cannot duplicate the gift.
+      friend.snack = player.snack;
+      player.snack = null;
+      room.dirty = true;
+    });
+    socket.on('ritual', () => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !isMatchdayStadium(room.info.stadiumId) || !canMatchday()) return;
+      const at = now();
+      player.emote = 'cheer';
+      player.emoteAt = at;
+      room.dirty = true;
+      // Fans may join an ongoing ritual without restarting the crowd's shared sequence.
+      if (room.info.ritualAt !== undefined && at - room.info.ritualAt < RITUAL_DURATION_MS) return;
+      room.info.ritualAt = at;
+      io.to(room.info.id).emit('roomUpdated', room.info);
+    });
+    socket.on('matchdayPhase', phase => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !isMatchdayStadium(room.info.stadiumId) || !canChangePhase()) return;
+      if (player.participantId !== room.info.hostParticipantId) { notice('모임을 만든 팬만 시연 단계를 바꿀 수 있어요.'); return; }
+      if (!MATCHDAY_PHASES.includes(phase)) { notice('경기일 시연 단계를 다시 선택해 주세요.'); return; }
+      if (room.info.phase === phase) return;
+      room.info.phase = phase;
+      room.info.phaseChangedAt = now();
+      // Presentation phases never change the shared video clock or fabricate a live feed.
+      io.to(room.info.id).emit('roomUpdated', room.info);
     });
   });
   return {

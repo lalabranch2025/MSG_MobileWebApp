@@ -8,6 +8,7 @@ import type { StadiumLayout } from '../../../shared/stadiums';
 import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
 import { avatarGeometry, avatarMaterial } from './avatarGeometry';
 import './chatBubble.css';
+import { FanAccessories } from './FanAccessories';
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
 const labelHeight = 2.1;
@@ -111,6 +112,8 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.z = g.position.z.toFixed(3);
       label.current.dataset.yaw = body.current.rotation.y.toFixed(3);
       label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
+      label.current.dataset.equipment = player.equipment ?? '';
+      label.current.dataset.snack = player.snack ?? '';
       anim.labelledAt = t;
     }
     if (bubble && bubbleAnchor.current) {
@@ -134,6 +137,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
     </mesh>
     <group ref={body} rotation-y={initial.current.yaw}>
       <mesh geometry={geometry.body} material={avatarMaterial} castShadow />
+      <FanAccessories player={player}/>
       {([-1, 1] as const).map(side => <group key={side}>
         <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}>
           <mesh geometry={geometry.arm} material={avatarMaterial} castShadow />
