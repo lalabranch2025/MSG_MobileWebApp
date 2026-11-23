@@ -134,7 +134,7 @@ export async function createMemory(details: MemoryDetails, photo: Blob | null): 
   const context = canvas.getContext('2d')
   if (!context) throw new Error('이 브라우저에서 기념 관람권 이미지를 만들 수 없습니다.')
   const font = '"Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif'
-  const accent = details.stadiumId === 'old-trafford' ? '#f1ca75' : '#f0a59f'
+  const accent = details.stadiumId === 'old-trafford' ? '#f1ca75' : details.stadiumId === 'emirates' ? '#f4f1ea' : '#f0a59f'
   context.fillStyle = '#111b29'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.fillStyle = '#bd263a'

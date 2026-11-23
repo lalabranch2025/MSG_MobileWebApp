@@ -44,6 +44,31 @@ function lettering(text: string, background: string, foreground: string, seconda
   return texture;
 }
 
+// An original clock face for the Clock End, set to a traditional 3 p.m. kick-off.
+function clockFace() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const c = canvas.getContext('2d')!;
+  c.translate(256, 256);
+  c.fillStyle = '#f7f4ea'; c.beginPath(); c.arc(0, 0, 250, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#1d232b'; c.lineWidth = 16; c.beginPath(); c.arc(0, 0, 236, 0, Math.PI * 2); c.stroke();
+  for (let tick = 0; tick < 60; tick++) {
+    const hour = tick % 5 === 0, angle = tick / 60 * Math.PI * 2;
+    c.lineWidth = hour ? 14 : 5;
+    c.beginPath();
+    c.moveTo(Math.sin(angle) * (hour ? 176 : 200), -Math.cos(angle) * (hour ? 176 : 200));
+    c.lineTo(Math.sin(angle) * 218, -Math.cos(angle) * 218); c.stroke();
+  }
+  c.lineCap = 'round';
+  c.lineWidth = 20; c.beginPath(); c.moveTo(0, 0); c.lineTo(120, 0); c.stroke();
+  c.lineWidth = 12; c.beginPath(); c.moveTo(0, 26); c.lineTo(0, -186); c.stroke();
+  c.fillStyle = '#db0007'; c.beginPath(); c.arc(0, 0, 18, 0, Math.PI * 2); c.fill();
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 function BowlSeats({ seats, theme, onSit }: { seats: readonly Seat[]; theme: StadiumTheme; onSit?: (id: string) => void }) {
   const mesh = useRef<InstancedMesh>(null!);
   const geometry = useMemo(() => {
@@ -96,6 +121,7 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     gate: lettering(theme.entrance, theme.primary, '#fff4db'),
     kiosk: lettering('MATCHDAY BAR', theme.primary, '#ffffff'),
     poster: lettering(stadium.name.toUpperCase(), '#172a3d', '#e3edf4', match.home + ' / ' + match.away),
+    clock: theme.variant === 'emirates' ? clockFace() : undefined,
   }), [stadium, match, theme]);
   const broadcast = useMemo(() => {
     if (!video || !inRoom) return null;
@@ -105,7 +131,7 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
   }, [video, inRoom]);
   useEffect(() => () => broadcast?.dispose(), [broadcast]);
   useEffect(() => () => structure.geometry.dispose(), [structure]);
-  useEffect(() => () => Object.values(textures).forEach(texture => texture.dispose()), [textures]);
+  useEffect(() => () => Object.values(textures).forEach(texture => texture?.dispose()), [textures]);
   const { tunnel, kiosk } = layout;
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, pitchLength: stadium.pitch.length }}>
     <mesh geometry={structure.geometry} onClick={onSit ? event => event.stopPropagation() : undefined}>
@@ -122,6 +148,14 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
       position={[structure.cx + side * 28, 20.8, 1.68]} rotation-y={Math.PI}>
       <planeGeometry args={[26, 1.45]}/><meshBasicMaterial map={textures.club} toneMapped={false}/>
     </mesh>)}
+    {theme.variant === 'emirates' && <>
+      <mesh name="emirates-club-fascia" position={[structure.cx - 27, 24.3, -10.02]} rotation-y={Math.PI}>
+        <planeGeometry args={[24, 1.8]}/><meshBasicMaterial map={textures.club} toneMapped={false}/>
+      </mesh>
+      <mesh name="clock-end-clock" position={[structure.cx + 27, 24.3, -10.05]} rotation-y={Math.PI}>
+        <circleGeometry args={[2.05, 48]}/><meshBasicMaterial map={textures.clock} toneMapped={false}/>
+      </mesh>
+    </>}
     <mesh position={[tunnel.x, 4.44, tunnel.frontZ + 0.22]}>
       <planeGeometry args={[tunnel.width, 0.53]}/><meshBasicMaterial map={textures.gate} toneMapped={false}/>
     </mesh>

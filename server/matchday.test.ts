@@ -117,6 +117,11 @@ describe('matchday rooms and shared props', () => {
     const united = await enter('맨유팬', { stadiumId: 'old-trafford' });
     united.socket.emit('equip', 'flag-diagonal');
     await vi.waitFor(() => expect(united.state.players[0]?.equipment).toBe('flag-diagonal'));
+    const arsenal = await enter('아스널팬', { stadiumId: 'emirates' });
+    arsenal.socket.emit('equip', 'flag-checks');
+    await vi.waitFor(() => expect(arsenal.state.notices.at(-1)).toContain('소품'));
+    arsenal.socket.emit('equip', 'flag-stripes');
+    await vi.waitFor(() => expect(arsenal.state.players[0]?.equipment).toBe('flag-stripes'));
     restored.socket.emit('equip', null);
     await vi.waitFor(() => expect(restored.state.players[0]?.equipment).toBeNull());
   });

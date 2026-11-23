@@ -9,7 +9,7 @@ import { createDecorativeStands, getDecorativeRoofs } from './decorativeStands';
 
 export interface StadiumTheme {
   modern: boolean;
-  variant?: 'old-trafford';
+  variant?: 'old-trafford' | 'emirates';
   primary: string;
   secondary: string;
   wall: string;
@@ -46,11 +46,11 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     add(geometry, color, midpoint.x, midpoint.y, midpoint.z);
   }
   const { layout, pitch } = stadium;
-  const united = theme.variant === 'old-trafford';
+  const united = theme.variant === 'old-trafford', emirates = theme.variant === 'emirates';
   const field = layout.field;
   const cx = field?.centerX ?? layout.tunnel.x, near = field?.nearZ ?? -14;
   const far = field?.farZ ?? near - pitch.length, cz = field?.centerZ ?? (near + far) / 2;
-  const halfWidth = pitch.width / 2, concrete = united ? '#969da1' : theme.modern ? '#aebbc7' : '#a99b91';
+  const halfWidth = pitch.width / 2, concrete = united ? '#969da1' : emirates ? '#c3c8ca' : theme.modern ? '#aebbc7' : '#a99b91';
   const steel = '#586579', chalk = '#edf3dc';
 
   // The pitch and the front apron share the deck's ground level, with no step to trap walkers.
@@ -146,6 +146,81 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     beam(point(-width / 2, depth, top + 1), point(width / 2, depth, top + 1), 0.045, steel);
     for (let u = -width / 2; u <= width / 2; u += 2) beam(point(u, depth, top), point(u, depth, top + 1), 0.045, steel);
   }
+  /**
+   * One continuous ring roof with translucent panels, white tubular ribs and two
+   * primary trusses. It is visual only: nothing reaches the walkable bowl, and the
+   * section above the entrance stays open so the gate and city remain in view.
+   */
+  function ringRoof() {
+    const segments = 160, exponent = 0.25, entryHalf = 13.5;
+    const inner = { x: halfWidth + 4, far: pitch.length / 2 + 4, near: pitch.length / 2 + 4 };
+    const outer = { x: halfWidth + 52, far: pitch.length / 2 + 51.5, near: 21.4 - cz };
+    function ringPoint(angle: number, fraction: number) {
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      const radiusX = inner.x + (outer.x - inner.x) * fraction;
+      const radiusZ = sine > 0 ? inner.near + (outer.near - inner.near) * fraction
+        : inner.far + (outer.far - inner.far) * fraction;
+      // Lower over the Clock End, with a gentle wave that dips at every corner.
+      const dip = sine > 0 ? 5.2 * Math.pow(sine, 6) : 0;
+      return [cx + Math.sign(cosine) * Math.pow(Math.abs(cosine), exponent) * radiusX,
+        31 - dip + Math.cos(angle * 4) + fraction * 1.6,
+        cz + Math.sign(sine) * Math.pow(Math.abs(sine), exponent) * radiusZ];
+    }
+    // Above the entrance the ring is pinned to a straight edge at the gap, so the
+    // Clock End roof keeps its full depth right up to the opening.
+    function clipped(angle: number, fraction: number) {
+      const point = ringPoint(angle, fraction);
+      if (Math.sin(angle) <= 0 || Math.abs(point[0] - cx) >= entryHalf) return point;
+      const side = Math.sign(Math.cos(angle));
+      return side === 0 ? undefined : [cx + side * entryHalf, point[1], point[2]];
+    }
+    const panels: number[] = [], glass: number[] = [];
+    const bands = [0, 0.14, 0.55, 1];
+    for (let segment = 0; segment < segments; segment++) {
+      const a = segment / segments * Math.PI * 2, b = (segment + 1) / segments * Math.PI * 2;
+      for (let band = 0; band < bands.length - 1; band++) {
+        const p0 = clipped(a, bands[band]), p1 = clipped(a, bands[band + 1]);
+        const q0 = clipped(b, bands[band]), q1 = clipped(b, bands[band + 1]);
+        if (!p0 || !p1 || !q0 || !q1) continue;
+        (band === 0 ? glass : panels).push(...p0, ...q1, ...p1, ...p0, ...q0, ...q1);
+      }
+      const start = clipped(a, 0), end = clipped(b, 0);
+      if (start && end) beam(start, end, 0.18, '#f4f6f4');
+      const outerStart = clipped(a, 1), outerEnd = clipped(b, 1);
+      if (outerStart && outerEnd) beam(outerStart, outerEnd, 0.16, '#e7ecea');
+      if (segment % 4 === 0 && start && outerStart) {
+        const middle = clipped(a, 0.55)!;
+        beam(start, [middle[0], middle[1] + 1.6, middle[2]], 0.12, '#f4f6f4');
+        beam([middle[0], middle[1] + 1.6, middle[2]], outerStart, 0.12, '#f4f6f4');
+        beam(start, outerStart, 0.1, '#dfe6e6');
+      }
+    }
+    for (const [vertices, color] of [[panels, '#cfd9de'], [glass, '#93adbb']] as const) {
+      const roof = new BufferGeometry();
+      roof.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
+      roof.computeVertexNormals();
+      add(roof, color, 0, 0, 0);
+    }
+    // Two primary trusses run the length of the bowl above the side roofs.
+    const farEnd = cz - 92, nearEnd = 8;
+    for (const flank of [-1, 1]) {
+      const x = cx + flank * 58, top = 37.5, bottom = 34;
+      for (const offset of [-1.6, 1.6]) beam([x + offset, bottom, farEnd], [x + offset, bottom, nearEnd], 0.22, '#f1f4f2');
+      beam([x, top, farEnd], [x, top, nearEnd], 0.26, '#f1f4f2');
+      for (let z = farEnd; z < nearEnd - 0.1; z += 6) {
+        const next = Math.min(nearEnd, z + 6);
+        for (const offset of [-1.6, 1.6]) {
+          beam([x + offset, bottom, z], [x, top, next], 0.1, '#e3e9e8');
+          beam([x + offset, bottom, next], [x, top, next], 0.1, '#e3e9e8');
+        }
+      }
+    }
+    // The Clock End fascia carries the club name and the clock above the pitch.
+    for (const flank of [-1, 1]) {
+      box(cx + flank * 27, 24.3, -9.85, 26, 2.4, 0.3, theme.primary);
+    }
+  }
+
   const atmosphere = getStadiumAtmosphere(stadium.id);
   const decorativeRoofs = atmosphere ? getDecorativeRoofs(stadium) : [];
   const farRoofY = decorativeRoofs.find(roof => roof.terraceId === 'far')?.y ?? (united ? 27 : theme.modern ? 35 : 23);
@@ -155,7 +230,8 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     // grow; near-side floors and roofs finish at z=22, leaving the city open.
     const addition = createDecorativeStands(stadium);
     parts.push(addition.geometry);
-    for (const roof of decorativeRoofs) {
+    if (emirates) ringRoof();
+    else for (const roof of decorativeRoofs) {
       const cosine = Math.cos(roof.yaw), sine = Math.sin(roof.yaw);
       const p = (u: number, d: number, y = roof.y) => [roof.x + cosine * u + sine * d, y, roof.z - sine * u + cosine * d];
       box(roof.x, roof.y, roof.z, roof.localWidth, roof.height, roof.localDepth,
@@ -328,7 +404,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     for (const side of [-1, 1]) rail([side < 0 ? limits.minX : limits.maxX, 6.8], [t.x + side * t.width / 2, 8.1]);
   }
 
-  if (theme.modern) {
+  if (theme.modern && !theme.variant) {
     const gold = '#d5b466', symbolY = farRoofY + 1.8, symbolZ = far - 7;
     add(new SphereGeometry(0.8, 12, 8), gold, cx, symbolY, symbolZ);
     const bird = new Shape();

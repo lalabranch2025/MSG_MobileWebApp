@@ -1,7 +1,8 @@
 """Render SportVerse's authored demo matches. Requires Pillow, NumPy and FFmpeg on PATH.
 
 Run: python scripts/build-match.py --stadium anfield
-Use --stadium tottenham for the reverse fixture, old-trafford for United v Liverpool;
+Use --stadium tottenham for the reverse fixture, old-trafford for United v Liverpool,
+emirates for Arsenal v Tottenham;
 north-end preserves the legacy demo.
 Field coordinates are metres, measured from the far left corner of the pitch.
 """
@@ -22,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 arguments = argparse.ArgumentParser(description=__doc__)
-arguments.add_argument('--stadium', choices=['north-end', 'anfield', 'tottenham', 'old-trafford'], default='north-end')
+arguments.add_argument('--stadium', choices=['north-end', 'anfield', 'tottenham', 'old-trafford', 'emirates'], default='north-end')
 STADIUM_ID = arguments.parse_args().stadium
 # Read the same registry used by the server and UI so media names and timing stay aligned.
 metadata_script = """
@@ -48,7 +49,7 @@ def shirt(club):
 
 
 HOME, AWAY = ('#58e0b0', '#ff826c') if STADIUM_ID == 'north-end' else (shirt(METADATA['home']), shirt(METADATA['away']))
-VENUE_LABEL = {'north-end': 'NORTH END', 'anfield': 'ANFIELD', 'tottenham': 'TOTTENHAM', 'old-trafford': 'OLD TRAFFORD'}[STADIUM_ID]
+VENUE_LABEL = {'north-end': 'NORTH END', 'anfield': 'ANFIELD', 'tottenham': 'TOTTENHAM', 'old-trafford': 'OLD TRAFFORD', 'emirates': 'EMIRATES'}[STADIUM_ID]
 CHALK = '#c9ead0'
 
 
@@ -181,6 +182,9 @@ if STADIUM_ID != 'north-end':
         if STADIUM_ID == 'old-trafford':
             shadow = '#8d201b' if key == 'F' else '#b4a46d'
             shorts = '#f2eeea' if key == 'F' else '#263443'
+        if STADIUM_ID == 'emirates' and key == 'F':
+            # Arsenal's red shirt over white shorts; Tottenham keeps white over navy.
+            shadow, shorts = '#9a0710', '#f4f1ea'
         KITS[key] = (shirt(team), shadow, shorts)
 
 

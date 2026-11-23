@@ -13,11 +13,12 @@ export const CLUBS: readonly Club[] = [
   { id: 'forest-demo', name: 'FOREST FC', nameKo: '포레스트 FC', shortName: 'FFC', color: '#2a9778', accent: '#e6e8db' },
   { id: 'coral-demo', name: 'CORAL SC', nameKo: '코랄 SC', shortName: 'CSC', color: '#e17458', accent: '#e6e8db' },
   { id: 'manchester-united', name: 'Manchester United', nameKo: '맨체스터 유나이티드', shortName: 'MUFC', color: '#da291c', accent: '#fbe122' },
+  { id: 'arsenal', name: 'Arsenal', nameKo: '아스널', shortName: 'ARS', color: '#db0007', accent: '#f4f1ea' },
 ];
 
 // Implemented home grounds by season. Add clubs here when their maps are ready.
 export const SUPPORTED_CLUBS_BY_SEASON = {
-  '2026-27': ['liverpool', 'tottenham', 'manchester-united'],
+  '2026-27': ['liverpool', 'tottenham', 'manchester-united', 'arsenal'],
 } as const;
 
 export function getClub(id: string): Club {

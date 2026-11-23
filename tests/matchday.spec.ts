@@ -8,7 +8,7 @@ const hub = (page: Page) => page.getByRole('region', { name: '경기일 팬 광�
 const self = (page: Page) => page.locator('[data-self="true"]')
 const peer = (page: Page, nickname: string) => page.locator('[data-self="false"]').filter({ hasText: nickname })
 
-for (const stadium of ['anfield', 'old-trafford']) test(`${stadium}: 전경 전환 중 안내 표식이 화면을 덮지 않는다`, async ({ page }) => {
+for (const stadium of ['anfield', 'old-trafford', 'emirates']) test(`${stadium}: 전경 전환 중 안내 표식이 화면을 덮지 않는다`, async ({ page }) => {
   await entry(page, '전경확인팬', stadium)
   await page.getByRole('button', { name: '바로 관람', exact: true }).click()
   await entered(page)

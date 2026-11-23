@@ -73,7 +73,17 @@ export function terraceSeats(terraces: readonly Terrace[]): Seat[] {
     }).filter((seat): seat is NonNullable<typeof seat> => seat !== null)).flat());
 }
 
-export type TerraceStyle = 'anfield' | 'tottenham' | 'old-trafford';
+export type TerraceStyle = 'anfield' | 'tottenham' | 'old-trafford' | 'emirates';
+
+type TerraceNames = Record<'far' | 'left' | 'right' | 'near-left' | 'near-right', string>;
+const TERRACE_NAMES: Record<TerraceStyle, TerraceNames> = {
+  anfield: { far: '코프 스탠드', left: '서쪽 관중석', right: '동쪽 관중석', 'near-left': '입구 왼쪽 관중석', 'near-right': '입구 오른쪽 관중석' },
+  tottenham: { far: '사우스 스탠드', left: '서쪽 관중석', right: '동쪽 관중석', 'near-left': '입구 왼쪽 관중석', 'near-right': '입구 오른쪽 관중석' },
+  'old-trafford': { far: '스트레트퍼드 엔드', left: '서 알렉스 퍼거슨 스탠드', right: '서 보비 찰턴 스탠드',
+    'near-left': '이스트 스탠드 왼쪽', 'near-right': '이스트 스탠드 오른쪽' },
+  // The entrance end is the Clock End, so the far home end faces players as they arrive.
+  emirates: { far: '노스 뱅크', left: '웨스트 스탠드', right: '이스트 스탠드', 'near-left': '클락 엔드 왼쪽', 'near-right': '클락 엔드 오른쪽' },
+};
 
 export function createTerraces(cx: number, near: number, far: number, width: number, length: number, modern: boolean,
   style: TerraceStyle = modern ? 'tottenham' : 'anfield'): Terrace[] {
@@ -86,13 +96,15 @@ export function createTerraces(cx: number, near: number, far: number, width: num
       rowDepth: 1.8, columns, columnSpacing: 0.92, aisleColumns };
   };
   const cz = (near + far) / 2;
-  const united = style === 'old-trafford';
+  const names = TERRACE_NAMES[style];
+  // The Emirates bowl rises evenly on three sides; existing stadiums keep their original rakes and seat IDs.
+  const bowl = style === 'emirates';
   // Names vary by stadium; all authored stairs and chair coordinates keep the same rules.
   return [
-    make('far', united ? '스트레트퍼드 엔드' : modern ? '사우스 스탠드' : '코프 스탠드', cx, far - 5, width + 12, modern ? 32 : 25, Math.PI, modern ? 0.98 : 0.75),
-    make('left', united ? '서 알렉스 퍼거슨 스탠드' : '서쪽 관중석', cx - width / 2 - 5, cz, length + 8, modern ? 24 : 28, -Math.PI / 2, modern ? 0.76 : 0.9),
-    make('right', united ? '서 보비 찰턴 스탠드' : '동쪽 관중석', cx + width / 2 + 5, cz, length + 8, modern ? 24 : 20, Math.PI / 2, modern ? 0.76 : 0.85),
-    make('near-left', united ? '이스트 스탠드 왼쪽' : '입구 왼쪽 관중석', cx - 27, 4, 27, 18, 0, 0.82),
-    make('near-right', united ? '이스트 스탠드 오른쪽' : '입구 오른쪽 관중석', cx + 27, 4, 27, 18, 0, 0.82),
+    make('far', names.far, cx, far - 5, width + 12, bowl ? 26 : modern ? 32 : 25, Math.PI, bowl ? 0.82 : modern ? 0.98 : 0.75),
+    make('left', names.left, cx - width / 2 - 5, cz, length + 8, bowl ? 26 : modern ? 24 : 28, -Math.PI / 2, bowl ? 0.82 : modern ? 0.76 : 0.9),
+    make('right', names.right, cx + width / 2 + 5, cz, length + 8, bowl ? 26 : modern ? 24 : 20, Math.PI / 2, bowl ? 0.82 : modern ? 0.76 : 0.85),
+    make('near-left', names['near-left'], cx - 27, 4, 27, 18, 0, 0.82),
+    make('near-right', names['near-right'], cx + 27, 4, 27, 18, 0, 0.82),
   ];
 }

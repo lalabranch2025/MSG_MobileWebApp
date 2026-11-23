@@ -4,7 +4,13 @@ import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
 import { canStepBetween, isWalkable } from '../../../../shared/movement';
 import { createDecorativeStands, getDecorativeRoofs } from '../stadiums/decorativeStands';
 
-describe.each(['anfield', 'old-trafford'])('%s atmosphere boundaries', id => {
+const TIERS: Record<string, { far: number; left: number; right: number }> = {
+  anfield: { far: 1, left: 3, right: 2 },
+  'old-trafford': { far: 2, left: 3, right: 1 },
+  emirates: { far: 3, left: 3, right: 3 },
+};
+
+describe.each(Object.keys(TIERS))('%s atmosphere boundaries', id => {
   it('keeps staff, walking loops and stationary groups clear of authored obstacles', () => {
     const stadium = getStadium(id), config = getStadiumAtmosphere(id)!;
     for (const staff of config.staff) expect(isWalkable(staff.x, staff.z, stadium.layout), staff.id).toBe(true);
@@ -27,9 +33,7 @@ describe.each(['anfield', 'old-trafford'])('%s atmosphere boundaries', id => {
     const extension = createDecorativeStands(stadium);
     try {
       expect(stadium.layout.seats).toEqual(before);
-      expect(extension.tierCounts.far).toBe(id === 'anfield' ? 1 : 2);
-      expect(extension.tierCounts.left).toBe(3);
-      expect(extension.tierCounts.right).toBe(id === 'anfield' ? 2 : 1);
+      expect(extension.tierCounts).toMatchObject(TIERS[id]);
       extension.geometry.computeBoundingBox();
       expect(extension.geometry.boundingBox!.max.z).toBeLessThanOrEqual(22.00001);
       for (const roof of getDecorativeRoofs(stadium).filter(roof => roof.terraceId.startsWith('near')))

@@ -8,8 +8,9 @@ import type { Pose } from './protocol.js';
 import { ANFIELD_DISTRICT } from './anfieldDistrict.js';
 import { FAN_TABLE } from './matchdayPlaces.js';
 import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
+import { LONDON_DISTRICT } from './londonDistrict.js';
 import { insideCityDistrict, type CityDistrict } from './cityDistrict.js';
-import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace } from './terraces.js';
+import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace, type TerraceStyle } from './terraces.js';
 
 type Footprint = { x: number; z: number; width: number; depth: number };
 type Point = Pick<Pose, 'x' | 'z'>;
@@ -91,7 +92,7 @@ export const LEGACY_LAYOUT: StadiumLayout = {
   spawnPosition, terraceSpawnCount: 12, terraceSpawn: legacyTerraceSpawn, insideGround, insideTunnel, inCheerZone,
 };
 
-function clubLayout(homeName: string, length: number, width: number): StadiumLayout {
+function clubLayout(style: TerraceStyle, length: number, width: number): StadiumLayout {
   const tunnel = { ...TUNNEL, frontZ: 6.4 };
   const field: StadiumField = {
     centerX: tunnel.x, centerZ: -14 - length / 2, nearZ: -14, farZ: -14 - length,
@@ -106,8 +107,7 @@ function clubLayout(homeName: string, length: number, width: number): StadiumLay
   };
   const groundLimits = { minX: field.centerX - width / 2 - field.apron,
     maxX: field.centerX + width / 2 + field.apron, minZ: field.farZ - field.apron, maxZ: WORLD_LIMITS.maxZ };
-  const terraces = createTerraces(field.centerX, field.nearZ, field.farZ, width, length, homeName === '토트넘',
-    homeName === '맨유' ? 'old-trafford' : undefined);
+  const terraces = createTerraces(field.centerX, field.nearZ, field.farZ, width, length, style === 'tottenham', style);
   const corners = terraces.flatMap(terrace => [-1, 1].flatMap(side => [0, terrace.rows * terrace.rowDepth]
     .map(d => terracePoint(terrace, side * terrace.width / 2, d))));
   const worldLimits = { minX: Math.min(groundLimits.minX, ...corners.map(p => p.x)),
@@ -196,11 +196,13 @@ export const STADIUMS: readonly StadiumDefinition[] = [
   { id: 'north-end', name: '야간 응원석', clubId: 'forest-demo', matchId: 'north-end-derby',
     pitch: { length: 12, width: 8 }, layout: LEGACY_LAYOUT },
   { id: 'anfield', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
-    pitch: { length: 101, width: 68 }, layout: withCityDistrict(clubLayout('리버풀', 101, 68), ANFIELD_DISTRICT) },
+    pitch: { length: 101, width: 68 }, layout: withCityDistrict(clubLayout('anfield', 101, 68), ANFIELD_DISTRICT) },
   { id: 'tottenham', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
-    pitch: { length: 105, width: 68 }, layout: clubLayout('토트넘', 105, 68) },
+    pitch: { length: 105, width: 68 }, layout: clubLayout('tottenham', 105, 68) },
   { id: 'old-trafford', name: '올드 트래퍼드', clubId: 'manchester-united', matchId: 'old-trafford-demo',
-    pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('맨유', 105, 68), MANCHESTER_DISTRICT) },
+    pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('old-trafford', 105, 68), MANCHESTER_DISTRICT) },
+  { id: 'emirates', name: '에미레이츠 스타디움', clubId: 'arsenal', matchId: 'emirates-demo',
+    pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('emirates', 105, 68), LONDON_DISTRICT) },
 ];
 
 export const STADIUM_BY_ID = new Map(STADIUMS.map(stadium => [stadium.id, stadium]));

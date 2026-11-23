@@ -27,11 +27,13 @@ export const EQUIPMENT_LABELS: Record<Equipment, string> = {
 export const SNACK_LABELS: Record<Snack, string> = { popcorn: '팝콘', drink: '음료' };
 
 export function isMatchdayStadium(stadiumId: string) {
-  return stadiumId === 'anfield' || stadiumId === 'old-trafford';
+  return stadiumId === 'anfield' || stadiumId === 'old-trafford' || stadiumId === 'emirates';
 }
 
 export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
   if (stadiumId === 'anfield') return ['scarf'];
   if (stadiumId === 'old-trafford') return ['flag-stripes', 'flag-checks', 'flag-diagonal'];
+  // Red-and-white scarves and simple striped banners suit the shared red/cream props.
+  if (stadiumId === 'emirates') return ['scarf', 'flag-stripes'];
   return [];
 }

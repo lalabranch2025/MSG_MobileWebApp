@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANFIELD_DISTRICT } from './anfieldDistrict.js';
 import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
+import { LONDON_DISTRICT } from './londonDistrict.js';
 import { groundHeight, isWalkable, moveWithinWorld, SPRINT_SPEED } from './movement.js';
 import { getStadium, LEGACY_LAYOUT, type StadiumLayout } from './stadiums.js';
 import { spawnPosition } from './northEnd.js';
@@ -28,6 +29,7 @@ function walkRoute(start: Point, points: Point[], layout: StadiumLayout) {
 describe.each([
   { stadiumId: 'anfield', district: ANFIELD_DISTRICT },
   { stadiumId: 'old-trafford', district: MANCHESTER_DISTRICT },
+  { stadiumId: 'emirates', district: LONDON_DISTRICT },
 ])('$stadiumId city district', ({ stadiumId, district }) => {
   const layout = getStadium(stadiumId).layout;
   it('lets every existing tunnel spawn walk to both streets and the waterfront, then back into the stadium', () => {
@@ -99,6 +101,8 @@ describe('existing grounds outside the city expansion', () => {
     expect(tottenham.worldLimits.maxZ).toBe(22);
     expect(anfield.seats).toHaveLength(4351);
     expect(tottenham.seats).toHaveLength(4782);
+    expect(getStadium('old-trafford').layout.seats).toHaveLength(4378);
+    expect(getStadium('emirates').layout.seats).toHaveLength(4765);
     for (const layout of [tottenham, LEGACY_LAYOUT]) {
       for (const point of [{ x: 2.45, z: 20 }, { x: 2.45, z: 45 }, { x: 2.45, z: 62 }]) {
         expect(isWalkable(point.x, point.z, layout)).toBe(false);

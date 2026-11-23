@@ -10,6 +10,11 @@ import './matchday.css'
 export type Activity = StaffRole | 'table' | 'memory'
 export interface Destination { x: number; z: number; label: string }
 const LABELS: Record<Activity, string> = { guide: '함께 입장', shop: '서포터 스토어', food: '경기일 카페', club: '팬 제작소', table: '팬 테이블', memory: '수변 포토존' }
+const RITUAL_INVITES: Record<string, string> = {
+  anfield: '스카프를 들고 오늘의 안필드를 함께 채워요.',
+  'old-trafford': '우리의 깃발을 펼치고 올드 트래퍼드로 들어가요.',
+  emirates: '빨간 스카프를 두르고 노스 뱅크를 바라보며 함께 입장해요.',
+}
 const ICONS: Record<Activity, string> = { guide: '⚑', shop: '▤', food: '☕', club: '✦', table: '◉', memory: '▣' }
 export function activityDestination(stadiumId: string, role: Activity): Destination | undefined {
   if (role === 'table') return FAN_MEETING
@@ -86,7 +91,7 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
     <dialog ref={dialog} className="matchday-dialog" aria-label={activity ? LABELS[activity] : '팬 광장'} onCancel={event => { event.preventDefault(); setActivity(null) }}>
         <header><h2>{activity && LABELS[activity]}</h2><button type="button" aria-label="팬 광장 닫기" onClick={() => setActivity(null)}>×</button></header>
         {!near && <p>이 장소 근처로 이동하면 이용할 수 있어요.</p>}
-        {activity === 'guide' && <><p>{lounge.stadium.id === 'anfield' ? '스카프를 들고 오늘의 안필드를 함께 채워요.' : '우리의 깃발을 펼치고 올드 트래퍼드로 들어가요.'} 각자 참여 버튼을 누르면 동행에게도 응원이 보입니다.</p>
+        {activity === 'guide' && <><p>{RITUAL_INVITES[lounge.stadium.id] ?? '오늘의 응원을 함께 시작해요.'} 각자 참여 버튼을 누르면 동행에게도 응원이 보입니다.</p>
           <button className="primary-button" type="button" disabled={!canAct} onClick={lounge.ritual}>함께 입장 응원하기</button><p>게이트를 지나 입구 왼쪽 관중석에서 함께 앉을 수 있어요. 동행의 위치는 관람방 이름 목록에서 찾을 수 있습니다.</p></>}
         {(activity === 'shop' || activity === 'club') && <>
           <p>{activity === 'club' ? '정해진 패턴에서 우리 모임의 응원 소품을 골라보세요.' : '무료 팀 소품으로 오늘의 응원을 준비하세요.'} 착용 모습은 같은 방의 팬에게도 보입니다.</p>

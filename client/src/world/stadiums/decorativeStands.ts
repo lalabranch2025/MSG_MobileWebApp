@@ -70,6 +70,10 @@ function cornerPoint(row: CornerRow, angle: number, outer = 0) {
     y: row.sideY + (row.endY - row.sideY) * angle / (Math.PI / 2) };
 }
 
+function backWallShade(stadiumId: string) {
+  return stadiumId === 'old-trafford' ? '#667780' : stadiumId === 'emirates' ? '#a7b0b5' : '#825a53';
+}
+
 function backWalls(stadium: StadiumDefinition, rows: readonly Row[]) {
   return (getStadiumAtmosphere(stadium.id)?.visualStands ?? []).flatMap(spec => {
     const row = rows.filter(value => value.terrace.id === spec.terraceId).at(-1);
@@ -174,13 +178,13 @@ export function createDecorativeStands(stadium: StadiumDefinition) {
     box(p.x, row.y + 0.25, p.z, row.width, 0.08, 0.2, row.terrace.yaw, '#c2c9c4');
   }
   for (const wall of backWalls(stadium, rows)) box(wall.x, wall.y, wall.z, wall.span, wall.height, 0.16,
-    wall.yaw, stadium.id === 'old-trafford' ? '#667780' : '#825a53');
+    wall.yaw, backWallShade(stadium.id));
   // Elliptical wedges meet the unequal side/end rakes. Near corners terminate
   // at z=21.5, so neither the entrance nor the new city gains a walking surface.
   for (const row of corners) {
     const vertices: number[] = [], colors: number[] = [];
     const shade = new Color('#8b6866');
-    const wallShade = new Color(stadium.id === 'old-trafford' ? '#667780' : '#825a53');
+    const wallShade = new Color(backWallShade(stadium.id));
     const rowIndex = Number(row.id.slice(row.id.lastIndexOf('-') + 1));
     const section = row.id.slice(0, row.id.lastIndexOf('-'));
     const previous = corners.find(candidate => candidate.id === `${section}-${rowIndex - 1}`);

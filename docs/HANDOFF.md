@@ -4,7 +4,9 @@
 
 ## 어디서 이어갈지
 
-- 현재 로컬 브랜치는 `feature/performance-and-docker`다. 공유 축구공까지 포함한 게임 코드에서 PC·모바일 화면 성능을 비교하고 아바타·좌석 탐색·이름표를 개선했다. [성능 결과](PERFORMANCE.md), [Docker 실행](DEPLOYMENT.md#docker-운영-이미지)을 따른다. 실기기에서 음성을 확인할 때는 두 기기가 신뢰하는 HTTPS 주소를 사용한다. [음성 테스트](DEPLOYMENT.md#근거리-음성-테스트)
+- 2026-11-23 기준 로컬 브랜치는 `feature/emirates-stadium`이다. `feature/matchday-experience`(경기일 활동·NPC) 위에서 아스널 에미레이츠와 런던 이슬링턴 광장을 추가했다. [에미레이츠 안내](EMIRATES.md), [경기일 경험](MATCHDAY-EXPERIENCE.md). 두 브랜치 모두 `main`에 병합·push하지 않았다.
+- 새 구장을 추가할 때는 에미레이츠 커밋을 본보기로 삼는다. 구단(`shared/clubs.ts`)·스탠드 이름(`shared/terraces.ts`)·도시 배치(`shared/<city>District.ts`)·구장(`shared/stadiums.ts`)·경기(`shared/match.ts`)·연출과 경기일(`shared/stadiumAtmosphere.ts`, `shared/matchday.ts`)·장면 모듈(`client/src/world/stadiums/`, `Lounge.tsx`)·영상(`scripts/build-match.py`)·미리보기 이미지·테스트 목록 순서다.
+- 이전 성능 작업은 [성능 결과](PERFORMANCE.md), [Docker 실행](DEPLOYMENT.md#docker-운영-이미지)을 따른다. 실기기에서 음성을 확인할 때는 두 기기가 신뢰하는 HTTPS 주소를 사용한다. [음성 테스트](DEPLOYMENT.md#근거리-음성-테스트)
 - 새 창에서 `git status -sb`와 `git log -3 --oneline`으로 현재 작업을 확인한다. 구조 정리 전 로컬 `main`은 `94167ad`였다. `docs/SANSA-ANALYSIS.md`는 별도의 미추적 참고 문서다.
 - 브라우저·서버 검증 기록은 [진행표](PROGRESS.md)를 따른다. Android·iPhone 실기기 결과와 최대 방 인원은 아직 기록되지 않았다.
 - 인계하면서 PC 미리보기와 Wi-Fi 테스트 서버를 종료했다. 다음 공동 테스트 때는 새 방에서 초대 링크를 발급한다. 방은 서버 메모리에 있으므로 이전 방 QR은 재사용할 수 없다.

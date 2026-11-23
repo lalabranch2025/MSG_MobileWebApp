@@ -73,6 +73,7 @@ button, input, a { border-radius: 0; }
 .team-mark.liverpool { background: #b7192c; color: #fff1dc; }
 .team-mark.tottenham { background: #edf2f8; color: #132247; }
 .team-mark.manchester-united { background: #da291c; color: #ffe26b; }
+.team-mark.arsenal { background: #db0007; color: #ffffff; }
 .field-head { margin-bottom: 8px; }
 .field-head label, .copy-field { font-size: 12px; font-weight: 700; }
 .field-head span { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
