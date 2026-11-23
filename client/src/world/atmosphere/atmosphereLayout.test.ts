@@ -10,7 +10,7 @@ const TIERS: Record<string, { far: number; left: number; right: number }> = {
   emirates: { far: 3, left: 3, right: 3 },
 };
 
-describe.each(Object.keys(TIERS))('%s atmosphere boundaries', id => {
+describe.each([...Object.keys(TIERS), 'tottenham'])('%s atmosphere boundaries', id => {
   it('keeps staff, walking loops and stationary groups clear of authored obstacles', () => {
     const stadium = getStadium(id), config = getStadiumAtmosphere(id)!;
     for (const staff of config.staff) expect(isWalkable(staff.x, staff.z, stadium.layout), staff.id).toBe(true);
@@ -28,7 +28,7 @@ describe.each(Object.keys(TIERS))('%s atmosphere boundaries', id => {
       expect(isWalkable(p.x + (Math.floor(i / 4) - 1) * 0.7, p.z + (i % 2 ? 0.4 : -0.4), stadium.layout)).toBe(true);
     }
   });
-  it('preserves every playable seat and keeps decorative extension out of the city and gate', () => {
+  it.runIf(id in TIERS)('preserves every playable seat and keeps decorative extension out of the city and gate', () => {
     const stadium = getStadium(id), before = stadium.layout.seats.map(seat => ({ ...seat }));
     const extension = createDecorativeStands(stadium);
     try {
@@ -41,6 +41,20 @@ describe.each(Object.keys(TIERS))('%s atmosphere boundaries', id => {
       for (const p of extension.crowdPoints.filter(point => point.z > 0))
         expect(Math.abs(p.x - stadium.layout.tunnel.x)).toBeGreaterThan(10);
       expect(extension.crowdPoints.every(p => !stadium.layout.seatById.has(p.id))).toBe(true);
+    } finally { extension.geometry.dispose(); }
+  });
+});
+
+describe('tottenham crowd without decorative tiers', () => {
+  it('keeps its own roof and stands: no added rows, roofs, corners or silhouettes', () => {
+    const stadium = getStadium('tottenham');
+    expect(getStadiumAtmosphere('tottenham')!.visualStands).toEqual([]);
+    const extension = createDecorativeStands(stadium);
+    try {
+      expect(getDecorativeRoofs(stadium)).toEqual([]);
+      expect(extension.crowdPoints).toEqual([]);
+      expect(extension.cameraObstructions).toEqual([]);
+      expect(extension.geometry.getAttribute('position')).toBeUndefined();
     } finally { extension.geometry.dispose(); }
   });
 });

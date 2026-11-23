@@ -66,6 +66,8 @@ const configs: Readonly<Record<string, StadiumAtmosphereConfig>> = {
     { terraceId: 'near-left', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
     { terraceId: 'near-right', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
   ] },
+  // Fans fill the existing single-tier seats; no decorative tiers, so the continuous roof stays.
+  tottenham: { seed: 1882, staff, routes, gatherings, visualStands: [] },
   // An even three-tier bowl under one ring roof; the Clock End stays lower above the entrance.
   emirates: { seed: 1886, staff, routes, gatherings, visualStands: [
     { terraceId: 'far', tierCount: 3, addedRows: [5, 5], roofY: 32 },

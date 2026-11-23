@@ -225,10 +225,11 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   }
 
   const atmosphere = getStadiumAtmosphere(stadium.id);
-  const decorativeRoofs = atmosphere ? getDecorativeRoofs(stadium) : [];
+  const tiers = !!atmosphere?.visualStands.length;
+  const decorativeRoofs = tiers ? getDecorativeRoofs(stadium) : [];
   const farRoofY = decorativeRoofs.find(roof => roof.terraceId === 'far')?.y ?? (united ? 27 : theme.modern ? 35 : 23);
 
-  if (atmosphere) {
+  if (tiers) {
     // Keep the lower authored bowl intact. Only the visual tiers and their roofs
     // grow; near-side floors and roofs finish at z=22, leaving the city open.
     const addition = createDecorativeStands(stadium);

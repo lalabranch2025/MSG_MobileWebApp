@@ -18,7 +18,9 @@
 
 ## 경기일 활동
 
-토트넘은 아직 [경기일 경험](MATCHDAY-EXPERIENCE.md) 대상이 아니다. 광장의 팬 테이블과 수변 포토존 표식은 보이지만 직원 NPC, 공개 팬 모임, 팀 소품과 관중 연출은 없다. 이 기능을 켜려면 `shared/stadiumAtmosphere.ts`에 토트넘 설정을 추가해야 하며, 이때 장식 상층과 지붕 구성이 함께 바뀐다.
+토트넘도 다른 세 구장과 같은 [경기일 경험](MATCHDAY-EXPERIENCE.md)을 제공한다. 공개 팬 모임, 광장의 직원 NPC와 산책하는 팬, 가상 간식 전달, 공동 입장 응원, 수변 기념 관람권이 동작한다. 팀 소품은 남색·흰색의 응원 스카프와 줄무늬 깃발 두 가지이며 서버가 다른 소품을 거절한다.
+
+관중은 기존 4,782개 좌석의 절반(절약 설정 20%)에 앉는다. 다른 구장과 달리 장식 상층을 붙이지 않아(`visualStands: []`) 하나로 이어진 지붕과 경기장 외형이 그대로다. 관중·광장 팬은 흰 상의, 응원 때 드는 스카프와 이용자의 소품은 남색·흰색이다(`fanKitForStadium`). 실제 구매·주문·결제와 상점 실내는 없다.
 
 ## 구현과 확인
 
@@ -26,7 +28,8 @@
 | --- | --- |
 | `shared/tottenhamDistrict.ts` | 건물 배치와 위치 안내 문구, `enclosedApproach` |
 | `shared/stadiums.ts` | 토트넘에 도시 구역을 합치고 입구 건물 높이를 9.3m로 지정 |
+| `shared/stadiumAtmosphere.ts`, `shared/matchday.ts` | 장식 상층 없는 관중 설정, 경기일 대상·소품·팀 색 |
 | `client/src/world/stadiums/Tottenham.tsx` | 테마(입구 건물 색상표)와 도시 구역 장면 |
 | `client/src/world/stadiums/TottenhamDistrict*.ts(x)` | 도시 지형(정적 3개 배치)과 간판·문양 텍스처 |
 
-기존 좌석 수(4,782)와 입장 위치, 피치·공놀이 범위는 바뀌지 않았다. 검증 시나리오는 `tests/anfield-district.spec.ts`의 토트넘 광장 왕복과 `shared/anfieldDistrict.test.ts`의 공통 도시 구역 검사에 있다. 실행 결과는 [진행표](PROGRESS.md)에 기록한다.
+기존 좌석 수(4,782)와 입장 위치, 피치·공놀이 범위는 바뀌지 않았다. 검증 시나리오는 `tests/anfield-district.spec.ts`의 토트넘 광장 왕복, `tests/matchday.spec.ts`의 토트넘 스카프·관중 검사, `tests/stadium-crew.spec.ts`, `shared/anfieldDistrict.test.ts`·`atmosphereLayout.test.ts`·`server/matchday.test.ts`에 있다. 실행 결과는 [진행표](PROGRESS.md)에 기록한다.

@@ -18,6 +18,7 @@ import type { AtmospherePhase, AtmosphereQuality, StaffRole } from '../../../sha
 import StadiumAtmosphere from './atmosphere/StadiumAtmosphere';
 import { MatchdayPlaces } from './MatchdayPlaces';
 import type { Destination } from '../matchday/MatchdayHub';
+import { fanKitForStadium } from '../../../shared/matchday';
 
 interface WorldProps {
   stadium: StadiumDefinition;
@@ -105,6 +106,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     updateMovement(camera, delta);
   }, -2);
 
+  const kit = fanKitForStadium(stadium.id);
   return <>
     <CameraRig stadium={stadium} key={self?.id ?? 'preview'} pose={pose} joined={!!self} overview={overview} firstPerson={firstPerson}
       touchSensitivity={touchSensitivity} boardLookRequest={boardLookRequest}
@@ -120,7 +122,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
-    {players.map(player => <Avatar layout={stadium.layout} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
+    {players.map(player => <Avatar layout={stadium.layout} kit={kit} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
       hidden={firstPerson && !overview && player.id === selfId}
       bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
   </>;

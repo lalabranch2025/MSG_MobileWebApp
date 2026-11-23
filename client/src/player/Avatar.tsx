@@ -9,6 +9,7 @@ import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
 import { avatarGeometry, avatarMaterial } from './avatarGeometry';
 import './chatBubble.css';
 import { FanAccessories } from './FanAccessories';
+import type { FanKit } from '../../../shared/matchday';
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
 const labelHeight = 2.1;
@@ -49,10 +50,10 @@ export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, server
   return modelBaseY(seat, floorY) + eyeOffset + (seat ? 0 : jumpHeight(jumpAt, serverNow));
 }
 
-export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false }: {
+export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false, kit }: {
   layout: StadiumLayout;
   serverNow: () => number; player: Player; seat?: Seat; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
-  hidden?: boolean;
+  hidden?: boolean; kit?: Pick<FanKit, 'prop' | 'trim'>;
 }) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
@@ -137,7 +138,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
     </mesh>
     <group ref={body} rotation-y={initial.current.yaw}>
       <mesh geometry={geometry.body} material={avatarMaterial} castShadow />
-      <FanAccessories player={player}/>
+      <FanAccessories player={player} kit={kit}/>
       {([-1, 1] as const).map(side => <group key={side}>
         <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}>
           <mesh geometry={geometry.arm} material={avatarMaterial} castShadow />

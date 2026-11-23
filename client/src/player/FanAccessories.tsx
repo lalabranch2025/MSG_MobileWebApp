@@ -2,13 +2,21 @@ import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import { BoxGeometry, Group, MeshStandardMaterial, SphereGeometry } from 'three'
 import type { Player } from '../../../shared/protocol'
+import type { FanKit } from '../../../shared/matchday'
 
 const box = new BoxGeometry(1, 1, 1)
 const ball = new SphereGeometry(1, 8, 6)
-const materials = Object.fromEntries(Object.entries({ red: '#c8323e', cream: '#fff4cf', dark: '#302e31', pole: '#b9b5a8', gold: '#e6bb54' })
-  .map(([key, color]) => [key, new MeshStandardMaterial({ color, roughness: 0.8 })]))
+// Shared materials per colour; `red`/`cream` are the kit's main and trim colours.
+const cache = new Map<string, MeshStandardMaterial>()
+const material = (color: string) => {
+  if (!cache.has(color)) cache.set(color, new MeshStandardMaterial({ color, roughness: 0.8 }))
+  return cache.get(color)!
+}
+const RED_KIT = { prop: '#c8323e', trim: '#fff4cf' }
 
-export function FanAccessories({ player }: { player: Player }) {
+export function FanAccessories({ player, kit = RED_KIT }: { player: Player; kit?: Pick<FanKit, 'prop' | 'trim'> }) {
+  const materials = { red: material(kit.prop), cream: material(kit.trim), dark: material('#302e31'),
+    pole: material('#b9b5a8'), gold: material('#e6bb54') }
   const scarf = useRef<Group>(null)
   const flag = useRef<Group>(null)
   useFrame(({ clock }) => {

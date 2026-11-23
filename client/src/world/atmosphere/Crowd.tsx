@@ -4,6 +4,7 @@ import { Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, MeshStandard
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { ATMOSPHERE_BUDGETS, atmosphereHash, getStadiumAtmosphere, type AtmospherePhase } from '../../../../shared/stadiumAtmosphere';
+import { fanKitForStadium } from '../../../../shared/matchday';
 import { createStaticCrowdGeometry, getDecorativeCrowdPoints } from '../stadiums/decorativeStands';
 import { addFadeAttribute, createFadeMaterial, stepFade } from './ditherFade';
 import { readMatchReaction } from './matchReaction';
@@ -24,6 +25,7 @@ const HEAD_Y = 1.2;
 export default function Crowd({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow }: Props) {
   const seed = getStadiumAtmosphere(stadium.id)?.seed ?? 0;
   const celebration = stadium.id === 'old-trafford' ? 'flag' : 'scarf';
+  const kit = fanKitForStadium(stadium.id);
   // Every populated point keeps its fan for the whole visit; only detail changes with distance.
   const crowd = useMemo(() => {
     const seats: CrowdSlot[] = stadium.layout.seats.filter(seat => seat.terraceId).map(seat => ({
@@ -41,10 +43,10 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
   }, [stadium, seed]);
   const nearCapacity = ATMOSPHERE_BUDGETS.base.near, farCapacity = Math.max(1, crowd.points.length);
   const geometry = useMemo(() => {
-    const seated = createFanGeometry(true), cheering = createFanGeometry(true, '#b33241', true, false, celebration);
-    const distant = createFanGeometry(true, '#b33241', false, true), distantCheering = createFanGeometry(true, '#b33241', true, true, celebration);
+    const seated = createFanGeometry(true, kit.shirt), cheering = createFanGeometry(true, kit.shirt, true, false, celebration, kit.scarf);
+    const distant = createFanGeometry(true, kit.shirt, false, true), distantCheering = createFanGeometry(true, kit.shirt, true, true, celebration, kit.scarf);
     return [seated, cheering, distant, distantCheering];
-  }, [celebration]);
+  }, [celebration, kit]);
   const fades = useMemo(() => geometry.map((item, index) => addFadeAttribute(item, index < 2 ? nearCapacity : farCapacity)),
     [geometry, nearCapacity, farCapacity]);
   const material = useMemo(() => createFadeMaterial(0.95), []);
@@ -187,7 +189,9 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
     }
   });
   return <group ref={root} name="stadium-crowd" userData={info}>
-    <mesh geometry={staticCrowd} material={staticMaterial} raycast={noNpcRaycast} name="distant-crowd-silhouettes"/>
+    {/* Grounds without decorative tiers (Tottenham) have no distant silhouettes to draw. */}
+    {staticCrowd.getAttribute('position').count > 0 &&
+      <mesh geometry={staticCrowd} material={staticMaterial} raycast={noNpcRaycast} name="distant-crowd-silhouettes"/>}
     {geometry.map((item, index) => <instancedMesh key={`${stadium.id}-${index}`} ref={mesh => { meshes.current[index] = mesh; }}
       args={[item, material, index < 2 ? nearCapacity : farCapacity]}
       name={index < 2 ? 'near-crowd' : 'far-crowd'} frustumCulled={false} raycast={noNpcRaycast}/>)}

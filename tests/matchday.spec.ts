@@ -8,7 +8,7 @@ const hub = (page: Page) => page.getByRole('region', { name: '경기일 팬 광�
 const self = (page: Page) => page.locator('[data-self="true"]')
 const peer = (page: Page, nickname: string) => page.locator('[data-self="false"]').filter({ hasText: nickname })
 
-for (const stadium of ['anfield', 'old-trafford', 'emirates']) test(`${stadium}: 전경 전환 중 안내 표식이 화면을 덮지 않는다`, async ({ page }) => {
+for (const stadium of ['anfield', 'old-trafford', 'emirates', 'tottenham']) test(`${stadium}: 전경 전환 중 안내 표식이 화면을 덮지 않는다`, async ({ page }) => {
   await entry(page, '전경확인팬', stadium)
   await page.getByRole('button', { name: '바로 관람', exact: true }).click()
   await entered(page)
@@ -222,6 +222,26 @@ test('안필드: 스카프와 간식을 공유하고 실제 수변 사진이 담
     await expect(page.getByRole('img', { name: /안필드.*경기일 사진 포함/ })).toBeVisible()
     expect(errors).toEqual([])
   } finally { await other.close() }
+})
+
+test('토트넘: 광장 직원에게 남색 스카프를 받고 관중이 채워진 경기장으로 돌아간다', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await entry(page, '토트넘스카프팬', 'tottenham')
+  await page.getByRole('button', { name: '라운지 입장', exact: true }).click()
+  const actor = await entered(page)
+  await expect.poll(async () => Number(await page.locator('canvas').getAttribute('data-crowd-populated'))).toBeGreaterThan(1000)
+  await cityEntry(page, actor)
+  await walkToPoint(page, actor, { x: centreX, z: 54 }, true)
+  await walkToPoint(page, actor, { x: 16, z: 54 }, true)
+  const workshop = await openPlace(page, '팬 제작소')
+  await expect(workshop.getByRole('button', { name: /^체크 깃발/ })).toHaveCount(0)
+  await workshop.getByRole('button', { name: /^응원 스카프/ }).click()
+  await expect(actor).toHaveAttribute('data-equipment', 'scarf')
+  await closePlace(page)
+  await page.locator('.world-card').screenshot({ path: info.outputPath('tottenham-fan-scarf.png') })
+  expect(errors).toEqual([])
 })
 
 test('올드 트래퍼드: 팬 제작소의 깃발로 입장 의식에 참여하고 집중 관람으로 돌아간다', async ({ page }, info) => {
