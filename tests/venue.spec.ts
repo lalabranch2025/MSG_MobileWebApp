@@ -34,6 +34,29 @@ async function enter(page: Page, name: string, roomId: string) {
   return actor
 }
 
+// Camera diagnostics are measured from the rendered camera, never set by the test.
+async function expectCameraInsideRoom(page: Page) {
+  const { room, ceilingY } = layout.indoor!
+  await expect.poll(async () => {
+    const canvas = page.locator('canvas')
+    const [x, y, z] = await Promise.all(['data-camera-x', 'data-camera-y', 'data-camera-z']
+      .map(async name => Number(await canvas.getAttribute(name))))
+    return x > room.minX && x < room.maxX && z > room.minZ && z < room.maxZ && y > 0.3 && y < ceilingY
+  }).toBe(true)
+}
+
+// Swing the chase camera half a turn with a real mouse drag (0.006 rad per pixel).
+async function turnCamera(page: Page, radians: number) {
+  const box = (await page.locator('canvas').boundingBox())!
+  const total = radians / 0.006, portions = Math.ceil(Math.abs(total) / (box.width * 0.3))
+  const x = box.x + box.width / 2, y = box.y + box.height * 0.42
+  for (let i = 0; i < portions; i++) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    try { await page.mouse.move(x - total / portions, y, { steps: 3 }) } finally { await page.mouse.up() }
+  }
+}
+
 async function screenshot(page: Page, filename: string) {
   await mkdir(screenshots, { recursive: true })
   await page.locator('.world-card').screenshot({ path: resolve(screenshots, filename) })
@@ -53,7 +76,14 @@ test('치킨집: 초대한 두 팬이 벽 화면으로 고른 경기를 보고 �
     await expect(remote).toHaveAttribute('data-z', /\d/)
     const start = await actorPosition(actor)
     expect(layout.insideTunnel(start.x, start.z)).toBe(false)
-    expect(start.z).toBeGreaterThan(-2)
+    expect(Math.abs(start.x - layout.indoor!.door.x)).toBeLessThan(0.5)
+    expect(start.z).toBeLessThan(layout.indoor!.room.maxZ - 1.5)
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'follow')
+    await expectCameraInsideRoom(page)
+    await turnCamera(page, Math.PI)
+    await expectCameraInsideRoom(page)
+    await screenshot(page, 'third-person-toward-door.png')
+    await turnCamera(page, -Math.PI)
 
     // Only the chicken shop scene module is loaded for the invited room.
     const loaded = await page.evaluate(() => performance.getEntriesByType('resource')
@@ -99,9 +129,13 @@ test('치킨집: 초대한 두 팬이 벽 화면으로 고른 경기를 보고 �
 
     await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).click()
     await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'follow')
+    await expectCameraInsideRoom(page)
     await screenshot(page, 'third-person-seated.png')
     await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
     await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'overview')
+    // The cutaway overview frames the room and keeps the wall screen in view.
+    await expect(page.locator('canvas')).toHaveAttribute('data-board-visible', 'true')
+    await expect(actor).toBeInViewport()
     await screenshot(page, 'overview.png')
     expect(errors).toEqual([])
   } finally { await other.close() }

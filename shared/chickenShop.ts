@@ -27,6 +27,7 @@ export const CHICKEN_SHOP: IndoorSpec = {
   ],
   directArea: { minX: -3.6, maxX: -2.4, minZ: -8, maxZ: -4 },
   defaultLabel: '치킨집 홀',
+  cameraArm: 0.65,
 };
 
 export const CHICKEN_SHOP_LAYOUT = venueLayout(CHICKEN_SHOP);

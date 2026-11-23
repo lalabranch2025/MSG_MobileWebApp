@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
-import { Group, OrthographicCamera } from 'three';
+import { DoubleSide, Group, OrthographicCamera } from 'three';
 import type { IndoorSpec } from '../../../../shared/venues';
 
 export interface VenueColors { floor: string; wall: string; ceiling: string; trim: string; light: string }
@@ -47,6 +47,14 @@ export default function VenueShell({ spec, colors }: { spec: IndoorSpec; colors:
       <Slab x={(doorRight + outerMaxX) / 2} y={ceilingY / 2} z={southZ} width={outerMaxX - doorRight} height={ceilingY} depth={wall} color={colors.wall}/>
       <Slab x={door.x} y={(door.height + ceilingY) / 2} z={southZ} width={door.width} height={ceilingY - door.height} depth={wall} color={colors.wall}/>
       <Slab x={door.x} y={door.height + 0.04} z={southZ} width={door.width + 0.16} height={0.08} depth={wall + 0.06} color={colors.trim}/>
+      {!spec.doorOpen && <group name="venue-door">
+        {[-1, 1].map(side => <Slab key={side} x={door.x + side * (door.width / 2 - 0.04)} y={door.height / 2} z={southZ} width={0.08} height={door.height} depth={0.06} color={colors.trim}/>)}
+        <Slab x={door.x} y={1.0} z={southZ} width={door.width - 0.08} height={0.06} depth={0.06} color={colors.trim}/>
+        <mesh position={[door.x, door.height / 2, southZ]}>
+          <planeGeometry args={[door.width - 0.08, door.height]}/>
+          <meshStandardMaterial color="#9fb6c2" transparent opacity={0.35} depthWrite={false} side={DoubleSide}/>
+        </mesh>
+      </group>}
     </group>
     <group name="venue-ceiling" ref={register(2)}>
       <Slab x={cx} y={ceilingY + 0.05} z={cz} width={width + wall * 2} height={0.1} depth={depth + wall * 2} color={colors.ceiling}/>

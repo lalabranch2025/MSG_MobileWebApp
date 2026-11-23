@@ -28,6 +28,10 @@ export interface IndoorSpec {
   /** Open floor beside the first tables where "바로 관람" places guests. */
   directArea: VenueRect;
   defaultLabel: string;
+  /** Chase-camera arm as a share of the stadium arm; small rooms need a shorter one. */
+  cameraArm?: number;
+  /** Until an outdoor area exists the glass door stays shut for walking and the camera. */
+  doorOpen?: boolean;
 }
 export interface VenueOverview {
   focus: { x: number; y: number; z: number };
@@ -79,14 +83,16 @@ export function venueLayout(spec: IndoorSpec): StadiumLayout {
   // Walls are the edge of the walkable floor, inset by the avatar radius.
   const floor = { minX: room.minX + PLAYER_RADIUS, maxX: room.maxX - PLAYER_RADIUS,
     minZ: room.minZ + PLAYER_RADIUS, maxZ: room.maxZ - PLAYER_RADIUS };
+  // The door leaf sits in the middle of the wall; a shut door leaves only its recess walkable.
   const doorway = { minX: door.x - door.width / 2 + PLAYER_RADIUS, maxX: door.x + door.width / 2 - PLAYER_RADIUS,
-    minZ: floor.maxZ, maxZ: room.maxZ + wall / 2 };
+    minZ: floor.maxZ, maxZ: room.maxZ + wall / 2 - (spec.doorOpen ? 0 : PLAYER_RADIUS) };
   const insideTunnel = (x: number, z: number) =>
     Math.abs(x - door.x) <= door.width / 2 && z >= room.maxZ - 0.8 && z <= room.maxZ + wall;
   const lanes = [-0.4, 0.4];
   const spawnPosition = (index: number) => {
     const slot = Math.abs(index % 8);
-    return { x: door.x + lanes[slot % 2], z: room.maxZ - 1 - Math.floor(slot / 2) * 0.8 };
+    // Start a few steps inside so the chase camera has room behind the avatar.
+    return { x: door.x + lanes[slot % 2], z: room.maxZ - 2 - Math.floor(slot / 2) * 0.8 };
   };
   const area = spec.directArea;
   const columns = Math.max(1, Math.floor((area.maxX - area.minX) / 1.2) + 1);

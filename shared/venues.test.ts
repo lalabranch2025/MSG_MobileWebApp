@@ -74,13 +74,13 @@ describe('chicken shop layout', () => {
     }
   });
 
-  it('stops at the walls and lets the door open into its frame only', () => {
+  it('stops at the walls and at the shut glass door', () => {
     const limits = [
       { from: { x: doorAisleX, z: screenFrontZ }, dx: 0, dz: -5, check: (p: Point) => p.z >= room.minZ + PLAYER_RADIUS - 1e-9 },
       { from: { x: westX, z: crossZ }, dx: -5, dz: 0, check: (p: Point) => p.x >= room.minX + PLAYER_RADIUS - 1e-9 },
       { from: { x: eastX, z: screenFrontZ }, dx: 5, dz: 0, check: (p: Point) => p.x <= room.maxX - PLAYER_RADIUS + 1e-9 },
       { from: { x: westX, z: -0.6 }, dx: 0, dz: 5, check: (p: Point) => p.z <= room.maxZ - PLAYER_RADIUS + 1e-9 },
-      { from: { x: doorAisleX, z: -1 }, dx: 0, dz: 5, check: (p: Point) => p.z <= room.maxZ + CHICKEN_SHOP.wall / 2 + 1e-9 },
+      { from: { x: doorAisleX, z: -1 }, dx: 0, dz: 5, check: (p: Point) => p.z <= room.maxZ + CHICKEN_SHOP.wall / 2 - PLAYER_RADIUS + 1e-9 },
     ];
     for (const { from, dx, dz, check } of limits) {
       expect(isWalkable(from.x, from.z, layout)).toBe(true);
@@ -88,8 +88,11 @@ describe('chicken shop layout', () => {
       expect(check(stopped)).toBe(true);
       expect(isWalkable(stopped.x, stopped.z, layout)).toBe(true);
     }
-    expect(isWalkable(door.x, room.maxZ, layout)).toBe(true);
-    expect(layout.insideTunnel(door.x, room.maxZ)).toBe(true);
+    // The glass door is shut until an outdoor area exists: its recess is walkable, the leaf is not.
+    expect(CHICKEN_SHOP.doorOpen).toBeFalsy();
+    expect(isWalkable(door.x, room.maxZ - PLAYER_RADIUS + 0.05, layout)).toBe(true);
+    expect(isWalkable(door.x, room.maxZ, layout)).toBe(false);
+    expect(layout.insideTunnel(door.x, room.maxZ - 0.3)).toBe(true);
     for (const jamb of [door.x - door.width / 2, door.x + door.width / 2]) {
       expect(isWalkable(jamb, room.maxZ, layout)).toBe(false);
     }
