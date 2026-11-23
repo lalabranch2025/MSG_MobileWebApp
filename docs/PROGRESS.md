@@ -278,3 +278,9 @@ Windows·Chromium 1248에서 TypeScript·운영 빌드, Vitest **127/127건**(�
 - 안필드 외관은 공통 모듈로 옮긴 뒤에도 같은 모습이다(같은 시점 캡처 비교).
 
 Windows·Chromium 1248에서 TypeScript·운영 빌드, Vitest **132/132건**(세 도시 구역과 토트넘의 입구 건물 검사), Playwright `anfield-district`·`old-trafford`·`emirates`·`plaza`·`stadiums`·`stadium-loading`·`camera` **19/19건**이 통과했다. 전체 Playwright, 성능 측정, 실물 휴대폰은 실행하지 않았다(미검증).
+
+## 2026-11-23 · 토트넘 하이 로드 광장
+
+토트넘에도 게이트 뒤 도시 광장을 붙였다([토트넘 광장](TOTTENHAM.md)). 터널이 광장 앞까지 이어지고 `TOTTENHAM HOTSPUR` 게이트를 지나 하이 로드 팬 광장, 리 밸리 수변으로 걸어간다. 소재는 [도시 상징 보고서](../../reports/EPL%20경기장%20도시%20상징.md)의 토트넘 항목(Bruce Castle 벽돌 탑, 지역 시장, Markfield 빔 엔진, Tottenham Cake)과 런던 원경을 따랐다. 앞 단계에서 터널 끝을 막았던 `tunnel-end` 건물은 없앴고, 입구 블록은 단층 관중석에 맞춰 9.3m를 유지한다. 경기일 활동(직원 NPC·공개 모임·관중 연출)은 켜지 않았다.
+
+Windows·Chromium 1248에서 TypeScript·운영 빌드, Vitest **137/137건**(공통 도시 구역·입구 건물 검사에 토트넘 추가), Playwright 19건을 실행했다. 다른 작업 공간이 4317 포트로 전체 Playwright를 돌리던 중이라 4327 포트 임시 설정으로 실행했고, 16건 통과·3건 실패였다. 실패는 안필드·에미레이츠·올드 트래퍼드의 두 브라우저 왕복에서 달리기 정지 위치가 1.8~2.0m 넘어간 것으로, 그 실행이 끝난 뒤 같은 3건을 다시 돌려 **3/3건 통과**했다(동시 부하에 따른 입력 지연으로 판단). 토트넘 광장 왕복 검사는 첫 실행에서 통과했다. 전체 Playwright, 성능 측정, 실물 휴대폰은 실행하지 않았다(미검증).

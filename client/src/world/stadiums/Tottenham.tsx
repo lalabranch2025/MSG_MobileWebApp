@@ -1,11 +1,12 @@
 import type { LoungeProps } from '../Lounge';
 import ClubStadium from './ClubStadium';
+import TottenhamDistrict from './TottenhamDistrict';
 import type { StadiumTheme } from './geometry';
 
 const theme: StadiumTheme = {
   modern: true, primary: '#263b59', secondary: '#ecf1f3', wall: '#d4dbdf',
   club: 'TOTTENHAM HOTSPUR', stand: 'SOUTH STAND', entrance: 'TO DARE IS TO DO',
-  // White panels with a navy band; the tunnel ends at lit doors since there is no square.
+  // White panels with a navy band, like the stadium's own cladding.
   facade: {
     body: '#d2d9dd', pier: '#e6ebee', plinth: '#98a3ab', coping: '#f1f4f5', course: '#bfc9cf',
     accent: '#263b59', frame: '#22303f', mullion: '#4b5b69',
@@ -15,5 +16,5 @@ const theme: StadiumTheme = {
 };
 
 export default function Tottenham(props: LoungeProps) {
-  return <ClubStadium {...props} theme={theme}/>;
+  return <><ClubStadium {...props} theme={theme}/><TottenhamDistrict/></>;
 }

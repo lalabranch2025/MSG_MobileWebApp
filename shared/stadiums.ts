@@ -9,6 +9,7 @@ import { ANFIELD_DISTRICT } from './anfieldDistrict.js';
 import { FAN_TABLE } from './matchdayPlaces.js';
 import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
 import { LONDON_DISTRICT } from './londonDistrict.js';
+import { TOTTENHAM_DISTRICT } from './tottenhamDistrict.js';
 import { insideCityDistrict, type CityDistrict, type DistrictSolid } from './cityDistrict.js';
 import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace, type TerraceStyle } from './terraces.js';
 
@@ -194,10 +195,9 @@ const ENTRANCE_FRONT_Z = 25;
  * the apron (z <= 4), the tunnel's outer walls and the square's front (z = 25).
  * Outer blocks wrap the stand ends and backs; low podiums flank the tunnel so
  * the view beyond the entrance stays open from the pitch. `tower` matches the
- * near stands: 18 m reaches the back walls of their upper tiers. Without a square
- * the tunnel ends at its own back, closed by a block of the same height.
+ * near stands: 18 m reaches the back walls of their upper tiers.
  */
-function entranceBuildings(layout: StadiumLayout, tower: number, tunnelOpen: boolean): DistrictSolid[] {
+function entranceBuildings(layout: StadiumLayout, tower: number): DistrictSolid[] {
   const { tunnel } = layout, gap = 0.05, front = ENTRANCE_FRONT_Z;
   const left = layout.terraces!.find(terrace => terrace.id === 'near-left')!;
   const right = layout.terraces!.find(terrace => terrace.id === 'near-right')!;
@@ -217,8 +217,6 @@ function entranceBuildings(layout: StadiumLayout, tower: number, tunnelOpen: boo
     block('entrance-right', tunnel.x + podiumReach, right.x - right.width / 2, deck, front, tower),
     block('podium-left', tunnel.x - podiumReach, tunnel.x - tunnel.width / 2, deck, front, podium),
     block('podium-right', tunnel.x + tunnel.width / 2, tunnel.x + podiumReach, deck, front, podium),
-    ...tunnelOpen ? [] : [block('tunnel-end', tunnel.x - tunnel.width / 2, tunnel.x + tunnel.width / 2,
-      tunnel.backZ, front, tunnel.ceiling + 0.24)],
   ];
 }
 
@@ -229,7 +227,8 @@ function withEntranceBuildings(layout: StadiumLayout, buildings: DistrictSolid[]
   return { ...layout, entranceBuildings: buildings, obstacles: [...layout.obstacles, ...buildings.map(solidObstacle)] };
 }
 
-function withCityDistrict(layout: StadiumLayout, district: CityDistrict): StadiumLayout {
+// Near stands with a decorative upper tier get 18 m end towers; single-tier stands keep 9.3 m.
+function withCityDistrict(layout: StadiumLayout, district: CityDistrict, tower = 18): StadiumLayout {
   const { square } = district;
   // An enclosed approach is the stadium tunnel itself, carried on to the square.
   const tunnel = district.enclosedApproach ? { ...layout.tunnel, backZ: ENTRANCE_FRONT_Z } : layout.tunnel;
@@ -246,12 +245,7 @@ function withCityDistrict(layout: StadiumLayout, district: CityDistrict): Stadiu
     obstacles: [...layout.obstacles, ...tunnelWalls, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2],
       ...[...district.buildings, ...district.barriers].map(solidObstacle)],
   };
-  return district.enclosedApproach ? withEntranceBuildings(joined, entranceBuildings(joined, 18, true)) : joined;
-}
-
-function withClosedEntrance(layout: StadiumLayout): StadiumLayout {
-  // Single-tier near stands: every block stays at the height of the stand backs.
-  return withEntranceBuildings(layout, entranceBuildings(layout, 9.3, false));
+  return district.enclosedApproach ? withEntranceBuildings(joined, entranceBuildings(joined, tower)) : joined;
 }
 
 export const STADIUMS: readonly StadiumDefinition[] = [
@@ -260,7 +254,7 @@ export const STADIUMS: readonly StadiumDefinition[] = [
   { id: 'anfield', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
     pitch: { length: 101, width: 68 }, layout: withCityDistrict(clubLayout('anfield', 101, 68), ANFIELD_DISTRICT) },
   { id: 'tottenham', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
-    pitch: { length: 105, width: 68 }, layout: withClosedEntrance(clubLayout('tottenham', 105, 68)) },
+    pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('tottenham', 105, 68), TOTTENHAM_DISTRICT, 9.3) },
   { id: 'old-trafford', name: '올드 트래퍼드', clubId: 'manchester-united', matchId: 'old-trafford-demo',
     pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('old-trafford', 105, 68), MANCHESTER_DISTRICT) },
   { id: 'emirates', name: '에미레이츠 스타디움', clubId: 'arsenal', matchId: 'emirates-demo',

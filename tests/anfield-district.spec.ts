@@ -216,16 +216,27 @@ test('안필드: 모바일 스틱으로 뒤편 광장과 수변에 도착하고 
   } finally { await context.close() }
 })
 
-test('토트넘: 안필드 도시 확장이 기존 터널 뒤 이동 경계를 바꾸지 않는다', async ({ page }) => {
-  const actor = await enter(page, '토트넘경계팬', '/', 'tottenham')
-  await page.keyboard.down('KeyS')
-  try {
-    await expect.poll(async () => (await actorPosition(actor)).z).toBeGreaterThan(12.7)
-    await page.waitForTimeout(600)
-    const stopped = await actorPosition(actor)
-    expect(stopped.z).toBeLessThan(13.4)
-    await page.waitForTimeout(500)
-    expect(Math.abs((await actorPosition(actor)).z - stopped.z)).toBeLessThan(0.03)
-  } finally { await page.keyboard.up('KeyS') }
-  await expect(page.locator('.world-card > .preview-tag')).toHaveText('선수 입장 터널')
+test('토트넘: 터널을 지나 하이 로드 광장과 리 밸리 수변을 걷고 경기장으로 돌아온다', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  const actor = await enter(page, '하이로드팬', '/', 'tottenham')
+  await firstPerson(page)
+  const tag = page.locator('.world-card > .preview-tag')
+  await walkToPoint(page, actor, { x: centreX, z: 20 }, true)
+  await expect(tag).toHaveText('토트넘 광장 연결로')
+  await walkToPoint(page, actor, { x: centreX, z: 40 }, true)
+  await expect(tag).toHaveText('하이 로드 팬 광장')
+  await walkToPoint(page, actor, { x: -16, z: 36 }, true)
+  await expect(tag).toHaveText('하이 로드 상점가')
+  await walkToPoint(page, actor, { x: 16, z: 40 }, true)
+  await expect(tag).toHaveText('그린 마켓 골목')
+  await walkToPoint(page, actor, { x: centreX, z: 40 }, true)
+  await walkToPoint(page, actor, { x: centreX, z: 63 }, true)
+  await expect(tag).toHaveText('리 밸리 수변 산책로')
+  await screenshot(page, 'tottenham-lee-valley.png')
+  await walkToPoint(page, actor, { x: centreX, z: 27 }, true)
+  await walkToPoint(page, actor, { x: centreX, z: 10 }, true)
+  await expect(tag).toHaveText('선수 입장 터널')
+  expect(errors).toEqual([])
 })
