@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { getStadium } from '../shared/stadiums'
 import { getStadiumAtmosphere } from '../shared/stadiumAtmosphere'
-import { populateCrowd } from '../client/src/world/atmosphere/npcVisibility'
+import { populateCrowd, type CrowdSlot } from '../client/src/world/atmosphere/npcVisibility'
+import { crowdDensity } from '../client/src/world/atmosphere/crowdOutfits'
 import { chairOnScreen, lookAt, walkToPoint } from './world-helpers'
 
 const anfield = getStadium('anfield')
@@ -21,7 +22,8 @@ const canvasNumber = (page: Page, key: string) => async () => Number(await page.
 test('앉은 좌석의 관중만 비고 이웃 관중은 남으며, 일어나 멀어지면 그 관중이 돌아온다', async ({ page, browser, baseURL }) => {
   // Pick a populated front-row chair beside the entrance aisle where direct entry arrives.
   const seat = ['12', '11', '10', '9', '8', '16', '17', '18'].map(column => anfield.layout.seatById.get('bowl-near-left-0-' + column)!)
-    .find(chair => populateCrowd([{ id: chair.id, seatId: chair.id, x: chair.x, y: 0, z: chair.z, yaw: chair.yaw }], seed, false).length)!
+    .find(chair => populateCrowd([{ id: chair.id, seatId: chair.id, x: chair.x, y: 0, z: chair.z, yaw: chair.yaw }], seed, false,
+      (point: CrowdSlot) => crowdDensity(point, anfield)).length)!
   expect(seat).toBeTruthy()
   const other = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
   try {
@@ -32,7 +34,10 @@ test('앉은 좌석의 관중만 비고 이웃 관중은 남으며, 일어나 �
       await expect.poll(canvasNumber(viewer, 'crew-count')).toBe(30)
       await expect.poll(canvasNumber(viewer, 'crowd-populated')).toBeGreaterThan(2000)
       await expect.poll(canvasNumber(viewer, 'crowd-held')).toBe(0)
+      // The away block beside the entrance holds the visiting supporters.
+      await expect.poll(canvasNumber(viewer, 'crowd-away')).toBeGreaterThan(50)
     }
+    expect(await canvasNumber(page, 'crowd-populated')()).toBe(await canvasNumber(friend, 'crowd-populated')())
     const populated = await canvasNumber(page, 'crowd-populated')()
 
     await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()

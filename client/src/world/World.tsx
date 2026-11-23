@@ -90,6 +90,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
         gl.domElement.dataset.crowdReaction = String(crowd?.userData.reaction ?? 'ambient');
         gl.domElement.dataset.crowdPopulated = String(crowd?.userData.populated ?? 0);
         gl.domElement.dataset.crowdHeld = String(crowd?.userData.heldSeats ?? 0);
+        gl.domElement.dataset.crowdAway = String(crowd?.userData.awayFans ?? 0);
         const crew = scene.getObjectByName('stadium-crew');
         gl.domElement.dataset.crewCount = String(crew?.userData.crewCount ?? 0);
         gl.domElement.dataset.crewVisible = String(crew?.userData.visibleCount ?? 0);
