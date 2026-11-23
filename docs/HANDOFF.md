@@ -4,7 +4,8 @@
 
 ## 어디서 이어갈지
 
-- 2026-11-23 기준 로컬 브랜치는 `feature/emirates-stadium`이다. `feature/matchday-experience`(경기일 활동·NPC) 위에서 아스널 에미레이츠와 런던 이슬링턴 광장을 추가했다. [에미레이츠 안내](EMIRATES.md), [경기일 경험](MATCHDAY-EXPERIENCE.md). 두 브랜치 모두 `main`에 병합·push하지 않았다.
+- 다음 작업은 치킨집·펍 집관 장소의 1단계 공통 기반이다. 설계는 [VENUE-FOUNDATION](VENUE-FOUNDATION.md), 브랜치는 `feature/venue-foundation`(에미레이츠 커밋 위). 설계서 6장의 하위 단계 1부터 구현한다. 술 표현은 넣지 않기로 결정했다.
+- 에미레이츠 작업 브랜치는 `feature/emirates-stadium`이다. `feature/matchday-experience`(경기일 활동·NPC) 위에서 아스널 에미레이츠와 런던 이슬링턴 광장을 추가했다. [에미레이츠 안내](EMIRATES.md), [경기일 경험](MATCHDAY-EXPERIENCE.md). 두 브랜치 모두 `main`에 병합·push하지 않았다.
 - 새 구장을 추가할 때는 에미레이츠 커밋을 본보기로 삼는다. 구단(`shared/clubs.ts`)·스탠드 이름(`shared/terraces.ts`)·도시 배치(`shared/<city>District.ts`)·구장(`shared/stadiums.ts`)·경기(`shared/match.ts`)·연출과 경기일(`shared/stadiumAtmosphere.ts`, `shared/matchday.ts`)·장면 모듈(`client/src/world/stadiums/`, `Lounge.tsx`)·영상(`scripts/build-match.py`)·미리보기 이미지·테스트 목록 순서다.
 - 이전 성능 작업은 [성능 결과](PERFORMANCE.md), [Docker 실행](DEPLOYMENT.md#docker-운영-이미지)을 따른다. 실기기에서 음성을 확인할 때는 두 기기가 신뢰하는 HTTPS 주소를 사용한다. [음성 테스트](DEPLOYMENT.md#근거리-음성-테스트)
 - 새 창에서 `git status -sb`와 `git log -3 --oneline`으로 현재 작업을 확인한다. 구조 정리 전 로컬 `main`은 `94167ad`였다. `docs/SANSA-ANALYSIS.md`는 별도의 미추적 참고 문서다.
