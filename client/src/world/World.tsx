@@ -105,7 +105,9 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
       touchSensitivity={touchSensitivity} boardLookRequest={boardLookRequest}
       watching={watching} orbitHeading={orbitHeading} seat={seat} jumpAt={self?.jumpAt ?? null} serverNow={serverNow} />
     <color attach="background" args={['#101d32']} />
-    <fog attach="fog" args={['#152941', stadium.id === 'north-end' ? 29 : 175, stadium.id === 'north-end' ? 78 : 440]} />
+    {/* Small places get short fog so distant background never shows through the indoor walls. */}
+    <fog attach="fog" args={['#152941', stadium.id === 'north-end' ? 29 : stadium.kind === 'venue' ? 40 : 175,
+      stadium.id === 'north-end' ? 78 : stadium.kind === 'venue' ? 140 : 440]} />
     <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />

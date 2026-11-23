@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
 // Exercise the compiled app and Socket.IO together on an isolated local port.
-const port = 4317
+// E2E_PORT lets a second worktree run its suite at the same time.
+const port = Number(process.env.E2E_PORT) || 4317
 const baseURL = 'http://127.0.0.1:' + port
 export default defineConfig({
   testDir: './tests',

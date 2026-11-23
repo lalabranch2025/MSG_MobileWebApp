@@ -9,6 +9,7 @@ const Anfield = lazy(() => import('./stadiums/Anfield'));
 const Tottenham = lazy(() => import('./stadiums/Tottenham'));
 const OldTrafford = lazy(() => import('./stadiums/OldTrafford'));
 const Emirates = lazy(() => import('./stadiums/Emirates'));
+const ChickenShop = lazy(() => import('./venues/ChickenShop'));
 
 export interface LoungeProps {
   video: HTMLVideoElement | null;
@@ -32,6 +33,7 @@ export default function Lounge(props: LoungeProps) {
   const Scene = props.stadium.id === 'anfield' ? Anfield
     : props.stadium.id === 'tottenham' ? Tottenham
     : props.stadium.id === 'old-trafford' ? OldTrafford
-    : props.stadium.id === 'emirates' ? Emirates : LegacyLounge;
+    : props.stadium.id === 'emirates' ? Emirates
+    : props.stadium.id === 'chicken-shop' ? ChickenShop : LegacyLounge;
   return <Suspense fallback={null}><Scene {...props}/><Ready key={props.stadium.id} onReady={props.onReady}/></Suspense>;
 }

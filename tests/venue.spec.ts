@@ -1,0 +1,108 @@
+import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { io } from 'socket.io-client'
+import { expect, test, type Page } from '@playwright/test'
+import type { WatchRoom } from '../shared/protocol'
+import { getStadium } from '../shared/stadiums'
+import { actorPosition, chairOnScreen, lookAt, walkToPoint } from './world-helpers'
+
+const venue = getStadium('chicken-shop')
+const layout = venue.layout
+const screenshots = resolve('.cache/venue')
+
+// The lobby offers venues from a later step; create the room the way a client would.
+async function createVenueRoom(baseURL: string, matchId: string) {
+  const socket = io(baseURL, { transports: ['websocket'], forceNew: true, reconnection: false })
+  try {
+    return await new Promise<WatchRoom>((done, fail) => {
+      socket.once('joined', (_self, _key, room) => done(room))
+      socket.once('notice', reason => fail(new Error(reason)))
+      socket.once('connect_error', fail)
+      socket.emit('join', { nickname: '방장', stadiumId: venue.id, matchId })
+    })
+  } finally { socket.disconnect() }
+}
+
+async function enter(page: Page, name: string, roomId: string) {
+  await page.goto('/?room=' + roomId)
+  await expect(page.locator('.invite-stadium')).toHaveText(venue.name)
+  await page.getByLabel('닉네임', { exact: true }).fill(name)
+  await page.getByRole('button', { name: '라운지 입장', exact: true }).click()
+  const actor = page.locator('[data-self="true"]')
+  await expect(actor).toHaveText(name)
+  await expect(page.locator('[data-stadium-id]')).toHaveAttribute('data-stadium-id', venue.id)
+  return actor
+}
+
+async function screenshot(page: Page, filename: string) {
+  await mkdir(screenshots, { recursive: true })
+  await page.locator('.world-card').screenshot({ path: resolve(screenshots, filename) })
+}
+
+test('치킨집: 초대한 두 팬이 벽 화면으로 고른 경기를 보고 같은 테이블 의자를 나눠 앉는다', async ({ page, browser, baseURL }) => {
+  test.setTimeout(150_000)
+  const room = await createVenueRoom(baseURL!, 'emirates-demo')
+  const other = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+  const errors: string[] = []
+  try {
+    const friend = await other.newPage()
+    for (const tab of [page, friend]) tab.on('pageerror', error => errors.push(error.message))
+    const actor = await enter(page, '치킨집팬', room.id)
+    const companion = await enter(friend, '치킨집동행', room.id)
+    const remote = friend.locator('[data-self="false"]').filter({ hasText: '치킨집팬' })
+    await expect(remote).toHaveAttribute('data-z', /\d/)
+    const start = await actorPosition(actor)
+    expect(layout.insideTunnel(start.x, start.z)).toBe(false)
+    expect(start.z).toBeGreaterThan(-2)
+
+    // Only the chicken shop scene module is loaded for the invited room.
+    const loaded = await page.evaluate(() => performance.getEntriesByType('resource')
+      .map(entry => new URL(entry.name).pathname)
+      .filter(url => /\/(Anfield|Tottenham|OldTrafford|Emirates|ChickenShop|LegacyLounge)-[^/]+[.]js$/.test(url)))
+    expect(loaded.filter(url => url.includes('/ChickenShop-'))).toHaveLength(1)
+    expect(loaded.filter(url => !url.includes('/ChickenShop-'))).toHaveLength(0)
+
+    const video = page.locator('video')
+    await expect(video).toHaveAttribute('src', '/media/emirates-demo.mp4')
+    await expect.poll(() => video.evaluate(v => v.readyState >= 2 && !v.paused)).toBe(true)
+    await screenshot(page, 'third-person-entry.png')
+
+    await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'first-person')
+    await lookAt(page, { x: layout.board.x, y: layout.board.centerY, z: layout.board.z })
+    await expect(page.locator('canvas')).toHaveAttribute('data-board-visible', 'true')
+    await screenshot(page, 'first-person-screen.png')
+
+    // Walk down the door aisle to table 5 and sit in its nearest chair.
+    const aisle = { x: venue.layout.indoor!.door.x, z: -2 }
+    await walkToPoint(page, actor, aisle)
+    const here = await actorPosition(actor)
+    const seat = layout.seats.filter(chair => chair.tableId === 't5')
+      .sort((a, b) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(b.x - here.x, b.z - here.z))[0]
+    await lookAt(page, { x: seat.x, y: seat.y + 0.2, z: seat.z })
+    const target = await chairOnScreen(page, seat)
+    await page.mouse.click(target.x, target.y)
+    await expect(actor).toHaveAttribute('data-seat-id', seat.id)
+    await expect(remote).toHaveAttribute('data-seat-id', seat.id)
+
+    // The friend walks over and sits at the same table: one conversation group.
+    await friend.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+    await walkToPoint(friend, companion, aisle)
+    const near = await actorPosition(companion)
+    const second = layout.seats.filter(chair => chair.tableId === 't5' && chair.id !== seat.id)
+      .sort((a, b) => Math.hypot(a.x - near.x, a.z - near.z) - Math.hypot(b.x - near.x, b.z - near.z))[0]
+    await lookAt(friend, { x: second.x, y: second.y + 0.2, z: second.z })
+    const spot = await chairOnScreen(friend, second)
+    await friend.mouse.click(spot.x, spot.y)
+    await expect(companion).toHaveAttribute('data-seat-id', second.id)
+    await expect(page.locator('[data-self="false"]').filter({ hasText: '치킨집동행' })).toHaveAttribute('data-seat-id', second.id)
+
+    await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).click()
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'follow')
+    await screenshot(page, 'third-person-seated.png')
+    await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'overview')
+    await screenshot(page, 'overview.png')
+    expect(errors).toEqual([])
+  } finally { await other.close() }
+})
