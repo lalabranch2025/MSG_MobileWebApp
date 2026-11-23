@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { DoubleSide, Group, OrthographicCamera } from 'three';
 import type { IndoorSpec } from '../../../../shared/venues';
 
@@ -18,6 +18,13 @@ function Slab({ x, y, z, width, height, depth, color }: {
  * The orthographic overview and preview look down from +x/+z, so the ceiling
  * and those two walls hide there; the chase and first-person views see all of them.
  */
+/** Children hide while an orthographic (cutaway) camera is active, like the near walls. */
+export function HideInCutaway({ children }: { children: ReactNode }) {
+  const group = useRef<Group>(null);
+  useFrame(({ camera }) => { if (group.current) group.current.visible = !(camera instanceof OrthographicCamera); });
+  return <group ref={group}>{children}</group>;
+}
+
 export default function VenueShell({ spec, colors }: { spec: IndoorSpec; colors: VenueColors }) {
   const { room, wall, ceilingY, door } = spec;
   const cut = useRef<Group[]>([]);

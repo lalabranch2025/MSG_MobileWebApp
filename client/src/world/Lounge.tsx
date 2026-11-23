@@ -3,6 +3,7 @@ import { lazy, Suspense, useRef } from 'react';
 import type { MatchDefinition } from '../../../shared/match';
 import type { Seat } from '../../../shared/seats';
 import type { StadiumDefinition } from '../../../shared/stadiums';
+import type { Player } from '../../../shared/protocol';
 
 const LegacyLounge = lazy(() => import('./LegacyLounge'));
 const Anfield = lazy(() => import('./stadiums/Anfield'));
@@ -19,6 +20,8 @@ export interface LoungeProps {
   stadium: StadiumDefinition;
   match: MatchDefinition;
   onReady?: () => void;
+  /** Room players, for scenery that makes way for real fans (venue customers). */
+  players?: readonly Player[];
 }
 
 function Ready({ onReady }: { onReady?: () => void }) {

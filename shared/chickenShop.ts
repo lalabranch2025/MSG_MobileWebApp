@@ -19,7 +19,12 @@ export const CHICKEN_SHOP: IndoorSpec = {
   door: { x: 1.55, width: 1.6, height: 2.3 },
   screen: { x: 0, width: 4.27, height: 2.4, centerY: 1.75 },
   sideScreens: [{ x: -7.85, z: -4.5, yaw: Math.PI / 2, width: 1.6, height: 0.9, y: 1.9 }],
-  furniture: [{ id: 'counter', label: '카운터', x: 6.8, z: -5.75, width: 2, depth: 5.5, height: 1.05 }],
+  furniture: [
+    // The counter's front is the service top; the owner stands between it and the fryer line.
+    { id: 'counter', label: '카운터', x: 6.8, z: -5.75, width: 2, depth: 5.5, height: 1.05 },
+    { id: 'fridge', label: '음료 냉장고', x: 7.25, z: -9.35, width: 1.1, depth: 0.8, height: 2.0 },
+    { id: 'aircon', label: '스탠드 에어컨', x: 7.55, z: -0.5, width: 0.5, depth: 0.45, height: 1.85 },
+  ],
   tables,
   zones: [
     { label: '메인 화면 앞', minX: -8, maxX: 8, minZ: -10, maxZ: -8.6 },

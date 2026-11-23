@@ -108,6 +108,7 @@ describe('chicken shop layout', () => {
       const stopped = moveWithinWorld(side.x, side.z, -6, 0, layout);
       expect(stopped.x).toBeGreaterThanOrEqual(table.x + footprint.width / 2 + PLAYER_RADIUS - 1e-9);
     }
+    for (const item of CHICKEN_SHOP.furniture) expect(isWalkable(item.x, item.z, layout), item.id).toBe(false);
     const counter = CHICKEN_SHOP.furniture.find(item => item.id === 'counter')!;
     expect(isWalkable(counter.x, counter.z, layout)).toBe(false);
     const stopped = moveWithinWorld(eastX, counter.z, 5, 0, layout);

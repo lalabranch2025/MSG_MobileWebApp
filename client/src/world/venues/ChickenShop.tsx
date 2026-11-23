@@ -1,40 +1,138 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
 import type { LoungeProps } from '../Lounge';
 import SeatInstances from '../SeatInstances';
-import VenueShell, { type VenueColors } from './VenueShell';
+import VenueShell, { HideInCutaway, type VenueColors } from './VenueShell';
 import WallScreens, { type ScreenPlacement } from './WallScreen';
+import VenueNpcs from './VenueNpcs';
+import { buildChickenShopDecor, CHICKEN_SHOP_COLORS } from './ChickenShopGeometry';
 import { CHICKEN_SHOP } from '../../../../shared/chickenShop';
 import { TABLE_HEIGHT, tableWidth } from '../../../../shared/venues';
 
-// Grey-box stage: neutral surfaces so layout, seating and camera can be judged before the art pass.
-const colors: VenueColors = { floor: '#9a9790', wall: '#c9c6bf', ceiling: '#b9b6ae', trim: '#6f6c66', light: '#f4efe2' };
+const colors: VenueColors = { floor: '#a99475', wall: CHICKEN_SHOP_COLORS.cream, ceiling: '#ece7dc', trim: CHICKEN_SHOP_COLORS.woodDark, light: '#fffaf0' };
+const noPlayers: never[] = [];
 
-export default function ChickenShop({ stadium, match, video, inRoom, onSit, previewSeat }: LoungeProps) {
+function canvasTexture(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  paint(canvas.getContext('2d')!);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace; texture.anisotropy = 4;
+  return texture;
+}
+
+// Soft drinks only: the venues show no alcohol (decision A in the venue plan).
+const MENU: ReadonlyArray<[string, string]> = [['후라이드', '19,000'], ['양념', '20,000'], ['반반', '20,000'], ['파닭', '22,000'], ['콜라·사이다', '2,000']];
+
+function menuBoard() {
+  return canvasTexture(1024, 192, c => {
+    c.fillStyle = '#2c2117'; c.fillRect(0, 0, 1024, 192);
+    c.strokeStyle = '#d9a441'; c.lineWidth = 6; c.strokeRect(8, 8, 1008, 176);
+    c.fillStyle = '#ffd68a'; c.textBaseline = 'middle';
+    c.font = '800 46px Arial, "Malgun Gothic", sans-serif'; c.fillText('새벽치킨', 34, 60);
+    c.fillStyle = '#e9dcc0'; c.font = '500 24px Arial, "Malgun Gothic", sans-serif'; c.fillText('경기 끝날 때까지 영업', 36, 130);
+    MENU.forEach(([name, price], index) => {
+      const x = 300 + (index % 3) * 240, y = index < 3 ? 64 : 132;
+      c.fillStyle = '#fff4df'; c.font = '700 32px Arial, "Malgun Gothic", sans-serif'; c.fillText(name, x, y);
+      // Prices follow each name's measured width, so longer names never run into them.
+      const priceX = x + Math.max(120, c.measureText(name).width + 14);
+      c.fillStyle = '#ffcf6e'; c.font = '600 26px Arial, sans-serif'; c.fillText(price, priceX, y);
+    });
+  });
+}
+
+function matchPoster() {
+  return canvasTexture(512, 720, c => {
+    c.fillStyle = '#14324a'; c.fillRect(0, 0, 512, 720);
+    c.fillStyle = '#1f6f4a'; c.fillRect(40, 200, 432, 260);
+    c.strokeStyle = '#e8f1e9'; c.lineWidth = 6; c.strokeRect(40, 200, 432, 260);
+    c.beginPath(); c.arc(256, 330, 52, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(256, 200); c.lineTo(256, 460); c.stroke();
+    c.fillStyle = '#ffd68a'; c.textAlign = 'center';
+    c.font = '800 70px Arial, "Malgun Gothic", sans-serif'; c.fillText('새벽 EPL', 256, 120);
+    c.fillStyle = '#f4f1ea'; c.font = '600 36px Arial, "Malgun Gothic", sans-serif'; c.fillText('같이 보면 더 맛있다', 256, 545);
+    c.font = '500 26px Arial, "Malgun Gothic", sans-serif'; c.fillText('단체석 · 조용히 보기 환영', 256, 610);
+  });
+}
+
+// Invented regulars' notes; no real names. Phase 4 lets guests pin their own matchday photo here.
+const NOTES = ['또 올게요!', '닭다리는 양보', '새벽 4시 극장골', '우리 테이블 승리 요정', '다음 경기도 여기서', '반반 무많이'];
+
+function regularsWall() {
+  return canvasTexture(1024, 480, c => {
+    c.fillStyle = '#b48a5a'; c.fillRect(0, 0, 1024, 480);
+    for (let i = 0; i < 400; i++) { c.fillStyle = i % 2 ? '#a57b4c' : '#c39a69'; c.fillRect((i * 97) % 1024, (i * 53) % 480, 6, 4); }
+    c.strokeStyle = '#6b4a32'; c.lineWidth = 14; c.strokeRect(7, 7, 1010, 466);
+    c.fillStyle = '#3b2a1c'; c.font = '800 40px Arial, "Malgun Gothic", sans-serif'; c.textAlign = 'center'; c.fillText('단골 벽', 512, 52);
+    const tones = ['#fff3a8', '#ffd0dc', '#cfe8ff', '#d8f5c8'];
+    NOTES.forEach((note, index) => {
+      const x = 60 + (index % 3) * 320, y = 90 + Math.floor(index / 3) * 180;
+      c.save(); c.translate(x + 120, y + 70); c.rotate(((index % 3) - 1) * 0.06);
+      if (index % 2) {
+        c.fillStyle = '#f7f7f2'; c.fillRect(-110, -70, 220, 150); c.fillStyle = '#44607c'; c.fillRect(-96, -58, 192, 100);
+        c.fillStyle = '#333'; c.font = '500 22px Arial, "Malgun Gothic", sans-serif'; c.fillText(note, 0, 66);
+      } else {
+        c.fillStyle = tones[index % tones.length]; c.fillRect(-110, -60, 220, 130);
+        c.fillStyle = '#333'; c.font = '600 28px Arial, "Malgun Gothic", sans-serif'; c.fillText(note, 0, 10);
+      }
+      c.fillStyle = '#c0392b'; c.beginPath(); c.arc(0, -56, 9, 0, Math.PI * 2); c.fill();
+      c.restore();
+    });
+  });
+}
+
+export default function ChickenShop({ stadium, match, video, inRoom, onSit, previewSeat, players }: LoungeProps) {
   const { layout } = stadium;
   const spec = layout.indoor ?? CHICKEN_SHOP;
+  const decor = useMemo(() => buildChickenShopDecor(spec), [spec]);
+  const art = useMemo(() => ({ menu: menuBoard(), poster: matchPoster(), regulars: regularsWall() }), []);
+  useEffect(() => () => { Object.values(decor).forEach(item => item.dispose()); Object.values(art).forEach(item => item.dispose()); }, [decor, art]);
   const screens = useMemo<ScreenPlacement[]>(() => [
     { x: layout.board.x, y: layout.board.centerY, z: layout.board.z + 0.02, yaw: 0,
       width: layout.board.width, height: layout.board.height },
     ...spec.sideScreens.map(screen => ({ ...screen })),
   ], [layout.board, spec.sideScreens]);
-  const seatColor = useCallback(() => '#7f8a93', []);
+  const seatColor = useCallback(() => '#7b4a2e', []);
+  const counter = spec.furniture.find(item => item.id === 'counter')!;
+  const { room } = spec;
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, venue: true }}>
+    {/* Warm interior light; the stadium sky lights stay for the shared scene. */}
+    <pointLight position={[-3.5, spec.ceilingY - 0.3, -5]} color="#ffe0b3" intensity={9} distance={14}/>
+    <pointLight position={[3.5, spec.ceilingY - 0.3, -5]} color="#ffe0b3" intensity={9} distance={14}/>
     {/* Structural meshes stop clicks so a wall never seats someone in a chair behind it. */}
     <group onClick={onSit ? event => event.stopPropagation() : undefined}>
       <VenueShell spec={spec} colors={colors}/>
+      <mesh name="chicken-shop-decor" geometry={decor.solid}><meshStandardMaterial vertexColors roughness={0.85}/></mesh>
+      <mesh name="chicken-shop-glow" geometry={decor.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+      <HideInCutaway>
+        <mesh geometry={decor.cutSolid}><meshStandardMaterial vertexColors roughness={0.85}/></mesh>
+        <mesh geometry={decor.cutGlow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+      </HideInCutaway>
+      {/* The menu hangs from the ceiling above the counter front, clear of the fryer hood. */}
+      <group name="chicken-shop-menu" position={[counter.x - counter.width / 2 - 0.05, 2.5, counter.z]} rotation-y={-Math.PI / 2}>
+        <mesh><planeGeometry args={[4.6, 0.86]}/><meshBasicMaterial map={art.menu} toneMapped={false} side={DoubleSide}/></mesh>
+        {[-1.9, 1.9].map(x => <mesh key={x} position={[x, (spec.ceilingY - 2.5) / 2 + 0.43, 0]}>
+          <boxGeometry args={[0.02, spec.ceilingY - 2.93, 0.02]}/><meshStandardMaterial color="#2c2f33"/>
+        </mesh>)}
+      </group>
+      <mesh name="chicken-shop-poster" position={[room.minX + 0.03, 1.75, -7.4]} rotation-y={Math.PI / 2}>
+        <planeGeometry args={[0.9, 1.26]}/><meshBasicMaterial map={art.poster} toneMapped={false}/>
+      </mesh>
+      <mesh name="chicken-shop-regulars-wall" position={[room.minX + 0.04, 1.65, -1.75]} rotation-y={Math.PI / 2}>
+        <planeGeometry args={[2.6, 1.22]}/><meshBasicMaterial map={art.regulars} toneMapped={false} side={DoubleSide}/>
+      </mesh>
       {spec.tables.map(table => {
         const width = tableWidth(table);
         return <group key={table.id} name={`venue-table-${table.id}`} position={[table.x, 0, table.z]}>
-          <mesh position-y={TABLE_HEIGHT - 0.03}><boxGeometry args={[width, 0.06, 0.8]}/><meshStandardMaterial color="#b4b8bb" roughness={0.5} metalness={0.3}/></mesh>
-          <mesh position-y={(TABLE_HEIGHT - 0.06) / 2}><boxGeometry args={[0.12, TABLE_HEIGHT - 0.06, 0.12]}/><meshStandardMaterial color="#5c6166"/></mesh>
-          <mesh position-y={0.02}><boxGeometry args={[0.6, 0.04, 0.5]}/><meshStandardMaterial color="#5c6166"/></mesh>
+          <mesh position-y={TABLE_HEIGHT - 0.03}><boxGeometry args={[width, 0.06, 0.8]}/><meshStandardMaterial color="#c3c9cc" roughness={0.35} metalness={0.45}/></mesh>
+          <mesh position-y={(TABLE_HEIGHT - 0.06) / 2}><boxGeometry args={[0.1, TABLE_HEIGHT - 0.06, 0.1]}/><meshStandardMaterial color="#2c2f33"/></mesh>
+          <mesh position-y={0.02}><boxGeometry args={[0.6, 0.04, 0.5]}/><meshStandardMaterial color="#2c2f33"/></mesh>
         </group>;
       })}
-      {spec.furniture.map(item => <mesh key={item.id} name={`venue-${item.id}`} position={[item.x, item.height / 2, item.z]}>
-        <boxGeometry args={[item.width, item.height, item.depth]}/><meshStandardMaterial color="#8a8f94" roughness={0.8}/>
-      </mesh>)}
     </group>
     <SeatInstances seats={layout.seats} colorAt={seatColor} onSit={onSit} name="venue-seats"/>
+    <VenueNpcs seats={layout.seats} seatById={layout.seatById} players={players ?? noPlayers} tables={spec.tables}
+      owner={{ x: counter.x - 0.15, z: counter.z + 0.6, yaw: -Math.PI / 2 }}/>
     <WallScreens screens={screens} video={video} inRoom={inRoom} title={stadium.name} subtitle={`${match.homeKo} vs ${match.awayKo}`}/>
     {previewSeat && <mesh raycast={() => {}} position={[previewSeat.x, previewSeat.y + 0.018, previewSeat.z]} rotation-x={-Math.PI / 2} rotation-z={-previewSeat.yaw}>
       <ringGeometry args={[0.33, 0.39, 4, 1, Math.PI / 4]}/><meshBasicMaterial color="#b3f6fa" toneMapped={false}/>
