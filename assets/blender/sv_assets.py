@@ -87,8 +87,9 @@ class Solid:
         return obj
 
 
-def export_glb(path, objects):
-    """Writes only `objects` (reference layout objects stay in the .blend only)."""
+def export_glb(path, objects, attributes=False):
+    """Writes only `objects` (reference layout objects stay in the .blend only). With
+    `attributes`, custom point attributes whose names start with "_" are exported too."""
     for obj in bpy.context.scene.objects:
         obj.select_set(obj in objects)
     bpy.context.view_layer.objects.active = objects[0]
@@ -96,7 +97,8 @@ def export_glb(path, objects):
         filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
         export_materials="NONE", export_vertex_color="NAME", export_vertex_color_name="Col",
         export_texcoords=False, export_normals=True, export_tangents=False, export_extras=False,
-        export_cameras=False, export_lights=False, export_animations=False, export_skins=False, export_morph=False)
+        export_cameras=False, export_lights=False, export_animations=False, export_skins=False, export_morph=False,
+        export_attributes=attributes)
 
 
 def write_report(path, objects):

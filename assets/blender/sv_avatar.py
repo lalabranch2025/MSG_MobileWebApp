@@ -28,6 +28,12 @@ def colour(hex_value):
 FUR, MUZZLE, INK = colour("#c99565"), colour("#f3d2a6"), colour("#373a39")
 SHOE, SOLE, WHITE = colour("#485d62"), colour("#e9edf0"), colour("#ffffff")
 
+# Paintable regions in the order of KIT_REGIONS in shared/teamKits.ts. In game files a
+# vertex stores 1 + its region index in the _REGION attribute (0 = fixed colour, e.g. fur)
+# and white in COLOR_0; the game paints the region from the player's kit.
+KIT_REGIONS = ("shirt", "sleeves", "sidePanel", "collar", "collarTrim", "cuff", "cuffTrim",
+               "shorts", "shortsTrim", "socks", "sockBand", "number", "cap")
+
 NEUTRAL_KIT = {"shirt": "#c8323e", "sleeves": "#c8323e", "sidePanel": "#c8323e", "collarStyle": "crew",
                "collar": "#fff6de", "collarTrim": "#fff6de", "cuff": "#c8323e", "cuffTrim": "#fff6de",
                "shorts": "#394955", "shortsTrim": "#394955", "socks": "#fff6de", "sockBand": "#fff6de",
@@ -75,30 +81,54 @@ def local_matrix(centre, scale, rot):
     return Matrix.Translation(centre) @ Euler(rot, "XYZ").to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1.0))
 
 
+def canonical_faces(source, mapping):
+    """Faces of `source` in an order fixed by their coordinates, each starting at its
+    smallest corner with the winding kept. BMesh primitives (e.g. create_uvsphere) do not
+    iterate faces in the same order on every run, which made rebuilt GLBs differ."""
+    def key(vert):
+        return tuple(round(c, 6) for c in mapping[vert][0])
+    faces = []
+    for face in source.faces:
+        verts = list(face.verts)
+        start = min(range(len(verts)), key=lambda i: key(verts[i]))
+        verts = verts[start:] + verts[:start]
+        faces.append((tuple(key(v) for v in verts), verts))
+    faces.sort(key=lambda item: item[0])
+    return [verts for _, verts in faces]
+
+
 class Painter:
     """Collects faces for one avatar mesh with a resolved kit."""
 
-    def __init__(self, kit):
+    def __init__(self, kit, tag_regions=False):
+        """With `tag_regions`, kit regions are painted white and numbered in _REGION
+        instead of taking the kit's colours (game files recolour them per team)."""
         self.kit = kit
+        self.tag_regions = tag_regions
         self.bm = bmesh.new()
         self.layer = self.bm.loops.layers.float_color.new("Col")
+        self.region = self.bm.verts.layers.float.new("_REGION")
 
     def tint(self, tint):
-        return colour(self.kit[tint]) if isinstance(tint, str) else tint
+        if isinstance(tint, str):
+            return (1.0, 1.0, 1.0) if self.tag_regions else colour(self.kit[tint])
+        return tint
 
     def copy(self, source, matrix, tint, smooth, raw=False, keep=None):
         mapping = {}
         for vert in source.verts:
             mapping[vert] = [Vector(vert.co) if raw else Vector(sv.to_three(vert.co)), None]
         rgb = self.tint(tint)
-        for face in source.faces:
-            if keep and not all(keep(mapping[v][0]) for v in face.verts):
+        region = float(KIT_REGIONS.index(tint) + 1) if isinstance(tint, str) else 0.0
+        for face_verts in canonical_faces(source, mapping):
+            if keep and not all(keep(mapping[v][0]) for v in face_verts):
                 continue
             verts = []
-            for vert in face.verts:
+            for vert in face_verts:
                 entry = mapping[vert]
                 if entry[1] is None:
                     entry[1] = self.bm.verts.new(sv.to_blender(matrix @ entry[0]))
+                    entry[1][self.region] = region
                 verts.append(entry[1])
             made = self.bm.faces.new(verts)
             made.smooth = smooth
@@ -185,14 +215,15 @@ class Painter:
                           tint, False, raw=True)
             temp.free()
 
-    def finish(self, name, material):
+    def finish(self, name, material=None):
         mesh = bpy.data.meshes.new(name)
         self.bm.to_mesh(mesh)
         self.bm.free()
         mesh.color_attributes.active_color = mesh.color_attributes["Col"]
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.scene.collection.objects.link(obj)
-        obj.data.materials.append(material)
+        if material:
+            obj.data.materials.append(material)
         mesh.calc_loop_triangles()
         return obj, len(mesh.loop_triangles)
 

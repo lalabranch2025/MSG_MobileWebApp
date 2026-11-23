@@ -36,6 +36,14 @@ export interface TeamKit {
   cap: string;
 }
 
+/**
+ * Paintable regions in avatar game files, in this order: a vertex's _REGION attribute is
+ * its index + 1 (0 keeps the model colour, e.g. fur). Must match KIT_REGIONS in
+ * assets/blender/sv_avatar.py; a unit test compares the two.
+ */
+export const KIT_REGIONS = ['shirt', 'sleeves', 'sidePanel', 'collar', 'collarTrim', 'cuff', 'cuffTrim',
+  'shorts', 'shortsTrim', 'socks', 'sockBand', 'number', 'cap'] as const satisfies readonly (keyof TeamKit)[];
+
 const WHITE = '#f4f1ea';
 
 export const TEAM_KITS: Readonly<Record<string, TeamKit>> = {

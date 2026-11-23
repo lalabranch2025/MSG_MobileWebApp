@@ -2,6 +2,11 @@
 2026-27 home kits in shape and colour: collar style and edge line, cuffs, side panels,
 shorts hem, sock bands, back number. No crests, sponsors or maker marks.
 
+Game file (npm run build:assets -- bear): body, polo collar, arm, thigh and calf as separate
+meshes in their joint's space, every optional garment piece included, kit regions numbered
+in _REGION so the game paints any team's kit (client/src/player/bearModel.ts).
+
+Preview renders:
   npm run export:kits
   blender --background --factory-startup --python assets/blender/avatars/bear.py -- \
       --kits .cache/kits.json --teams liverpool,tottenham,manchester-united,arsenal \
@@ -26,13 +31,13 @@ from sv_avatar import FUR, INK, MUZZLE, SHOE, SOLE, WHITE, Shape  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 parser = argparse.ArgumentParser()
-parser.add_argument("--kits", required=True)
-parser.add_argument("--teams", required=True)
-parser.add_argument("--outdir", required=True)
+parser.add_argument("--out", help="game GLB (build-assets mode)")
+parser.add_argument("--report", help="JSON report (build-assets mode)")
+parser.add_argument("--kits")
+parser.add_argument("--teams")
+parser.add_argument("--outdir")
 parser.add_argument("--blend")
 args = parser.parse_args(argv)
-out = Path(args.outdir)
-out.mkdir(parents=True, exist_ok=True)
 
 TORSO_C, TORSO_R = (0.0, 0.84, 0.0), (0.345, 0.365, 0.25)
 HEAD_C, HEAD_R = (0.0, 1.39, 0.035), (0.43, 0.385, 0.345)
@@ -90,31 +95,34 @@ def face(body):
         body.box((s * 0.034, 1.237, 0.393), (0.062, 0.012, 0.012), INK, rot=(0.3, 0, s * 0.45))
 
 
-def bear(kit):
+def bear(kit, every=False):
+    """Parts for one kit. With `every`, all optional garment pieces are included (the game
+    file), and the polo collar is a separate part either way."""
+    def wanted(trim, base):
+        return every or kit[trim] != kit[base]
+
     body = Shape()
-    # Shirt, side panels and chest mark.
+    # Shirt, side panels and chest mark (low enough to clear polo flaps).
     body.ellipsoid(TORSO_C, TORSO_R, "shirt", 16, 10)
-    if kit["sidePanel"] != kit["shirt"]:
-        body.ellipsoid(TORSO_C, tuple(r * 1.008 for r in TORSO_R), "sidePanel", 24, 14,
+    if wanted("sidePanel", "shirt"):
+        body.ellipsoid(TORSO_C, tuple(r * 1.008 for r in TORSO_R), "sidePanel", 20, 12,
                        keep=lambda p: abs(p.x) >= 0.7 and -0.72 <= p.y <= 0.4)
-    # Chest mark on the wearer's left; below the flaps on polo collars.
-    mark_y = 0.885 if kit["collarStyle"] == "polo" else 0.93
-    body.ellipsoid((0.125, mark_y, 0.229 if mark_y > 0.9 else 0.236), (0.042, 0.048, 0.012), "number", 8, 6, rot=(-0.2, 0.35, 0))
+    body.ellipsoid((0.125, 0.885, 0.236), (0.042, 0.048, 0.012), "number", 8, 6, rot=(-0.2, 0.35, 0))
     body.number("7", (0, 0.84, -0.256), 0.32, "number", bold=0.03)
-    # Collar: a ribbed band along the neckline, an edge line below it, polo flaps in front.
-    body.tube(neckline(drop=0.012, grow=0.006), 0.024, "collar", 5)
-    if kit["collarTrim"] != kit["collar"]:
-        body.tube(neckline(drop=0.04, grow=0.004), 0.009, "collarTrim", 3)
-    if kit["collarStyle"] == "polo":
-        for s in (-1, 1):
-            # Fold-over flap lying on the chest, with the trim showing as a rim underneath.
-            body.ellipsoid((s * 0.09, 0.99, 0.224), (0.092, 0.011, 0.058), "collarTrim", 10, 4, rot=(-1.15, 0, -s * 0.62))
-            body.ellipsoid((s * 0.088, 0.993, 0.228), (0.082, 0.011, 0.05), "collar", 10, 4, rot=(-1.15, 0, -s * 0.62))
-        body.box((0, 0.955, 0.241), (0.03, 0.09, 0.012), "collar", rot=(-0.45, 0, 0))
-        body.ellipsoid((0, 0.94, 0.25), (0.011, 0.011, 0.006), "collarTrim", 6, 4)
+    # Collar: a ribbed band along the neckline with an edge line below it.
+    body.tube(neckline(drop=0.012, grow=0.006, samples=24), 0.024, "collar", 4)
+    if wanted("collarTrim", "collar"):
+        body.tube(neckline(drop=0.04, grow=0.004, samples=24), 0.009, "collarTrim", 3)
+    # Polo: fold-over flaps lying on the chest (trim showing as a rim underneath) and a placket.
+    polo = Shape()
+    for s in (-1, 1):
+        polo.ellipsoid((s * 0.09, 0.99, 0.224), (0.092, 0.011, 0.058), "collarTrim", 8, 4, rot=(-1.15, 0, -s * 0.62))
+        polo.ellipsoid((s * 0.088, 0.993, 0.228), (0.082, 0.011, 0.05), "collar", 8, 4, rot=(-1.15, 0, -s * 0.62))
+    polo.box((0, 0.955, 0.241), (0.03, 0.09, 0.012), "collar", rot=(-0.45, 0, 0))
+    polo.ellipsoid((0, 0.94, 0.25), (0.011, 0.011, 0.006), "collarTrim", 6, 4)
     # Shorts with a hem band.
     body.ellipsoid(SHORTS_C, SHORTS_R, "shorts", 14, 8)
-    if kit["shortsTrim"] != kit["shorts"]:
+    if wanted("shortsTrim", "shorts"):
         band(body, SHORTS_C, SHORTS_R, -0.72, -0.56, "shortsTrim", seg=20)
     # Head and face (concept A).
     body.ellipsoid(HEAD_C, HEAD_R, FUR, 20, 12)
@@ -127,22 +135,39 @@ def bear(kit):
     body.ellipsoid((0, 0.56, -0.215), (0.07, 0.065, 0.06), FUR, 8, 6)
 
     # Arm: sleeve, cuff band at the sleeve end with an edge line above, paw with pad.
-    arm = Shape().ellipsoid(SLEEVE_C, SLEEVE_R, "sleeves", 12, 8)
-    arm.torus((0, -0.15, 0.002), (0.094, 0.106), 0.017, "cuff", 14, 5)
-    if kit["cuffTrim"] != kit["cuff"]:
-        arm.torus((0, -0.126, 0.0), (0.106, 0.12), 0.007, "cuffTrim", 14, 3)
-    arm.ellipsoid(PAW_C, PAW_R, FUR, 10, 8).ellipsoid((0, -0.235, 0.09), (0.05, 0.05, 0.02), MUZZLE, 6, 4)
+    arm = Shape().ellipsoid(SLEEVE_C, SLEEVE_R, "sleeves", 10, 8)
+    arm.torus((0, -0.15, 0.002), (0.094, 0.106), 0.017, "cuff", 12, 4)
+    if wanted("cuffTrim", "cuff"):
+        arm.torus((0, -0.126, 0.0), (0.106, 0.12), 0.007, "cuffTrim", 12, 3)
+    arm.ellipsoid(PAW_C, PAW_R, FUR, 10, 6).ellipsoid((0, -0.235, 0.09), (0.05, 0.05, 0.02), MUZZLE, 6, 4)
     thigh = Shape().ellipsoid((0, -0.11, 0), (0.093, 0.14, 0.09), FUR, 8, 6)
     # Sock with a top band; boot with a light sole.
-    calf = Shape().ellipsoid(SOCK_C, SOCK_R, "socks", 10, 8)
-    if kit["sockBand"] != kit["socks"]:
+    calf = Shape().ellipsoid(SOCK_C, SOCK_R, "socks", 8, 8)
+    if wanted("sockBand", "socks"):
         band(calf, SOCK_C, SOCK_R, 0.32, 0.62, "sockBand", seg=12, grow=1.03)
-    calf.ellipsoid(SHOE_C, SHOE_R, SHOE, 12, 8)
+    calf.ellipsoid(SHOE_C, SHOE_R, SHOE, 10, 8)
     band(calf, SHOE_C, SHOE_R, -0.62, -0.38, SOLE, seg=14, grow=1.015)
-    return {"body": body, "arm": arm, "thigh": thigh, "calf": calf}
+    return {"body": body, "polo": polo, "arm": arm, "thigh": thigh, "calf": calf}
 
 
 sv.reset()
+if args.out:
+    # Game file: each part in its joint's own space (body from the floor, arm from the
+    # shoulder pivot, thigh from the hip, calf from the knee), regions tagged, not posed.
+    from mathutils import Matrix  # noqa: E402
+    parts = bear(av.NEUTRAL_KIT, every=True)
+    objects = []
+    for name in ("body", "polo", "arm", "thigh", "calf"):
+        painter = av.Painter(av.NEUTRAL_KIT, tag_regions=True)
+        painter.emit(parts[name], Matrix.Identity(4))
+        objects.append(painter.finish("bear_" + name)[0])
+    sv.export_glb(args.out, objects, attributes=True)
+    sv.write_report(args.report, objects)
+    print("BEAR GAME FILE", args.out)
+    sys.exit(0)
+
+out = Path(args.outdir)
+out.mkdir(parents=True, exist_ok=True)
 material = av.vertex_colour_material()
 scene = av.night_stage()
 with open(args.kits, encoding="utf-8") as handle:
@@ -152,7 +177,10 @@ spacing, counts = 1.35, {}
 for index, team in enumerate(teams):
     kit = kits[team]
     offset = (index - (len(teams) - 1) / 2) * spacing
-    counts[team] = av.build_avatar("bear_" + team, bear(kit), kit, material, offset)[1]
+    parts = bear(kit)
+    if kit["collarStyle"] == "polo":
+        parts["body"].items += parts["polo"].items
+    counts[team] = av.build_avatar("bear_" + team, parts, kit, material, offset)[1]
 
 # Blender coordinates: the bears face -Y (three.js +Z).
 av.shoot(scene, out / "front.png", (1.2, -8.2, 2.1), (0, 0, 1.0))

@@ -87,6 +87,16 @@ npm run export:layout -- anfield
 
 몸판의 무늬(리버풀의 흩어진 흰 선, 아스널 깃의 지붕선 무늬)는 정점 색으로 표현하기 어려워 넣지 않았다. 필요하면 셔츠에 작은 텍스처 한 장을 쓰는 방법을 검토한다.
 
+### 게임 파일
+
+`npm run build:assets -- bear`가 `client/public/models/avatars/bear.glb`(약 59kB)를 만든다. Blender의 구 생성은 실행마다 면 순서가 달라서, 부품을 담을 때 면과 꼭짓점을 좌표순으로 정렬해 같은 스크립트가 늘 같은 파일을 만든다(`--check`로 확인). 몸통·폴로 깃·팔·허벅지·정강이 다섯 메시를 각 관절 기준(몸통은 바닥, 팔은 어깨, 허벅지는 엉덩이, 정강이는 무릎)으로 담고 포즈는 넣지 않는다. 팀마다 다른 부품(옆구리 패널, 깃·소매 테두리, 반바지 밑단, 양말 띠)은 모두 넣는다. 유니폼 부위는 정점 색을 흰색으로 두고 `_REGION` 속성에 `KIT_REGIONS` 순번 + 1을 적는다(0은 털·얼굴처럼 고정 색).
+
+웹에서는 `client/src/player/bearModel.ts`가 파일을 한 번 받아 팀별로 부위 색을 칠한 복사본을 만들어 재사용한다. 폴로 깃 팀은 몸통에 폴로 깃 메시를 합친다. `Avatar.tsx`는 지금처럼 관절 그룹에 부품을 붙이므로 걷기·앉기·응원 동작은 그대로다. 파일을 받기 전이나 받지 못하면 기존 코드 곰을 셔츠 색으로 쓰고, 캔버스의 `data-avatar-model`이 `blender`/`code`를 알려 준다. 곰 한 마리는 4,636삼각형(폴로 깃 4,876)이고 단위 검사가 5,000개 이하를 확인한다.
+
+### 응원 팀
+
+`Player.team`은 방 경기의 홈·원정 구단 id 또는 `null`(팀 없음)이다. 새로 들어온 팬은 홈 팀으로 시작하고, "나의 관람방"의 응원 팀 버튼으로 바꾼다(`team` 이벤트). 서버는 그 방 경기의 두 팀만 받고 재접속 시 선택을 유지한다. 팀이 없으면 입장 순서 색이 셔츠가 된다. 이름표의 `data-team`이 현재 팀을 알려 준다. 모든 팬의 등번호는 아직 7로 같다.
+
 ```powershell
 npm run export:kits
 & $env:BLENDER_PATH --background --factory-startup --python assets/blender/avatars/bear.py -- --kits .cache/kits.json --teams liverpool,tottenham,manchester-united,arsenal --outdir .cache/bear

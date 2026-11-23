@@ -2,16 +2,15 @@ import { useEffect, useState } from 'react';
 import { BufferAttribute, BufferGeometry, type Matrix4, type Mesh } from 'three';
 
 /**
- * Loads one mesh from a Blender-built GLB (docs/ASSET-PIPELINE.md) as plain float
- * geometry in the model's own space, ready for an InstancedMesh. Decoding (meshopt,
- * quantized attributes) and the node transform are baked in, so callers can treat it
- * like a hand-built BufferGeometry. Results are shared per URL and mesh name.
+ * Loads meshes from a Blender-built GLB (docs/ASSET-PIPELINE.md) as plain float geometry
+ * in each mesh's own space, ready for (Instanced)Mesh. Decoding (meshopt, quantized
+ * attributes) and the node transform are baked in, so callers can treat the result like
+ * a hand-built BufferGeometry. Files are fetched once per URL.
  */
-const cache = new Map<string, Promise<BufferGeometry>>();
+const files = new Map<string, Promise<Record<string, BufferGeometry>>>();
 
-export function loadModelGeometry(url: string, meshName: string) {
-  const key = url + '#' + meshName;
-  let pending = cache.get(key);
+export function loadModelGeometries(url: string, meshNames: readonly string[]) {
+  let pending = files.get(url);
   if (!pending) {
     pending = (async () => {
       const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
@@ -20,28 +19,40 @@ export function loadModelGeometry(url: string, meshName: string) {
       ]);
       const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
       gltf.scene.updateMatrixWorld(true);
-      const mesh = gltf.scene.getObjectByName(meshName) as Mesh | undefined;
-      if (!mesh?.isMesh) throw new Error(`${url}: mesh "${meshName}" not found`);
-      return bake(mesh.geometry, mesh.matrixWorld);
+      const meshes: Record<string, BufferGeometry> = {};
+      gltf.scene.traverse(object => {
+        const mesh = object as Mesh;
+        if (mesh.isMesh) meshes[mesh.name] = bake(mesh.geometry, mesh.matrixWorld);
+      });
+      return meshes;
     })();
     // A failed request may succeed later (e.g. after reconnecting), so do not cache it.
-    pending.catch(() => cache.delete(key));
-    cache.set(key, pending);
+    pending.catch(() => files.delete(url));
+    files.set(url, pending);
   }
-  return pending;
+  return pending.then(meshes => {
+    const missing = meshNames.filter(name => !meshes[name]);
+    if (missing.length) throw new Error(`${url}: mesh ${missing.map(name => `"${name}"`).join(', ')} not found`);
+    return meshes;
+  });
 }
+
+export function loadModelGeometry(url: string, meshName: string) {
+  return loadModelGeometries(url, [meshName]).then(meshes => meshes[meshName]);
+}
+
+// Attributes kept from model files; colour drops alpha, _region tags kit regions.
+const KEPT = [['position', 3], ['normal', 3], ['color', 3], ['_region', 1]] as const;
 
 function bake(source: BufferGeometry, matrix: Matrix4) {
   const geometry = new BufferGeometry();
-  // Copy through getX/Y/Z so normalized integer attributes become real values; keep RGB only.
-  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3]] as const) {
+  // Copy through getComponent so normalized integer attributes become real values.
+  for (const [name, size] of KEPT) {
     const attribute = source.getAttribute(name);
     if (!attribute) continue;
     const values = new Float32Array(attribute.count * size);
     for (let i = 0; i < attribute.count; i++) {
-      values[i * size] = attribute.getX(i);
-      values[i * size + 1] = attribute.getY(i);
-      values[i * size + 2] = attribute.getZ(i);
+      for (let c = 0; c < size; c++) values[i * size + c] = attribute.getComponent(i, c);
     }
     geometry.setAttribute(name, new BufferAttribute(values, size));
   }

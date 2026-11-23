@@ -30,6 +30,8 @@ export interface Player extends Pose {
   equipment?: Equipment | null;
   snack?: Snack | null;
   access?: DemoAccess;
+  /** Supported club (home or away of the room's match); its kit is worn. Null = no team. */
+  team?: string | null;
 }
 
 export interface ChatMessage {
@@ -94,6 +96,7 @@ export interface ClientToServerEvents {
   chat: (text: string) => void;
   emote: (kind: Emote) => void;
   equip: (equipment: Equipment | null) => void;
+  team: (clubId: string | null) => void;
   snackTake: (snack: Snack) => void;
   snackGive: (targetParticipantId: string) => void;
   ritual: () => void;

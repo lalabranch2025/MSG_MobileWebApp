@@ -1,12 +1,14 @@
 import { Html } from '@react-three/drei/web/Html.js';
-import { useFrame } from '@react-three/fiber';
-import { memo, useRef, type RefObject } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { memo, useEffect, useRef, type RefObject } from 'react';
 import { Group, MathUtils, Mesh, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { type Seat } from '../../../shared/seats';
 import type { StadiumLayout } from '../../../shared/stadiums';
 import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
+import { teamKit } from '../../../shared/teamKits';
 import { avatarGeometry, avatarMaterial } from './avatarGeometry';
+import { useBearParts } from './bearModel';
 import './chatBubble.css';
 import { FanAccessories } from './FanAccessories';
 
@@ -16,15 +18,15 @@ const eyeOffset = 1.462;
 
 // Position changes still project through Html's frame loop. Only label content
 // changes need to update its separate React DOM root.
-const AvatarLabel = memo(function AvatarLabel({ playerId, nickname, expression, seatId, self, hidden,
+const AvatarLabel = memo(function AvatarLabel({ playerId, nickname, expression, seatId, team, self, hidden,
   bubble, labelLayer, label, bubbleAnchor }: {
-  playerId: string; nickname: string; expression: Player['emote']; seatId?: string; self: boolean; hidden: boolean;
+  playerId: string; nickname: string; expression: Player['emote']; seatId?: string; team: string; self: boolean; hidden: boolean;
   bubble?: ChatMessage; labelLayer: RefObject<HTMLDivElement>;
   label: RefObject<HTMLSpanElement | null>; bubbleAnchor: RefObject<HTMLDivElement | null>;
 }) {
   return <Html portal={labelLayer} center position={[0, labelHeight, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
     <div ref={bubbleAnchor} className="avatar-label-anchor" hidden={hidden}>
-      <span ref={label} data-player-id={playerId} data-self={self} data-emote={expression ?? ''} data-seat-id={seatId}
+      <span ref={label} data-player-id={playerId} data-self={self} data-emote={expression ?? ''} data-seat-id={seatId} data-team={team}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
           background: self ? '#163b34ed' : '#fffaf0ee', color: self ? '#fffbee' : '#25463e',
           padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
@@ -129,7 +131,13 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       anchor.style.setProperty('--bubble-right-space', (size.width - x - 8).toFixed(1) + 'px');
     }
   });
-  const geometry = avatarGeometry(player.color);
+  // The supported team's kit on the Blender bear; the built-in bear in the shirt colour
+  // until the model loads or if it cannot be loaded.
+  const kit = teamKit(player.team, player.color);
+  const bear = useBearParts(kit);
+  const geometry = bear ?? avatarGeometry(kit.shirt);
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => { canvas.dataset.avatarModel = bear ? 'blender' : 'code'; }, [canvas, bear]);
   return <group ref={root} visible={!hidden} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
     <mesh ref={groundShadow} visible={!seat} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}>
       <circleGeometry args={[1, 16]} />
@@ -150,7 +158,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
         </group>
       </group>)}
     </group>
-    <AvatarLabel playerId={player.id} nickname={player.nickname} expression={expression} seatId={seat?.id}
+    <AvatarLabel playerId={player.id} nickname={player.nickname} expression={expression} seatId={seat?.id} team={player.team ?? ''}
       self={!!localPose} hidden={hidden} bubble={bubble} labelLayer={labelLayer} label={label} bubbleAnchor={bubbleAnchor}/>
   </group>;
 }

@@ -126,6 +126,27 @@ describe('matchday rooms and shared props', () => {
     await vi.waitFor(() => expect(restored.state.players[0]?.equipment).toBeNull());
   });
 
+  it('starts guests on the home side and lets them support either match team or none', async () => {
+    const host = await enter('홈팬', { stadiumId: 'anfield' });
+    expect(host.self.team).toBe('liverpool');
+    const friend = await enter('원정팬', { roomId: host.watch.id });
+    expect(friend.self.team).toBe('liverpool');
+    const teamOf = (state: { players: Player[] }) => state.players.find(player => player.id === friend.self.id)?.team;
+    friend.socket.emit('team', 'tottenham');
+    await vi.waitFor(() => expect(teamOf(host.state)).toBe('tottenham'));
+    friend.socket.emit('team', 'arsenal');
+    await vi.waitFor(() => expect(friend.state.notices.at(-1)).toContain('응원 팀'));
+    expect(teamOf(friend.state)).toBe('tottenham');
+    friend.socket.emit('team', null);
+    await vi.waitFor(() => expect(teamOf(host.state)).toBeNull());
+    friend.socket.disconnect();
+    const restored = await enter('복귀', { roomId: host.watch.id, resumeKey: friend.key });
+    expect(restored.self.team).toBeNull();
+    // Every stadium offers its own match's sides, including the non-matchday ground.
+    expect((await enter('토트넘팬', { stadiumId: 'tottenham' })).self.team).toBe('tottenham');
+    expect((await enter('아스널팬', { stadiumId: 'emirates' })).self.team).toBe('arsenal');
+  });
+
   it('transfers a snack only to a nearby empty-handed participant in the same room', async () => {
     const host = await enter('주는팬', { stadiumId: 'anfield' });
     const friend = await enter('받는팬', { roomId: host.watch.id });
