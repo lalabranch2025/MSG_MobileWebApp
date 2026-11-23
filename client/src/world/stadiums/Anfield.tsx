@@ -8,5 +8,5 @@ const theme = {
 };
 
 export default function Anfield(props: LoungeProps) {
-  return <><ClubStadium {...props} theme={theme}/><AnfieldDistrict/></>;
+  return <><ClubStadium {...props} theme={theme}/><AnfieldDistrict layout={props.stadium.layout}/></>;
 }

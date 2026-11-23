@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANFIELD_DISTRICT, districtCanopy, type DistrictSolid } from '../../../../shared/anfieldDistrict';
+import type { StadiumLayout } from '../../../../shared/stadiums';
 
 export const DISTRICT_COLORS = {
   brick: '#8f4b3c', slate: '#344a58', water: '#416b7c', stone: '#d2c4a2',
@@ -47,8 +48,130 @@ function batch() {
   }
   return { add, box, beam, finish };
 }
+type Batch = ReturnType<typeof batch>;
 
-export function buildAnfieldDistrict() {
+interface Block { minX: number; maxX: number; minZ: number; maxZ: number; height: number }
+const toBlock = ({ x, z, width, depth, height }: Omit<DistrictSolid, 'id'>): Block =>
+  ({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2, height });
+
+/**
+ * Brick stadium blocks that wrap the near stands and flank the extended tunnel.
+ * Each exposed wall is dressed only above whatever hides it (another block, the
+ * tunnel walls or a stand's lower tier), so no window is buried or doubled.
+ */
+function stadiumEntrance(solid: Batch, light: Batch, layout: StadiumLayout) {
+  const blocks = (layout.entranceBuildings ?? []).map(toBlock);
+  if (!blocks.length) return;
+  const c = DISTRICT_COLORS, t = layout.tunnel;
+  const occluders = [...blocks,
+    toBlock({ x: t.x, z: (t.frontZ + t.backZ) / 2, width: t.width, depth: t.backZ - t.frontZ, height: t.ceiling }),
+    ...(layout.terraces ?? []).filter(terrace => terrace.yaw === 0).map(terrace => toBlock({
+      x: terrace.x, z: terrace.z + terrace.rows * terrace.rowDepth / 2, width: terrace.width,
+      depth: terrace.rows * terrace.rowDepth, height: 0.08 + (terrace.rows - 1) * terrace.rise,
+    }))];
+  // Paving under the whole entrance fills the deck's cut corners beside the blocks.
+  const minX = Math.min(...blocks.map(b => b.minX)), maxX = Math.max(...blocks.map(b => b.maxX));
+  const minZ = Math.min(...blocks.map(b => b.minZ)), maxZ = Math.max(...blocks.map(b => b.maxZ));
+  solid.box((minX + maxX) / 2, -0.05, (minZ + maxZ) / 2, maxX - minX, 0.1, maxZ - minZ, '#b7b2a5');
+
+  type Axis = 'x' | 'z';
+  type Face = { axis: Axis; at: number; normal: number; from: number; to: number; height: number };
+  const faces: Face[] = blocks.flatMap(b => [
+    { axis: 'z' as const, at: b.maxZ, normal: 1, from: b.minX, to: b.maxX, height: b.height },
+    { axis: 'z' as const, at: b.minZ, normal: -1, from: b.minX, to: b.maxX, height: b.height },
+    { axis: 'x' as const, at: b.maxX, normal: 1, from: b.minZ, to: b.maxZ, height: b.height },
+    { axis: 'x' as const, at: b.minX, normal: -1, from: b.minZ, to: b.maxZ, height: b.height },
+  ]);
+  const span = (b: Block, axis: Axis) => axis === 'z' ? [b.minX, b.maxX] : [b.minZ, b.maxZ];
+  const plane = (b: Block, axis: Axis, normal: number) =>
+    axis === 'z' ? (normal > 0 ? b.minZ : b.maxZ) : (normal > 0 ? b.minX : b.maxX);
+  // Split each wall where a neighbour starts or stops, then merge equal runs along one plane.
+  const runs: (Face & { cover: number })[] = [];
+  for (const face of faces) {
+    const touching = occluders.filter(o => Math.abs(plane(o, face.axis, face.normal) - face.at) < 0.01);
+    const cuts = [face.from, face.to, ...touching.flatMap(o => span(o, face.axis))]
+      .filter(v => v >= face.from && v <= face.to).sort((a, b) => a - b);
+    for (let i = 0; i < cuts.length - 1; i++) {
+      if (cuts[i + 1] - cuts[i] < 0.05) continue;
+      const middle = (cuts[i] + cuts[i + 1]) / 2;
+      const cover = Math.max(0, ...touching.filter(o => {
+        const [a, b] = span(o, face.axis);
+        return middle > a && middle < b;
+      }).map(o => o.height));
+      if (cover >= face.height - 0.05) continue;
+      const previous = runs.find(run => run.axis === face.axis && run.normal === face.normal
+        && Math.abs(run.at - face.at) < 0.01 && run.height === face.height && run.cover === cover
+        && Math.abs(run.to - cuts[i]) < 0.01);
+      if (previous) previous.to = cuts[i + 1];
+      else runs.push({ ...face, from: cuts[i], to: cuts[i + 1], cover });
+    }
+  }
+  for (const run of runs) {
+    const { axis, at, normal, from, to, height: h, cover } = run;
+    const tall = h > 6, plaza = axis === 'z' && normal > 0;
+    // Boxes sit 1 cm into the wall; only z-facing trims return round the corners.
+    const put = (target: Batch, along: number, y: number, width: number, height: number, out: number, color: string) => {
+      const offset = at + normal * (out / 2 - 0.01);
+      if (axis === 'z') target.box(along, y, offset, width, height, out, color);
+      else target.box(offset, y, along, out, height, width, color);
+    };
+    const band = (y: number, height: number, out: number, color: string) => {
+      if (y - height / 2 < cover) return;
+      const ext = axis === 'z' ? out : 0;
+      put(solid, (from + to) / 2, y, to - from + ext * 2, height, out, color);
+    };
+    band(h + 0.04, 0.2, 0.14, '#cfc2a3');
+    band(tall ? h - 0.7 : h - 0.45, tall ? 0.5 : 0.35, 0.1, c.red);
+    if (tall) band(4.35, 0.22, 0.08, c.stone);
+    if (cover === 0) band(0.28, 0.56, 0.06, '#9a9285');
+    const length = to - from, bays = Math.max(1, Math.round(length / 4.4)), bay = length / bays;
+    const pierTop = tall ? h - 0.95 : h - 0.62, pierBottom = Math.max(cover, 0.56);
+    for (let i = 0; i < bays; i++) {
+      const middle = from + (i + 0.5) * bay;
+      if (cover === 0 && bay > 2.4) {
+        // Turnstile doors face the square in club red; the pitch side has dark frames.
+        const width = Math.min(2.3, bay - 1.1), height = tall ? 2.9 : 2.3, y = 0.56 + height / 2;
+        put(solid, middle, y, width, height, 0.07, plaza ? c.red : c.iron);
+        put(light, middle, y + 0.05, width - 0.26, height - 0.24, 0.1, plaza ? '#d7ad76' : '#c39a66');
+        put(solid, middle, y, 0.07, height - 0.2, 0.13, c.iron);
+      }
+      // One window row per 3.6 m floor above the ground storey, each clear of the cornice.
+      for (let y = 6.35; tall && bay > 2.6 && y + 1.15 < h - 1; y += 3.6) {
+        if (y - 1.27 < cover) continue;
+        const width = Math.min(1.8, bay - 1.3);
+        put(solid, middle, y, width, 2.3, 0.06, c.iron);
+        put(light, middle, y, width - 0.22, 2.08, 0.09, y > 9 ? '#9d8a68' : '#a9875d');
+        put(solid, middle, y, width - 0.1, 0.07, 0.12, c.slate);
+        put(solid, middle, y, 0.07, 2.2, 0.12, c.slate);
+        put(solid, middle, y - 1.27, width + 0.3, 0.14, 0.18, c.stone);
+      }
+      if (i > 0 && pierTop - pierBottom > 0.5) {
+        put(solid, from + i * bay, (pierTop + pierBottom) / 2, 0.42, pierTop - pierBottom, 0.1, '#8b5749');
+      }
+    }
+  }
+  for (const b of blocks) {
+    const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2;
+    const width = b.maxX - b.minX, depth = b.maxZ - b.minZ;
+    solid.box(x, b.height / 2, z, width, b.height, depth, '#7b4a40');
+    solid.box(x, b.height + 0.01, z, width - 0.3, 0.03, depth - 0.3, '#4b5359');
+    // Rooftop plant and roof lights read as a working building from the overview camera.
+    const long = Math.max(width, depth), units = Math.floor(long / 11);
+    for (let i = 0; i < units; i++) {
+      const along = -long / 2 + (i + 0.5) * long / units;
+      const ux = width >= depth ? x + along : x, uz = width >= depth ? z : z + along;
+      if (b.height > 6) {
+        solid.box(ux, b.height + 0.55, uz, 1.8, 1.1, 1.2, '#79878b');
+        solid.box(ux, b.height + 1.12, uz, 1.6, 0.05, 1.0, '#566468');
+      } else {
+        solid.box(ux, b.height + 0.2, uz, 2.4, 0.4, 3.2, '#5d676c');
+        light.box(ux, b.height + 0.41, uz, 2.1, 0.03, 2.9, '#8fa3a8');
+      }
+    }
+  }
+}
+
+export function buildAnfieldDistrict(layout?: StadiumLayout) {
   const solid = batch(), light = batch(), river = batch();
   const { approach, square, buildings, barriers } = ANFIELD_DISTRICT;
   const c = DISTRICT_COLORS;
@@ -71,7 +194,8 @@ export function buildAnfieldDistrict() {
     solid.box(x, 0.06, 45, 0.035, 0.012, 39.6, '#777f7e');
   }
   for (const side of [-1, 1]) {
-    solid.box(approach.x + side * 2.06, 0.055, 20, 0.16, 0.02, 13.8, c.stone);
+    // An enclosed approach is the tunnel floor; its kerbs would sit exactly on that surface.
+    if (!ANFIELD_DISTRICT.enclosedApproach) solid.box(approach.x + side * 2.06, 0.055, 20, 0.16, 0.02, 13.8, c.stone);
     solid.box(cx + side * 3.5, 0.06, 43.5, 0.12, 0.02, 35, c.stone);
   }
   const flat = (points: number[][], x: number, z: number, color: string, height = 0.075) => {
@@ -168,6 +292,7 @@ export function buildAnfieldDistrict() {
     solid.box(x - facing * 2.2, wall + 2.12, z - depth / 2 + 1.3, 1.0, 0.18, 1.0, c.stone);
   }
   buildings.forEach(warehouse);
+  if (layout) stadiumEntrance(solid, light, layout);
 
   // The river and city silhouette are scenery beyond the protected quay, not extra walkable land.
   river.box(cx, -0.48, 92, 190, 0.18, 54, c.water);

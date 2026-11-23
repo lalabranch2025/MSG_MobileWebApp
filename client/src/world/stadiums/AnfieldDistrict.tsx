@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
 import { ANFIELD_DISTRICT } from '../../../../shared/anfieldDistrict';
+import type { StadiumLayout } from '../../../../shared/stadiums';
 import { buildAnfieldDistrict } from './AnfieldDistrictGeometry';
 
 function signTexture(title: string, subtitle: string, background: string, serif = true) {
@@ -20,8 +21,8 @@ function signTexture(title: string, subtitle: string, background: string, serif 
   return texture;
 }
 
-export default function AnfieldDistrict() {
-  const geometry = useMemo(buildAnfieldDistrict, []);
+export default function AnfieldDistrict({ layout }: { layout: StadiumLayout }) {
+  const geometry = useMemo(() => buildAnfieldDistrict(layout), [layout]);
   const signs = useMemo(() => ({
     'club-store': signTexture('CLUB STORE', '리버풀 · 클럽 스토어', '#792b31', false),
     'music-hall': signTexture('MERSEY MUSIC', '리버풀의 음악 골목', '#284449'),

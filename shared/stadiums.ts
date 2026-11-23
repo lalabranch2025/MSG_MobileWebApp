@@ -9,7 +9,7 @@ import { ANFIELD_DISTRICT } from './anfieldDistrict.js';
 import { FAN_TABLE } from './matchdayPlaces.js';
 import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
 import { LONDON_DISTRICT } from './londonDistrict.js';
-import { insideCityDistrict, type CityDistrict } from './cityDistrict.js';
+import { insideCityDistrict, type CityDistrict, type DistrictSolid } from './cityDistrict.js';
 import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace, type TerraceStyle } from './terraces.js';
 
 type Footprint = { x: number; z: number; width: number; depth: number };
@@ -44,6 +44,8 @@ export interface StadiumLayout {
   board: StadiumBoard;
   plaza?: StadiumPlaza;
   cityDistrict?: CityDistrict;
+  /** Scenery blocks between the stands and a city square; solid for walkers and the camera. */
+  entranceBuildings?: readonly DistrictSolid[];
   field?: StadiumField;
   goals?: readonly StadiumGoal[];
   walkBoundary?: readonly Point[];
@@ -92,6 +94,9 @@ export const LEGACY_LAYOUT: StadiumLayout = {
   spawnPosition, terraceSpawnCount: 12, terraceSpawn: legacyTerraceSpawn, insideGround, insideTunnel, inCheerZone,
 };
 
+// The fan deck behind the near goal ends here; its corners are cut at |x| + |z| = 18.35.
+const DECK_BACK_Z = 8.1;
+
 function clubLayout(style: TerraceStyle, length: number, width: number): StadiumLayout {
   const tunnel = { ...TUNNEL, frontZ: 6.4 };
   const field: StadiumField = {
@@ -114,7 +119,7 @@ function clubLayout(style: TerraceStyle, length: number, width: number): Stadium
     maxX: Math.max(groundLimits.maxX, ...corners.map(p => p.x)),
     minZ: Math.min(groundLimits.minZ, ...corners.map(p => p.z)),
     maxZ: Math.max(groundLimits.maxZ, ...corners.map(p => p.z)) };
-  const apronEndZ = 4, deckBackZ = 8.1, deckCornerSum = 18.35;
+  const apronEndZ = 4, deckBackZ = DECK_BACK_Z, deckCornerSum = 18.35;
   const tunnelHalfWidth = tunnel.width / 2 - tunnel.wall - PLAYER_RADIUS;
   // The visible perimeter uses this same field/deck/tunnel outline; there is no interior fence.
   const walkBoundary = [
@@ -180,15 +185,57 @@ function clubLayout(style: TerraceStyle, length: number, width: number): Stadium
   };
 }
 
+/**
+ * Closes the open ground between the near stands, the fan deck and the square.
+ * Every face stops just short of a walkable edge: the deck (z <= 8.1, |x| <= 11.1),
+ * the apron (z <= 4), the tunnel's outer walls and the square's front (z = 25).
+ * Outer blocks wrap the stand ends and backs; low podiums flank the tunnel so
+ * the city stays in view from the pitch.
+ */
+function entranceBuildings(layout: StadiumLayout, front: number): DistrictSolid[] {
+  const { tunnel } = layout, gap = 0.05;
+  const left = layout.terraces!.find(terrace => terrace.id === 'near-left')!;
+  const right = layout.terraces!.find(terrace => terrace.id === 'near-right')!;
+  const standBack = left.z + left.rows * left.rowDepth;
+  // Stand backs hide the gap under the upper tier (from 9.26 m); the end towers reach
+  // the top of the stands' back walls (18 m) and close the upper tiers' open sides.
+  const back = 9.3, tower = 18, podium = 3.9;
+  // The deck reaches further on the right of the tunnel, so both podiums take that width.
+  const podiumReach = WORLD_LIMITS.maxX + gap - tunnel.x;
+  const block = (id: string, minX: number, maxX: number, minZ: number, maxZ: number, height: number) =>
+    ({ id, x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, width: maxX - minX, depth: maxZ - minZ, height });
+  const deck = DECK_BACK_Z + gap;
+  return [
+    block('stand-back-left', left.x - left.width / 2, left.x + left.width / 2, standBack, front, back),
+    block('stand-back-right', right.x - right.width / 2, right.x + right.width / 2, standBack, front, back),
+    block('entrance-left', left.x + left.width / 2, tunnel.x - podiumReach, deck, front, tower),
+    block('entrance-right-front', tunnel.x + podiumReach, right.x - right.width / 2, right.z, deck, tower),
+    block('entrance-right', tunnel.x + podiumReach, right.x - right.width / 2, deck, front, tower),
+    block('podium-left', tunnel.x - podiumReach, tunnel.x - tunnel.width / 2, deck, front, podium),
+    block('podium-right', tunnel.x + tunnel.width / 2, tunnel.x + podiumReach, deck, front, podium),
+  ];
+}
+
 function withCityDistrict(layout: StadiumLayout, district: CityDistrict): StadiumLayout {
   const { square } = district;
+  const front = square.z - square.depth / 2;
+  // An enclosed approach is the stadium tunnel itself, carried on to the square.
+  const tunnel = district.enclosedApproach ? { ...layout.tunnel, backZ: front } : layout.tunnel;
+  const wallX = (tunnel.width - tunnel.wall) / 2;
+  const extension = (tunnel.backZ - layout.tunnel.backZ) / 2;
+  const tunnelWalls = extension > 0 ? [-1, 1].map(side =>
+    [tunnel.x + side * wallX, layout.tunnel.backZ + extension, tunnel.wall / 2, extension]) : [];
+  const buildings = district.enclosedApproach ? entranceBuildings(layout, front) : undefined;
   return {
     ...layout,
+    tunnel,
     cityDistrict: district,
+    entranceBuildings: buildings,
     worldLimits: { ...layout.worldLimits, maxZ: square.z + square.depth / 2 },
     insideGround: (x, z) => layout.insideGround(x, z) || insideCityDistrict(district, x, z),
-    obstacles: [...layout.obstacles, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2], ...[...district.buildings, ...district.barriers]
-      .map(item => [item.x, item.z, item.width / 2, item.depth / 2])],
+    obstacles: [...layout.obstacles, ...tunnelWalls, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2],
+      ...[...district.buildings, ...district.barriers, ...buildings ?? []]
+        .map(item => [item.x, item.z, item.width / 2, item.depth / 2])],
   };
 }
 

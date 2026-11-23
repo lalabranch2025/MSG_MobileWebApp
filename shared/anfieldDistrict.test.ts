@@ -59,15 +59,19 @@ describe.each([
     }
   });
 
-  it('stops at visible waterfront, side and front rails instead of entering water or the stand backs', () => {
+  it('stops at visible walls and rails instead of entering water or the stand backs', () => {
+    // An enclosed approach is bounded by the extended tunnel's inner wall faces.
+    const inner = layout.tunnel.width / 2 - layout.tunnel.wall;
+    const [entryLeft, entryRight] = district.enclosedApproach
+      ? [layout.tunnel.x - inner, layout.tunnel.x + inner] : [-0.1, 5];
     const approaches = [
       { x: 2.45, z: 62, dx: 0, dz: 50, axis: 'z' as const, limit: 65, direction: 1 },
       { x: 2.45, z: 47, dx: 50, dz: 0, axis: 'x' as const, limit: 34.45, direction: 1 },
       { x: 2.45, z: 47, dx: -50, dz: 0, axis: 'x' as const, limit: -29.55, direction: -1 },
       { x: -10, z: 27, dx: 0, dz: -20, axis: 'z' as const, limit: 25, direction: -1 },
       { x: 10, z: 27, dx: 0, dz: -20, axis: 'z' as const, limit: 25, direction: -1 },
-      { x: 2.45, z: 20, dx: 20, dz: 0, axis: 'x' as const, limit: 5, direction: 1 },
-      { x: 2.45, z: 20, dx: -20, dz: 0, axis: 'x' as const, limit: -0.1, direction: -1 },
+      { x: 2.45, z: 20, dx: 20, dz: 0, axis: 'x' as const, limit: entryRight, direction: 1 },
+      { x: 2.45, z: 20, dx: -20, dz: 0, axis: 'x' as const, limit: entryLeft, direction: -1 },
     ];
     for (const route of approaches) {
       const stopped = moveWithinWorld(route.x, route.z, route.dx, route.dz, layout);
@@ -87,6 +91,47 @@ describe.each([
       expect(point.z).toBeLessThan(layout.tunnel.frontZ);
       expect(isWalkable(point.x, point.z, layout)).toBe(true);
     }
+  });
+});
+
+describe('Anfield entrance buildings', () => {
+  const front = ANFIELD_DISTRICT.square.z - ANFIELD_DISTRICT.square.depth / 2;
+
+  it('carries the tunnel on to the square and replaces the open approach rails', () => {
+    expect(anfield.tunnel.backZ).toBe(front);
+    expect(ANFIELD_DISTRICT.barriers.map(barrier => barrier.id)).not.toContain('approach-left');
+    for (const stadiumId of ['old-trafford', 'emirates']) {
+      const layout = getStadium(stadiumId).layout;
+      expect(layout.tunnel.backZ).toBe(13.4);
+      expect(layout.entranceBuildings).toBeUndefined();
+    }
+    // The whole covered approach stays one tunnel-wide walkway.
+    for (let z = 13; z <= 25; z += 0.5) {
+      expect(isWalkable(anfield.tunnel.x - 2.5, z, anfield)).toBe(true);
+      expect(isWalkable(anfield.tunnel.x + 2.5, z, anfield)).toBe(true);
+    }
+  });
+
+  it('fills the ground between the stands and the square without taking walkable space', () => {
+    const buildings = anfield.entranceBuildings!;
+    expect(buildings.length).toBeGreaterThan(0);
+    for (const building of buildings) {
+      expect(isWalkable(building.x, building.z, anfield)).toBe(false);
+      // From the square, the deck and the apron a walker stops at the wall, not inside it.
+      const sides = [
+        { from: { x: building.x, z: front + 2 }, dz: -10, wall: building.z + building.depth / 2 },
+        { from: { x: building.x, z: 6.5 }, dz: 10, wall: building.z - building.depth / 2 },
+        { from: { x: building.x, z: 2 }, dz: 10, wall: building.z - building.depth / 2 },
+      ];
+      for (const { from, dz, wall } of sides) {
+        if (!isWalkable(from.x, from.z, anfield) || Math.abs(wall - from.z) > 3) continue;
+        const stopped = moveWithinWorld(from.x, from.z, 0, dz, anfield);
+        expect(Math.abs(stopped.z - wall)).toBeGreaterThanOrEqual(0.33 - 1e-6);
+      }
+    }
+    // The square's front edge and the deck's back edge remain open up to the walls.
+    for (const x of [-25, -8, -3, 8, 13, 30]) expect(isWalkable(x, front + 0.4, anfield)).toBe(true);
+    for (const x of [-9, -3, 8, 10]) expect(isWalkable(x, 7.75, anfield)).toBe(true);
   });
 });
 

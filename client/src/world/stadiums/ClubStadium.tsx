@@ -159,6 +159,9 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     <mesh position={[tunnel.x, 4.44, tunnel.frontZ + 0.22]}>
       <planeGeometry args={[tunnel.width, 0.53]}/><meshBasicMaterial map={textures.gate} toneMapped={false}/>
     </mesh>
+    {layout.cityDistrict?.enclosedApproach && <mesh name="tunnel-square-sign" position={[tunnel.x, 4.44, tunnel.backZ + 0.21]}>
+      <planeGeometry args={[tunnel.width, 0.53]}/><meshBasicMaterial map={textures.club} toneMapped={false}/>
+    </mesh>}
     {layout.cheerStands.map((stand, index) => <mesh key={index} position={[stand.x, 0.24, stand.z + stand.depth / 2 + 0.03]}>
       <planeGeometry args={[stand.width - 0.1, 0.3]}/><meshBasicMaterial map={index ? textures.stand : textures.club} toneMapped={false}/>
     </mesh>)}
