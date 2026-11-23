@@ -185,21 +185,25 @@ function clubLayout(style: TerraceStyle, length: number, width: number): Stadium
   };
 }
 
+// The city squares begin here; entrance buildings fill the ground up to this line.
+const ENTRANCE_FRONT_Z = 25;
+
 /**
- * Closes the open ground between the near stands, the fan deck and the square.
+ * Closes the open ground between the near stands, the fan deck and the square line.
  * Every face stops just short of a walkable edge: the deck (z <= 8.1, |x| <= 11.1),
  * the apron (z <= 4), the tunnel's outer walls and the square's front (z = 25).
  * Outer blocks wrap the stand ends and backs; low podiums flank the tunnel so
- * the city stays in view from the pitch.
+ * the view beyond the entrance stays open from the pitch. `tower` matches the
+ * near stands: 18 m reaches the back walls of their upper tiers. Without a square
+ * the tunnel ends at its own back, closed by a block of the same height.
  */
-function entranceBuildings(layout: StadiumLayout, front: number): DistrictSolid[] {
-  const { tunnel } = layout, gap = 0.05;
+function entranceBuildings(layout: StadiumLayout, tower: number, tunnelOpen: boolean): DistrictSolid[] {
+  const { tunnel } = layout, gap = 0.05, front = ENTRANCE_FRONT_Z;
   const left = layout.terraces!.find(terrace => terrace.id === 'near-left')!;
   const right = layout.terraces!.find(terrace => terrace.id === 'near-right')!;
   const standBack = left.z + left.rows * left.rowDepth;
-  // Stand backs hide the gap under the upper tier (from 9.26 m); the end towers reach
-  // the top of the stands' back walls (18 m) and close the upper tiers' open sides.
-  const back = 9.3, tower = 18, podium = 3.9;
+  // Stand backs also hide the gap under any upper tier (from 9.26 m).
+  const back = 9.3, podium = 3.9;
   // The deck reaches further on the right of the tunnel, so both podiums take that width.
   const podiumReach = WORLD_LIMITS.maxX + gap - tunnel.x;
   const block = (id: string, minX: number, maxX: number, minZ: number, maxZ: number, height: number) =>
@@ -213,30 +217,41 @@ function entranceBuildings(layout: StadiumLayout, front: number): DistrictSolid[
     block('entrance-right', tunnel.x + podiumReach, right.x - right.width / 2, deck, front, tower),
     block('podium-left', tunnel.x - podiumReach, tunnel.x - tunnel.width / 2, deck, front, podium),
     block('podium-right', tunnel.x + tunnel.width / 2, tunnel.x + podiumReach, deck, front, podium),
+    ...tunnelOpen ? [] : [block('tunnel-end', tunnel.x - tunnel.width / 2, tunnel.x + tunnel.width / 2,
+      tunnel.backZ, front, tunnel.ceiling + 0.24)],
   ];
+}
+
+const solidObstacle = (item: DistrictSolid) => [item.x, item.z, item.width / 2, item.depth / 2];
+
+/** Entrance buildings are scenery, but walkers and the camera treat them as walls. */
+function withEntranceBuildings(layout: StadiumLayout, buildings: DistrictSolid[]): StadiumLayout {
+  return { ...layout, entranceBuildings: buildings, obstacles: [...layout.obstacles, ...buildings.map(solidObstacle)] };
 }
 
 function withCityDistrict(layout: StadiumLayout, district: CityDistrict): StadiumLayout {
   const { square } = district;
-  const front = square.z - square.depth / 2;
   // An enclosed approach is the stadium tunnel itself, carried on to the square.
-  const tunnel = district.enclosedApproach ? { ...layout.tunnel, backZ: front } : layout.tunnel;
+  const tunnel = district.enclosedApproach ? { ...layout.tunnel, backZ: ENTRANCE_FRONT_Z } : layout.tunnel;
   const wallX = (tunnel.width - tunnel.wall) / 2;
   const extension = (tunnel.backZ - layout.tunnel.backZ) / 2;
   const tunnelWalls = extension > 0 ? [-1, 1].map(side =>
     [tunnel.x + side * wallX, layout.tunnel.backZ + extension, tunnel.wall / 2, extension]) : [];
-  const buildings = district.enclosedApproach ? entranceBuildings(layout, front) : undefined;
-  return {
+  const joined: StadiumLayout = {
     ...layout,
     tunnel,
     cityDistrict: district,
-    entranceBuildings: buildings,
     worldLimits: { ...layout.worldLimits, maxZ: square.z + square.depth / 2 },
     insideGround: (x, z) => layout.insideGround(x, z) || insideCityDistrict(district, x, z),
     obstacles: [...layout.obstacles, ...tunnelWalls, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2],
-      ...[...district.buildings, ...district.barriers, ...buildings ?? []]
-        .map(item => [item.x, item.z, item.width / 2, item.depth / 2])],
+      ...[...district.buildings, ...district.barriers].map(solidObstacle)],
   };
+  return district.enclosedApproach ? withEntranceBuildings(joined, entranceBuildings(joined, 18, true)) : joined;
+}
+
+function withClosedEntrance(layout: StadiumLayout): StadiumLayout {
+  // Single-tier near stands: every block stays at the height of the stand backs.
+  return withEntranceBuildings(layout, entranceBuildings(layout, 9.3, false));
 }
 
 export const STADIUMS: readonly StadiumDefinition[] = [
@@ -245,7 +260,7 @@ export const STADIUMS: readonly StadiumDefinition[] = [
   { id: 'anfield', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
     pitch: { length: 101, width: 68 }, layout: withCityDistrict(clubLayout('anfield', 101, 68), ANFIELD_DISTRICT) },
   { id: 'tottenham', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
-    pitch: { length: 105, width: 68 }, layout: clubLayout('tottenham', 105, 68) },
+    pitch: { length: 105, width: 68 }, layout: withClosedEntrance(clubLayout('tottenham', 105, 68)) },
   { id: 'old-trafford', name: '올드 트래퍼드', clubId: 'manchester-united', matchId: 'old-trafford-demo',
     pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('old-trafford', 105, 68), MANCHESTER_DISTRICT) },
   { id: 'emirates', name: '에미레이츠 스타디움', clubId: 'arsenal', matchId: 'emirates-demo',

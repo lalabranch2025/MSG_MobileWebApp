@@ -94,44 +94,63 @@ describe.each([
   });
 });
 
-describe('Anfield entrance buildings', () => {
-  const front = ANFIELD_DISTRICT.square.z - ANFIELD_DISTRICT.square.depth / 2;
+describe.each([
+  { stadiumId: 'anfield', district: ANFIELD_DISTRICT },
+  { stadiumId: 'old-trafford', district: MANCHESTER_DISTRICT },
+  { stadiumId: 'emirates', district: LONDON_DISTRICT },
+])('$stadiumId entrance buildings', ({ stadiumId, district }) => {
+  const layout = getStadium(stadiumId).layout;
+  const front = district.square.z - district.square.depth / 2;
 
   it('carries the tunnel on to the square and replaces the open approach rails', () => {
-    expect(anfield.tunnel.backZ).toBe(front);
-    expect(ANFIELD_DISTRICT.barriers.map(barrier => barrier.id)).not.toContain('approach-left');
-    for (const stadiumId of ['old-trafford', 'emirates']) {
-      const layout = getStadium(stadiumId).layout;
-      expect(layout.tunnel.backZ).toBe(13.4);
-      expect(layout.entranceBuildings).toBeUndefined();
-    }
+    expect(district.enclosedApproach).toBe(true);
+    expect(layout.tunnel.backZ).toBe(front);
+    expect(district.barriers.map(barrier => barrier.id)).not.toContain('approach-left');
     // The whole covered approach stays one tunnel-wide walkway.
     for (let z = 13; z <= 25; z += 0.5) {
-      expect(isWalkable(anfield.tunnel.x - 2.5, z, anfield)).toBe(true);
-      expect(isWalkable(anfield.tunnel.x + 2.5, z, anfield)).toBe(true);
+      expect(isWalkable(layout.tunnel.x - 2.5, z, layout)).toBe(true);
+      expect(isWalkable(layout.tunnel.x + 2.5, z, layout)).toBe(true);
     }
   });
 
   it('fills the ground between the stands and the square without taking walkable space', () => {
-    const buildings = anfield.entranceBuildings!;
-    expect(buildings.length).toBeGreaterThan(0);
-    for (const building of buildings) {
-      expect(isWalkable(building.x, building.z, anfield)).toBe(false);
-      // From the square, the deck and the apron a walker stops at the wall, not inside it.
-      const sides = [
-        { from: { x: building.x, z: front + 2 }, dz: -10, wall: building.z + building.depth / 2 },
-        { from: { x: building.x, z: 6.5 }, dz: 10, wall: building.z - building.depth / 2 },
-        { from: { x: building.x, z: 2 }, dz: 10, wall: building.z - building.depth / 2 },
-      ];
-      for (const { from, dz, wall } of sides) {
-        if (!isWalkable(from.x, from.z, anfield) || Math.abs(wall - from.z) > 3) continue;
-        const stopped = moveWithinWorld(from.x, from.z, 0, dz, anfield);
-        expect(Math.abs(stopped.z - wall)).toBeGreaterThanOrEqual(0.33 - 1e-6);
-      }
-    }
+    expectSolidEntrance(layout, front);
     // The square's front edge and the deck's back edge remain open up to the walls.
-    for (const x of [-25, -8, -3, 8, 13, 30]) expect(isWalkable(x, front + 0.4, anfield)).toBe(true);
-    for (const x of [-9, -3, 8, 10]) expect(isWalkable(x, 7.75, anfield)).toBe(true);
+    for (const x of [-25, -8, -3, 8, 13, 30]) expect(isWalkable(x, front + 0.4, layout)).toBe(true);
+  });
+});
+
+function expectSolidEntrance(layout: StadiumLayout, front: number) {
+  const buildings = layout.entranceBuildings!;
+  expect(buildings.length).toBeGreaterThan(0);
+  for (const building of buildings) {
+    expect(isWalkable(building.x, building.z, layout)).toBe(false);
+    // From the square, the deck, the apron and the tunnel a walker stops at the wall, not inside it.
+    const sides = [
+      { from: { x: building.x, z: front + 2 }, dz: -10, wall: building.z + building.depth / 2 },
+      { from: { x: building.x, z: 6.5 }, dz: 10, wall: building.z - building.depth / 2 },
+      { from: { x: building.x, z: 11 }, dz: 10, wall: building.z - building.depth / 2 },
+      { from: { x: building.x, z: 2 }, dz: 10, wall: building.z - building.depth / 2 },
+    ];
+    for (const { from, dz, wall } of sides) {
+      if (!isWalkable(from.x, from.z, layout) || Math.abs(wall - from.z) > 3) continue;
+      const stopped = moveWithinWorld(from.x, from.z, 0, dz, layout);
+      expect(Math.abs(stopped.z - wall)).toBeGreaterThanOrEqual(0.33 - 1e-6);
+    }
+  }
+  for (const x of [-9, -3, 8, 10]) expect(isWalkable(x, 7.75, layout)).toBe(true);
+}
+
+describe('Tottenham entrance buildings', () => {
+  const tottenham = getStadium('tottenham').layout;
+
+  it('closes the ground behind the stands and the dead-end tunnel without moving its boundary', () => {
+    expect(tottenham.tunnel.backZ).toBe(13.4);
+    expect(tottenham.entranceBuildings!.map(building => building.id)).toContain('tunnel-end');
+    expectSolidEntrance(tottenham, 25);
+    // The tunnel still stops walkers where it always did.
+    expect(isWalkable(tottenham.tunnel.x, 12.7, tottenham)).toBe(true);
+    expect(moveWithinWorld(tottenham.tunnel.x, 12, 0, 5, tottenham).z).toBeLessThanOrEqual(tottenham.worldLimits.maxZ);
   });
 });
 

@@ -268,3 +268,13 @@ Playwright 전체 56건 중 **53건 통과(16.5분)**. 실패 3건 중 2건은 �
 - 올드 트래퍼드·에미레이츠·토트넘은 바뀌지 않았다(터널 끝 13.4 유지).
 
 Windows·Chromium 1248에서 TypeScript·운영 빌드, Vitest **127/127건**(새 검사 2건: 터널 연장·난간 제거, 건물이 보행 공간을 줄이지 않고 벽 앞에서 멈춤), Playwright `anfield-district`·`plaza`·`stadiums` **6/6건**이 통과했다. 작업 공간의 Playwright가 요구하는 브라우저(1254)가 없어 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`로 설치된 1248을 지정했다. 전체 Playwright, 성능 측정, 실물 휴대폰은 실행하지 않았다(미검증).
+
+## 2026-11-23 · 올드 트래퍼드·에미레이츠·토트넘 입구 건물
+
+안필드와 같은 입구 빈 공간을 나머지 세 구장에도 채웠다. 건물 외관을 공통 `StadiumEntrance.tsx`로 옮기고 구장 테마의 `facade` 색상표로 구분한다(안필드 벽돌, 올드 트래퍼드 회색 외장, 에미레이츠·토트넘 밝은 패널, 띠는 각 구단 색).
+
+- 올드 트래퍼드·에미레이츠: `enclosedApproach`를 켜 터널을 광장 앞까지 늘리고 `MAN UTD`·`ARSENAL` 게이트를 달았다. 블록 높이는 안필드와 같다(9.3·18·3.9m).
+- 토트넘: 광장이 없어 터널 끝(z=13.4)은 그대로 두고 그 뒤를 불 켜진 문이 있는 건물로 막았다. 근거리 관중석이 단층이라 탑도 9.3m다. 보행 경계는 바뀌지 않았다.
+- 안필드 외관은 공통 모듈로 옮긴 뒤에도 같은 모습이다(같은 시점 캡처 비교).
+
+Windows·Chromium 1248에서 TypeScript·운영 빌드, Vitest **132/132건**(세 도시 구역과 토트넘의 입구 건물 검사), Playwright `anfield-district`·`old-trafford`·`emirates`·`plaza`·`stadiums`·`stadium-loading`·`camera` **19/19건**이 통과했다. 전체 Playwright, 성능 측정, 실물 휴대폰은 실행하지 않았다(미검증).

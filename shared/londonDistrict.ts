@@ -8,4 +8,4 @@ export const LONDON_DISTRICT = createCityDistrict([
   { id: 'tea-room', x: -23, z: 55, width: 10, depth: 10, height: 7.4 },
   { id: 'theatre', x: 24, z: 55, width: 10, depth: 10, height: 8.2 },
 ], { approach: '런던 광장 연결로', square: '이슬링턴 팬 광장', waterfront: '템스강 수변 산책로',
-  left: '어퍼 스트리트 상점가', right: '빈티지 패시지' });
+  left: '어퍼 스트리트 상점가', right: '빈티지 패시지' }, { enclosedApproach: true });

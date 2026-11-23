@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
 import { createDecorativeStands, getDecorativeRoofs } from './decorativeStands';
+import type { EntranceFacade } from './StadiumEntrance';
 
 export interface StadiumTheme {
   modern: boolean;
@@ -16,6 +17,8 @@ export interface StadiumTheme {
   club: string;
   stand: string;
   entrance: string;
+  /** Materials for the buildings that close the entrance end, where the layout has them. */
+  facade?: EntranceFacade;
 }
 
 // Static architectural parts share a vertex-colour material and one draw call.

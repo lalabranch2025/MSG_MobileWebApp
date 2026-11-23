@@ -86,7 +86,7 @@ export function buildLondonDistrict() {
     }
   }
   for (const side of [-1, 1]) {
-    architecture.box(approach.x + side * 2.05, 0.06, 20, 0.15, 0.02, 13.8, c.granite);
+    if (!LONDON_DISTRICT.enclosedApproach) architecture.box(approach.x + side * 2.05, 0.06, 20, 0.15, 0.02, 13.8, c.granite);
     architecture.box(cx + side * 2.35, 0.065, 44, 0.12, 0.014, 37.6, '#d7d1c1');
   }
   architecture.add(new CylinderGeometry(4.7, 4.7, 0.016, 48), c.iron, cx, 0.076, 45);
