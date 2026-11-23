@@ -11,7 +11,9 @@
     "build": "tsc -p client/tsconfig.json && tsc -p server/tsconfig.json && vite build --config client/vite.config.ts",
     "start": "node --env-file-if-exists=.env dist/server/src/start.js",
     "test": "vitest run --config vitest.config.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:assets": "node --env-file-if-exists=.env scripts/build-assets.mjs",
+    "export:layout": "node --import tsx scripts/export-layout.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.0",
@@ -24,6 +26,8 @@
     "three": "~0.180.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
     "@playwright/test": "^1.55.0",
     "@types/node": "^22.18.0",
     "@types/react": "^19.1.12",
@@ -31,6 +35,7 @@
     "@types/three": "~0.180.0",
     "@vitejs/plugin-react": "^5.0.2",
     "concurrently": "^9.2.1",
+    "meshoptimizer": "^1.3.0",
     "tsx": "^4.20.5",
     "typescript": "~5.9.2",
     "vite": "^7.1.3",

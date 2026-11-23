@@ -1,0 +1,9 @@
+{
+  "seat": {
+    "script": "props/seat.py",
+    "output": "client/public/models/props/seat.glb",
+    "meshes": ["prop_seat"],
+    "maxTriangles": 48,
+    "maxBytes": 6000
+  }
+}

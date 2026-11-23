@@ -12,6 +12,7 @@
 | client/src/world/ | 구장별로 불러오는 Three.js 외형, 조명·카메라, 공통 관람 구역과 장면 조립 |
 | client/src/player/ | 내 이동 입력과 서버 보정, 내 아바타와 다른 참가자의 자세 표현 |
 | client/public/models/, scripts/build-stands.mjs | 기존 North End 터널·응원석 GLB와 재생성용 원본 코드 |
+| assets/blender/, scripts/build-assets.mjs, scripts/export-layout.mjs | Blender 스크립트로 만드는 모형(의자 등)과 빌드·배치 밑그림 도구. 규칙은 [모형 작업 흐름](docs/ASSET-PIPELINE.md) |
 | client/src/useLounge.ts | Socket.IO 연결, 구장 선택·초대방 정보, 재입장, UI 상태 |
 | client/src/useProximityVoice.ts, client/src/voice/, server/src/voice.ts, shared/voice.ts | 마이크 수명, WebRTC 음성, 방·거리 검사와 음량 규칙 |
 | client/src/useMatchPlayback.ts, shared/match.ts, shared/match.json | 구장별 데모 경기 정의, 기존 경기 데이터, 방 시각에 맞춘 영상 재생 |

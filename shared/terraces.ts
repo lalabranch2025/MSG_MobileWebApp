@@ -46,17 +46,23 @@ export function terraceHeight(terrace: Terrace, u: number, d: number) {
   return 0.08 + Math.floor((clamped + 1e-8) / step) * rise;
 }
 
+/**
+ * Chair footprint around a seat point (half sizes along the row and front-to-back) and
+ * the seat surface above the tread. Walking collision uses it; chair models must fit it.
+ */
+export const CHAIR = { halfWidth: 0.31, halfDepth: 0.23, seatHeight: 0.48 } as const;
+
 export function terraceWalkable(terrace: Terrace, x: number, z: number, radius: number) {
   const { u, d } = terraceLocal(terrace, x, z);
   // Keep the avatar inside the side/back guardrails. The front remains an open entrance.
   if (Math.abs(u) > terrace.width / 2 - radius || d > terrace.rows * terrace.rowDepth - radius) return false;
   const row = Math.max(0, Math.min(terrace.rows - 1, Math.floor(d / terrace.rowDepth)));
-  if (Math.abs(d - (row * terrace.rowDepth + 1.25)) >= 0.23 + radius) return true;
+  if (Math.abs(d - (row * terrace.rowDepth + 1.25)) >= CHAIR.halfDepth + radius) return true;
   // Only adjacent columns can overlap this point, avoiding a scan through thousands of seats.
   const nearest = Math.round(u / terrace.columnSpacing + (terrace.columns - 1) / 2);
   for (let column = nearest - 1; column <= nearest + 1; column++) {
     if (column < 0 || column >= terrace.columns || terrace.aisleColumns.includes(column)) continue;
-    if (Math.abs(u - (column - (terrace.columns - 1) / 2) * terrace.columnSpacing) < 0.31 + radius) return false;
+    if (Math.abs(u - (column - (terrace.columns - 1) / 2) * terrace.columnSpacing) < CHAIR.halfWidth + radius) return false;
   }
   return true;
 }
@@ -69,7 +75,7 @@ export function terraceSeats(terraces: readonly Terrace[]): Seat[] {
         row * terrace.rowDepth + 1.25);
       const floorY = 0.08 + row * terrace.rise;
       return { id: `bowl-${terrace.id}-${row}-${column}`, label: `${terrace.label} ${row + 1}열 ${column + 1}번`,
-        ...position, y: floorY + 0.48, floorY, yaw: terrace.yaw + Math.PI, terraceId: terrace.id, row, column };
+        ...position, y: floorY + CHAIR.seatHeight, floorY, yaw: terrace.yaw + Math.PI, terraceId: terrace.id, row, column };
     }).filter((seat): seat is NonNullable<typeof seat> => seat !== null)).flat());
 }
 
