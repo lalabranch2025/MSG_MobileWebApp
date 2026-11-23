@@ -57,6 +57,17 @@ npm run export:layout -- anfield
 
 `client/src/world/stadiums/seatModel.test.ts`가 커밋된 GLB를 읽어 의자가 걷기 충돌 범위(`CHAIR`: 좌우 ±0.31m, 앞뒤 ±0.23m) 안에 있는지, 단까지 닿는지, 좌판이 기준점 높이에 있는지, 삼각형 예산과 정점 색이 있는지 검사한다. 브라우저 검사 `tests/stadium-models.spec.ts`는 모형을 받은 경우와 막힌 경우 모두 같은 의자에 앉을 수 있는지 확인한다. 캔버스의 `data-seat-model`은 `blender` 또는 `code`다.
 
+## 곰 아바타와 팀 유니폼
+
+`assets/blender/avatars/bear_concepts.py`가 지금 곰(`avatarGeometry.ts`를 그대로 옮김)과 시안 A·B·C를 같은 조명으로 렌더링한다. 시안은 게임의 관절 위치(어깨 ±0.302·0.99m, 엉덩이 ±0.145·0.47m, 무릎은 엉덩이 0.205m 아래)를 지켜 걷기·앉기·응원 동작과 소품 코드를 바꾸지 않고 교체할 수 있다.
+
+유니폼은 색을 바꿀 부위로 나눈다: `shirt`(셔츠), `sleeves`(소매), `collar`(깃·소매 끝·손목 밴드), `shorts`(반바지), `socks`(양말), `number`(등번호·가슴 표시), `cap`(모자). 구단별 색은 `shared/teamKits.ts` 한 곳에 있고, 팀이 없으면 지금처럼 입장 순서 색을 셔츠에 쓴다. 엠블럼·스폰서·구단 글꼴은 쓰지 않는다. 단위 검사가 모든 구단에 유니폼이 있는지와 등번호·셔츠 명암 대비(3:1 이상)를 확인한다.
+
+```powershell
+npm run export:kits
+& $env:BLENDER_PATH --background --factory-startup --python assets/blender/avatars/bear_concepts.py -- --outdir .cache/bear-concepts --kits .cache/kits.json --teams liverpool,tottenham,manchester-united,arsenal
+```
+
 ## 새 모형을 추가할 때
 
 1. `assets/blender/<종류>/<이름>.py`를 만들고 `sv.options()` → 형태 → `sv.export_glb` → `sv.write_report` 순서를 따른다.

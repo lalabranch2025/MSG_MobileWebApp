@@ -2,7 +2,12 @@
 and three directions, rendered side by side under the same light.
 
   blender --background --factory-startup --python assets/blender/avatars/bear_concepts.py -- \
-      --outdir .cache/bear-concepts [--blend .cache/bear-concepts/bears.blend]
+      --outdir .cache/bear-concepts [--blend .cache/bear-concepts/bears.blend] \
+      [--kits .cache/kits.json --teams liverpool,tottenham,manchester-united,arsenal]
+
+Kit regions (shirt, sleeves, collar, shorts, socks, number, cap) are painted from
+shared/teamKits.ts (exported with `npm run export:kits`). Without --teams every bear wears
+the neutral red kit; with --teams each concept is rendered once per team.
 
 Every concept keeps the game's rigid-part skeleton (Avatar.tsx): body from the floor,
 arms pivoting at the shoulders (+-0.302, 0.99), thighs at the hips (+-0.145, 0.47) and
@@ -26,6 +31,8 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 parser = argparse.ArgumentParser()
 parser.add_argument("--outdir", required=True)
 parser.add_argument("--blend")
+parser.add_argument("--kits", help="JSON from npm run export:kits")
+parser.add_argument("--teams", help="comma-separated club ids to render per concept")
 args = parser.parse_args(argv)
 out = Path(args.outdir)
 out.mkdir(parents=True, exist_ok=True)
@@ -42,6 +49,16 @@ IVORY, SHORTS, SHOE = colour("#fff6de"), colour("#394955"), colour("#485d62")
 JERSEY, WHITE, PINK, MOUTH = colour("#c8323e"), colour("#ffffff"), colour("#f2a0a6"), colour("#5b2b30")
 
 SHOULDER, HIP, KNEE_DROP = (0.302, 0.99), (0.145, 0.47), 0.205
+
+# Paintable kit regions; the game recolours the same regions from shared/teamKits.ts.
+SHIRT, SLEEVES, COLLAR, SHORTS_R, SOCKS, NUMBER, CAP = "shirt", "sleeves", "collar", "shorts", "socks", "number", "cap"
+NEUTRAL_KIT = {"shirt": "#c8323e", "sleeves": "#c8323e", "collar": "#fff6de", "shorts": "#394955",
+               "socks": "#fff6de", "number": "#fff6de", "cap": "#c8323e"}
+KIT = dict(NEUTRAL_KIT)
+
+
+def resolve(tint):
+    return colour(KIT[tint]) if isinstance(tint, str) else tint
 
 
 class Shape:
@@ -91,8 +108,9 @@ def copy_into(bm, layer, source, matrix, tint, smooth, raw=False, keep=None):
             verts.append(made)
         new_face = bm.faces.new(verts)
         new_face.smooth = smooth
+        rgb = resolve(tint)
         for loop in new_face.loops:
-            loop[layer] = (*tint, 1.0)
+            loop[layer] = (*rgb, 1.0)
 
 
 def emit(bm, layer, shape, joint):
@@ -131,8 +149,10 @@ def emit(bm, layer, shape, joint):
         temp.free()
 
 
-def build_avatar(name, parts, offset, yaw=0.0):
+def build_avatar(name, parts, offset, yaw=0.0, kit=None):
     """Places body, arms (idle splay 0.19 rad), thighs and calves as one object."""
+    KIT.clear()
+    KIT.update(kit or NEUTRAL_KIT)
     bm = bmesh.new()
     layer = bm.loops.layers.float_color.new("Col")
     root = Matrix.Translation((offset, 0, 0)) @ Matrix.Rotation(yaw, 4, "Y")
@@ -157,19 +177,19 @@ def build_avatar(name, parts, offset, yaw=0.0):
 def current_bear():
     """Exact copy of avatarGeometry.ts: 12x9 spheres sized by radius, boxes by full size."""
     body = Shape()
-    for centre, size, tint in [((0, 0.84, 0), (0.356, 0.371, 0.251), JERSEY), ((0, 1.088, 0), (0.24, 0.084, 0.17), IVORY),
-                               ((0, 0.584, 0), (0.307, 0.18, 0.216), SHORTS), ((0, 1.39, 0.035), (0.432, 0.39, 0.345), FUR),
+    for centre, size, tint in [((0, 0.84, 0), (0.356, 0.371, 0.251), SHIRT), ((0, 1.088, 0), (0.24, 0.084, 0.17), COLLAR),
+                               ((0, 0.584, 0), (0.307, 0.18, 0.216), SHORTS_R), ((0, 1.39, 0.035), (0.432, 0.39, 0.345), FUR),
                                ((0, 1.3, 0.293), (0.223, 0.148, 0.132), MUZZLE), ((0, 1.352, 0.414), (0.078, 0.048, 0.034), INK)]:
         body.ellipsoid(centre, size, tint, 12, 9)
-    body.box((0.08, 0.867, 0.219), (0.048, 0.135, 0.026), IVORY).box((0.048, 0.927, 0.219), (0.102, 0.035, 0.026), IVORY)
+    body.box((0.08, 0.867, 0.219), (0.048, 0.135, 0.026), NUMBER).box((0.048, 0.927, 0.219), (0.102, 0.035, 0.026), NUMBER)
     for s in (-1, 1):
         body.ellipsoid((s * 0.316, 1.675, 0.01), (0.143, 0.146, 0.111), FUR, 12, 9)
         body.ellipsoid((s * 0.327, 1.686, 0.092), (0.075, 0.073, 0.04), MUZZLE, 12, 9)
         body.ellipsoid((s * 0.165, 1.462, 0.344), (0.039, 0.049, 0.025), INK, 12, 9)
-    arm = Shape().ellipsoid((0, -0.07, 0), (0.115, 0.147, 0.13), JERSEY, 12, 9) \
+    arm = Shape().ellipsoid((0, -0.07, 0), (0.115, 0.147, 0.13), SLEEVES, 12, 9) \
         .ellipsoid((0, -0.203, 0.007), (0.099, 0.117, 0.102), FUR, 12, 9)
     thigh = Shape().ellipsoid((0, -0.112, 0), (0.093, 0.14, 0.09), FUR, 12, 9)
-    calf = Shape().ellipsoid((0, -0.026, 0), (0.101, 0.113, 0.096), IVORY, 12, 9) \
+    calf = Shape().ellipsoid((0, -0.026, 0), (0.101, 0.113, 0.096), SOCKS, 12, 9) \
         .ellipsoid((0, -0.159, 0.048), (0.127, 0.093, 0.182), SHOE, 12, 9)
     return {"body": body, "arm": arm, "thigh": thigh, "calf": calf}
 
@@ -191,19 +211,19 @@ def face(body, eye_y=1.46, eye_r=(0.042, 0.055, 0.028), eye_x=0.165, eye_z=0.345
 
 def limbs(paw_drop=0.205, paw=(0.1, 0.115, 0.1), sleeve=(0.115, 0.145, 0.13), sleeve_y=-0.07,
           thigh=(0.093, 0.14, 0.09), shoe=(0.125, 0.09, 0.18)):
-    arm = Shape().ellipsoid((0, sleeve_y, 0), sleeve, JERSEY, 10, 8)         .ellipsoid((0, -paw_drop, 0.007), paw, FUR, 10, 8)         .ellipsoid((0, -paw_drop - 0.03, paw[2] - 0.01), (0.05, 0.05, 0.02), MUZZLE, 6, 4)
+    arm = Shape().ellipsoid((0, sleeve_y, 0), sleeve, SLEEVES, 10, 8)         .ellipsoid((0, -paw_drop, 0.007), paw, FUR, 10, 8)         .ellipsoid((0, -paw_drop - 0.03, paw[2] - 0.01), (0.05, 0.05, 0.02), MUZZLE, 6, 4)
     thigh_shape = Shape().ellipsoid((0, -0.11, 0), thigh, FUR, 8, 6)
-    calf = Shape().ellipsoid((0, -0.026, 0), (0.1, 0.11, 0.095), IVORY, 8, 6)         .ellipsoid((0, -0.16, 0.048), shoe, SHOE, 12, 8)
+    calf = Shape().ellipsoid((0, -0.026, 0), (0.1, 0.11, 0.095), SOCKS, 8, 6)         .ellipsoid((0, -0.16, 0.048), shoe, SHOE, 12, 8)
     return {"arm": arm, "thigh": thigh_shape, "calf": calf}
 
 
 def head_a(body, number=None):
-    body.ellipsoid((0, 0.84, 0), (0.345, 0.365, 0.25), JERSEY, 16, 10)
-    body.ellipsoid((0, 1.085, 0), (0.235, 0.075, 0.165), IVORY, 12, 6)
-    body.ellipsoid((0, 0.585, 0), (0.305, 0.175, 0.215), SHORTS, 14, 8)
-    body.ellipsoid((0.12, 0.94, 0.232), (0.045, 0.05, 0.012), IVORY, 8, 6, rot=(-0.25, 0.35, 0))
+    body.ellipsoid((0, 0.84, 0), (0.345, 0.365, 0.25), SHIRT, 16, 10)
+    body.ellipsoid((0, 1.085, 0), (0.235, 0.075, 0.165), COLLAR, 12, 6)
+    body.ellipsoid((0, 0.585, 0), (0.305, 0.175, 0.215), SHORTS_R, 14, 8)
+    body.ellipsoid((0.12, 0.94, 0.232), (0.045, 0.05, 0.012), NUMBER, 8, 6, rot=(-0.25, 0.35, 0))
     if number:
-        body.number(number, (0, 0.84, -0.255), 0.3 if len(number) == 1 else 0.26, IVORY)
+        body.number(number, (0, 0.84, -0.255), 0.3 if len(number) == 1 else 0.26, NUMBER)
     body.ellipsoid((0, 1.39, 0.035), (0.43, 0.385, 0.345), FUR, 20, 12)
     for s in (-1, 1):
         body.ellipsoid((s * 0.2, 1.285, 0.17), (0.14, 0.115, 0.13), FUR, 10, 6)
@@ -226,9 +246,9 @@ def concept_b():
     """B: rounder mascot that reads from far away: bigger, lower head, big shiny eyes, blush,
     round belly, stubby paws and a big tail."""
     body = Shape()
-    body.ellipsoid((0, 0.8, 0.02), (0.36, 0.33, 0.28), JERSEY, 16, 10)
-    body.ellipsoid((0, 1.02, 0.0), (0.24, 0.07, 0.18), IVORY, 12, 6)
-    body.ellipsoid((0, 0.56, 0), (0.32, 0.16, 0.24), SHORTS, 14, 8)
+    body.ellipsoid((0, 0.8, 0.02), (0.36, 0.33, 0.28), SHIRT, 16, 10)
+    body.ellipsoid((0, 1.02, 0.0), (0.24, 0.07, 0.18), COLLAR, 12, 6)
+    body.ellipsoid((0, 0.56, 0), (0.32, 0.16, 0.24), SHORTS_R, 14, 8)
     body.ellipsoid((0, 1.36, 0.03), (0.47, 0.42, 0.38), FUR, 20, 12)
     for s in (-1, 1):
         body.ellipsoid((s * 0.34, 1.66, -0.02), (0.16, 0.16, 0.12), FUR, 12, 8)
@@ -253,15 +273,15 @@ def concept_c():
     head_a(body, "12")
     face(body, smile=False)
     # Cap crown hugs the head above the brows; the peak points backwards.
-    body.ellipsoid((0, 1.39, 0.035), (0.438, 0.393, 0.353), JERSEY, 20, 12, keep_above=0.42)
-    body.ellipsoid((0, 1.57, -0.35), (0.19, 0.028, 0.14), JERSEY, 12, 6, rot=(-0.2, 0, 0))
-    body.ellipsoid((0, 1.783, 0.035), (0.035, 0.018, 0.035), IVORY, 6, 4)
+    body.ellipsoid((0, 1.39, 0.035), (0.438, 0.393, 0.353), CAP, 20, 12, keep_above=0.42)
+    body.ellipsoid((0, 1.57, -0.35), (0.19, 0.028, 0.14), CAP, 12, 6, rot=(-0.2, 0, 0))
+    body.ellipsoid((0, 1.783, 0.035), (0.035, 0.018, 0.035), COLLAR, 6, 4)
     for s in (-1, 1):
         body.box((s * 0.165, 1.545, 0.335), (0.085, 0.02, 0.02), INK, rot=(-0.2, 0, 0))
     body.ellipsoid((0, 1.232, 0.39), (0.075, 0.042, 0.03), MOUTH, 10, 6)
     body.ellipsoid((0, 1.215, 0.405), (0.04, 0.02, 0.014), PINK, 8, 4)
     parts = limbs()
-    parts["arm"].band((0, -0.16, 0.005), (0.106, 0.05, 0.106), IVORY, 14)
+    parts["arm"].band((0, -0.16, 0.005), (0.106, 0.05, 0.106), COLLAR, 14)
     return {"body": body, **parts}
 
 
@@ -278,11 +298,6 @@ shader.inputs["Roughness"].default_value = 0.85
 
 concepts = [("now", current_bear()), ("A", concept_a()), ("B", concept_b()), ("C", concept_c())]
 spacing = 1.35
-stats = {}
-for index, (label, parts) in enumerate(concepts):
-    offset = (index - (len(concepts) - 1) / 2) * spacing
-    obj, triangles = build_avatar("bear_" + label, parts, offset)
-    stats[label] = triangles
 
 # Ground, world and lights roughly like the stadium at night (navy fill, cool key).
 bpy.ops.mesh.primitive_plane_add(size=12, location=(0, 0, 0))
@@ -330,12 +345,34 @@ def shoot(name, location, target, lens=50, ortho_scale=None):
     bpy.ops.render.render(write_still=True)
 
 
+def lineup(entries):
+    """entries: (object name, parts, kit). Returns triangle counts by name."""
+    for obj in [o for o in scene.objects if o.name.startswith("bear_")]:
+        bpy.data.objects.remove(obj)
+    counts = {}
+    for index, (name, parts, kit) in enumerate(entries):
+        offset = (index - (len(entries) - 1) / 2) * spacing
+        counts[name] = build_avatar("bear_" + name, parts, offset, kit=kit)[1]
+    return counts
+
+
 # Blender coordinates: the bears face -Y (three.js +Z).
-shoot("front", (1.2, -8.2, 2.1), (0, 0, 1.0), lens=50)
-shoot("back", (-1.2, 8.2, 2.6), (0, 0, 1.0), lens=50)
-# The follow camera sits behind and above; render small to judge the silhouette at play size.
-scene.render.resolution_x, scene.render.resolution_y = 2000, 800
-shoot("game_back", (0, 14, 7), (0, 0, 0.9), lens=50)
+stats = {}
+if args.teams:
+    with open(args.kits, encoding="utf-8") as handle:
+        kits = json.load(handle)
+    teams = args.teams.split(",")
+    for label, parts in concepts:
+        counts = lineup([(f"{label}_{team}", parts, kits[team]) for team in teams])
+        stats[label] = next(iter(counts.values()))
+        shoot(f"team_{label}_front", (1.2, -8.2, 2.1), (0, 0, 1.0), lens=50)
+        shoot(f"team_{label}_back", (-1.2, 8.2, 2.6), (0, 0, 1.0), lens=50)
+else:
+    stats = lineup([(label, parts, None) for label, parts in concepts])
+    shoot("front", (1.2, -8.2, 2.1), (0, 0, 1.0), lens=50)
+    shoot("back", (-1.2, 8.2, 2.6), (0, 0, 1.0), lens=50)
+    # The follow camera sits behind and above; judge the silhouette at play size.
+    shoot("game_back", (0, 14, 7), (0, 0, 0.9), lens=50)
 
 with open(out / "stats.json", "w", encoding="utf-8") as handle:
     json.dump({"triangles": stats, "blender": bpy.app.version_string}, handle, indent=2)

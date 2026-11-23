@@ -13,7 +13,8 @@
     "test": "vitest run --config vitest.config.ts",
     "test:e2e": "playwright test",
     "build:assets": "node --env-file-if-exists=.env scripts/build-assets.mjs",
-    "export:layout": "node --import tsx scripts/export-layout.mjs"
+    "export:layout": "node --import tsx scripts/export-layout.mjs",
+    "export:kits": "node --import tsx scripts/export-kits.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.0",
