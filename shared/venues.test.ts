@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { CHICKEN_SHOP } from './chickenShop.js';
+import { getClub } from './clubs.js';
+import { getMatch } from './match.js';
+import { isMatchdayStadium } from './matchday.js';
+import { isWalkable, moveWithinWorld, SPRINT_SPEED } from './movement.js';
+import { PLAYER_RADIUS } from './northEnd.js';
+import { isSeatReachable, nearestAvailableSeat } from './seats.js';
+import { getStadium, PLAYABLE_STADIUMS, STADIUM_BY_ID, VENUES } from './stadiums.js';
+import { tableFootprint, VENUE_MATCH_IDS } from './venues.js';
+import { VOICE_FULL_DISTANCE, voiceGain } from './voice.js';
+
+type Point = { x: number; z: number };
+const venue = getStadium('chicken-shop');
+const layout = venue.layout;
+const { room, door } = CHICKEN_SHOP;
+
+function walkRoute(start: Point, points: Point[]) {
+  let position = { ...start }, largestError = 0;
+  for (const point of points) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(point.x - position.x, point.z - position.z) / (SPRINT_SPEED / 60)));
+    const dx = (point.x - position.x) / steps, dz = (point.z - position.z) / steps;
+    for (let step = 0; step < steps; step++) {
+      const next = moveWithinWorld(position.x, position.z, dx, dz, layout);
+      largestError = Math.max(largestError, Math.hypot(next.x - position.x - dx, next.z - position.z - dz));
+      position = next;
+    }
+  }
+  expect(largestError).toBeLessThan(1e-7);
+  return position;
+}
+
+// Aisles authored for the grey-box layout: the door aisle, the cross aisle between
+// the two rows, the strip in front of the screen and the lanes along the walls.
+const doorAisleX = door.x, crossZ = -4.5, screenFrontZ = -9.2, westX = -7.4, eastX = 5.2;
+const beside = (table: Point) => ({ x: table.x + 1.2, z: table.z });
+
+describe('indoor venue registry', () => {
+  it('keeps the four club stadiums as the playable stadium list and lists the chicken shop separately', () => {
+    expect(PLAYABLE_STADIUMS.map(stadium => stadium.id)).toEqual(['anfield', 'tottenham', 'old-trafford', 'emirates']);
+    expect(PLAYABLE_STADIUMS.every(stadium => stadium.kind === 'stadium' && stadium.clubId)).toBe(true);
+    expect(VENUES.map(stadium => stadium.id)).toEqual(['chicken-shop']);
+    expect(STADIUM_BY_ID.get('chicken-shop')).toBe(venue);
+    expect(venue).toMatchObject({ kind: 'venue', name: '새벽치킨' });
+    expect(venue.clubId).toBeUndefined();
+    expect(getClub(venue.clubId).id).toBe('forest-demo');
+    expect(isMatchdayStadium(venue.id)).toBe(false);
+  });
+
+  it('defaults to one of the selectable club demo matches, each of which exists', () => {
+    expect(VENUE_MATCH_IDS).toContain(venue.matchId);
+    for (const id of VENUE_MATCH_IDS) {
+      const match = getMatch(id);
+      expect(match.id).toBe(id);
+      expect(PLAYABLE_STADIUMS.map(stadium => stadium.id)).toContain(match.stadiumId);
+    }
+  });
+});
+
+describe('chicken shop layout', () => {
+  it('walks from every entry position through each aisle to the screen and back', () => {
+    for (let slot = 0; slot < 24; slot++) {
+      const start = layout.spawnPosition(slot);
+      expect(isWalkable(start.x, start.z, layout)).toBe(true);
+      expect(start.z).toBeLessThan(room.maxZ);
+      const finish = walkRoute(start, [
+        { x: doorAisleX, z: start.z }, { x: doorAisleX, z: crossZ },
+        { x: westX, z: crossZ }, { x: westX, z: screenFrontZ },
+        { x: eastX, z: screenFrontZ }, { x: eastX, z: crossZ },
+        { x: doorAisleX, z: crossZ }, { x: doorAisleX, z: start.z }, start,
+      ]);
+      expect(finish.x).toBeCloseTo(start.x, 7);
+      expect(finish.z).toBeCloseTo(start.z, 7);
+    }
+  });
+
+  it('stops at the walls and lets the door open into its frame only', () => {
+    const limits = [
+      { from: { x: doorAisleX, z: screenFrontZ }, dx: 0, dz: -5, check: (p: Point) => p.z >= room.minZ + PLAYER_RADIUS - 1e-9 },
+      { from: { x: westX, z: crossZ }, dx: -5, dz: 0, check: (p: Point) => p.x >= room.minX + PLAYER_RADIUS - 1e-9 },
+      { from: { x: eastX, z: screenFrontZ }, dx: 5, dz: 0, check: (p: Point) => p.x <= room.maxX - PLAYER_RADIUS + 1e-9 },
+      { from: { x: westX, z: -0.6 }, dx: 0, dz: 5, check: (p: Point) => p.z <= room.maxZ - PLAYER_RADIUS + 1e-9 },
+      { from: { x: doorAisleX, z: -1 }, dx: 0, dz: 5, check: (p: Point) => p.z <= room.maxZ + CHICKEN_SHOP.wall / 2 + 1e-9 },
+    ];
+    for (const { from, dx, dz, check } of limits) {
+      expect(isWalkable(from.x, from.z, layout)).toBe(true);
+      const stopped = moveWithinWorld(from.x, from.z, dx, dz, layout);
+      expect(check(stopped)).toBe(true);
+      expect(isWalkable(stopped.x, stopped.z, layout)).toBe(true);
+    }
+    expect(isWalkable(door.x, room.maxZ, layout)).toBe(true);
+    expect(layout.insideTunnel(door.x, room.maxZ)).toBe(true);
+    for (const jamb of [door.x - door.width / 2, door.x + door.width / 2]) {
+      expect(isWalkable(jamb, room.maxZ, layout)).toBe(false);
+    }
+    expect(isWalkable(door.x, room.maxZ + CHICKEN_SHOP.wall + 0.5, layout)).toBe(false);
+  });
+
+  it('keeps every table footprint and the counter solid, even across a long movement', () => {
+    for (const table of CHICKEN_SHOP.tables) {
+      const footprint = tableFootprint(table);
+      expect(isWalkable(table.x, table.z, layout)).toBe(false);
+      const side = beside(table);
+      expect(isWalkable(side.x, side.z, layout)).toBe(true);
+      const stopped = moveWithinWorld(side.x, side.z, -6, 0, layout);
+      expect(stopped.x).toBeGreaterThanOrEqual(table.x + footprint.width / 2 + PLAYER_RADIUS - 1e-9);
+    }
+    const counter = CHICKEN_SHOP.furniture.find(item => item.id === 'counter')!;
+    expect(isWalkable(counter.x, counter.z, layout)).toBe(false);
+    const stopped = moveWithinWorld(eastX, counter.z, 5, 0, layout);
+    expect(stopped.x).toBeLessThanOrEqual(counter.x - counter.width / 2 - PLAYER_RADIUS + 1e-9);
+  });
+
+  it('groups chairs by table so a table is one full-volume conversation and neighbours stay quiet', () => {
+    expect(layout.seats).toHaveLength(24);
+    expect(new Set(layout.seats.map(seat => seat.id)).size).toBe(24);
+    expect(new Set(layout.seats.map(seat => seat.label)).size).toBe(24);
+    expect(layout.seats.every(seat => seat.tableId && seat.floorY === 0 && seat.y === 0.48)).toBe(true);
+    let nearestOther = Infinity;
+    for (const seat of layout.seats) {
+      for (const other of layout.seats) {
+        if (other === seat) continue;
+        const distance = Math.hypot(seat.x - other.x, seat.z - other.z);
+        if (other.tableId === seat.tableId) expect(distance).toBeLessThanOrEqual(VOICE_FULL_DISTANCE);
+        else nearestOther = Math.min(nearestOther, distance);
+      }
+      // Every chair is turned toward the main screen.
+      const toScreen = Math.atan2(layout.board.x - seat.x, layout.board.z - seat.z);
+      expect(Math.abs(Math.atan2(Math.sin(seat.yaw - toScreen), Math.cos(seat.yaw - toScreen)))).toBeLessThan(1e-9);
+    }
+    expect(nearestOther).toBeGreaterThanOrEqual(3.5);
+    expect(voiceGain(nearestOther)).toBeLessThanOrEqual(0.25);
+  });
+
+  it('finds a chair at the table beside the aisle and seats direct guests near the first tables', () => {
+    for (const table of CHICKEN_SHOP.tables) {
+      const side = beside(table);
+      const seat = nearestAvailableSeat(side.x, side.z, new Set(), layout.seats)!;
+      expect(seat.tableId).toBe(table.id);
+      const taken = new Set(layout.seats.filter(chair => chair.tableId === table.id).slice(0, 3).map(chair => chair.id));
+      expect(nearestAvailableSeat(side.x, side.z, taken, layout.seats)?.tableId).toBe(table.id);
+    }
+    const direct = Array.from({ length: layout.terraceSpawnCount }, (_, slot) => layout.terraceSpawn(slot));
+    expect(direct).toHaveLength(12);
+    for (const [index, point] of direct.entries()) {
+      expect(isWalkable(point.x, point.z, layout)).toBe(true);
+      expect(layout.seats.some(seat => isSeatReachable(seat, point.x, point.z))).toBe(true);
+      for (const other of direct.slice(index + 1)) {
+        expect(Math.hypot(point.x - other.x, point.z - other.z)).toBeGreaterThanOrEqual(0.78);
+      }
+    }
+  });
+
+  it('names the door, each table, the screen front, the counter and the hall', () => {
+    expect(layout.locationAt?.(door.x, room.maxZ - 0.4)).toBe('출입문');
+    for (const table of CHICKEN_SHOP.tables) {
+      const side = beside(table);
+      expect(layout.locationAt?.(side.x, side.z)).toBe(table.label);
+    }
+    expect(layout.locationAt?.(0, screenFrontZ)).toBe('메인 화면 앞');
+    expect(layout.locationAt?.(5.5, -5)).toBe('카운터 앞');
+    expect(layout.locationAt?.(westX, crossZ)).toBe('치킨집 홀');
+  });
+
+  it('places the wall screen inside the room, under the ceiling and facing the tables', () => {
+    const { board } = layout;
+    expect(board.depth).toBeUndefined();
+    expect(board.z).toBeGreaterThan(room.minZ);
+    expect(board.centerY + board.height / 2).toBeLessThan(CHICKEN_SHOP.ceilingY);
+    expect(board.centerY - board.height / 2).toBeGreaterThan(0);
+    expect(Math.abs(board.x) + board.width / 2).toBeLessThan(room.maxX);
+    expect(layout.overview?.focus).toMatchObject({ x: 0, z: -5 });
+  });
+});

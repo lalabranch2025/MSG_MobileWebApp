@@ -10,6 +10,8 @@ export interface Seat extends Pose {
   terraceId?: string;
   row?: number;
   column?: number;
+  /** Indoor venues group chairs by table; one table is one conversation group. */
+  tableId?: string;
 }
 
 export const SEATS: Seat[] = [];
