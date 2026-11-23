@@ -2,9 +2,10 @@ import { useRef, useState, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
-import { getStadiumAtmosphere, type AtmospherePhase, type AtmosphereQuality, type StaffRole } from '../../../../shared/stadiumAtmosphere';
+import { ATMOSPHERE_BUDGETS, getStadiumAtmosphere, type AtmospherePhase, type AtmosphereQuality, type StaffRole } from '../../../../shared/stadiumAtmosphere';
 import CityNpcs from './CityNpcs';
 import Crowd from './Crowd';
+import StadiumCrew from './StadiumCrew';
 
 export interface StadiumAtmosphereProps {
   stadium: StadiumDefinition;
@@ -22,11 +23,13 @@ export interface StadiumAtmosphereProps {
 
 export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
   const config = getStadiumAtmosphere(props.stadium.id);
+  // Pitch-side crew only needs the shared field and stands, so Tottenham has them even without a crowd.
+  const crew = !!props.stadium.layout.field && !!props.stadium.layout.terraces?.length;
   const [automaticLow, setAutomaticLow] = useState(false);
   const sample = useRef({ seconds: 0, frames: 0, recovery: 0 });
   const low = props.quality === 'low' || automaticLow;
   useFrame((_, delta) => {
-    if (!config || props.quiet || props.quality !== 'auto' || document.hidden || delta > 0.3 || !props.selfId) return;
+    if ((!config && !crew) || props.quiet || props.quality !== 'auto' || document.hidden || delta > 0.3 || !props.selfId) return;
     const state = sample.current;
     state.seconds += delta; state.frames++;
     if (automaticLow) state.recovery = delta < 0.022 ? state.recovery + delta : 0;
@@ -36,11 +39,14 @@ export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
     else if (automaticLow && state.recovery >= 15) { setAutomaticLow(false); state.recovery = 0; }
     state.seconds = 0; state.frames = 0;
   });
-  if (!config) return null;
+  if (!config && !crew) return null;
+  const budget = ATMOSPHERE_BUDGETS[low ? 'low' : 'base'];
   return <group name="stadium-atmosphere" userData={{ virtual: true, phase: props.phase, quality: low ? 'low' : 'base', quiet: props.quiet,
-    staffCount: 4, walkerBudget: low ? 4 : 12, nearBudget: low ? 12 : 32, farBudget: low ? 256 : 512 }}>
-    <CityNpcs config={config} players={props.players} selfId={props.selfId} phase={props.phase} low={low}
-      quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer}/>
-    <Crowd {...props} low={low}/>
+    staffCount: config ? budget.staff : 0, walkerBudget: config ? budget.walkers : 0, nearBudget: config ? budget.near : 0 }}>
+    {config && <CityNpcs config={config} players={props.players} selfId={props.selfId} phase={props.phase} low={low}
+      quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer}/>}
+    {config && <Crowd {...props} low={low}/>}
+    {crew && <StadiumCrew stadium={props.stadium} players={props.players} selfId={props.selfId} video={props.video}
+      phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow}/>}
   </group>;
 }

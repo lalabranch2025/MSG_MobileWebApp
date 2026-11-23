@@ -88,6 +88,11 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
         gl.domElement.dataset.crowdNear = String(crowd?.userData.nearCount ?? 0);
         gl.domElement.dataset.crowdFar = String(crowd?.userData.farCount ?? 0);
         gl.domElement.dataset.crowdReaction = String(crowd?.userData.reaction ?? 'ambient');
+        gl.domElement.dataset.crowdPopulated = String(crowd?.userData.populated ?? 0);
+        gl.domElement.dataset.crowdHeld = String(crowd?.userData.heldSeats ?? 0);
+        const crew = scene.getObjectByName('stadium-crew');
+        gl.domElement.dataset.crewCount = String(crew?.userData.crewCount ?? 0);
+        gl.domElement.dataset.crewVisible = String(crew?.userData.visibleCount ?? 0);
         const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
         // Keep the existing severe-slowdown threshold: reducing resolution at
         // 18.5 ms did not improve the measured 20-player workload.

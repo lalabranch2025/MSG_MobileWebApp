@@ -30,6 +30,7 @@ flowchart LR
 | 입장 화면·초대 링크·참가자·채팅 | `client/src/App.tsx`, `RoomPanels.tsx` | 버튼은 `useLounge`의 동작을 호출한다. 연결과 복귀는 훅이 처리한다. |
 | 관람 조작·응원 버튼·터치 패드 | `client/src/WatchStage.tsx` | 이동 입력은 플레이어로, 응원·착석·점프 요청은 서버로 보낸다. |
 | 경기장 외형·카메라 | `client/src/world/World.tsx`, `Lounge.tsx`, `scenery.ts`, `CameraRig.tsx` | 월드는 조명·카메라·아바타를 조립한다. 안필드·토트넘은 `world/stadiums/`의 절차적 모델과 인스턴싱을 사용한다. `LegacyLounge`는 기존 모델을 제공한다. |
+| 관중·경기장 직원 NPC | `client/src/world/atmosphere/`, `shared/stadiumAtmosphere.ts`, `shared/stadiumCrew.ts` | 직원 자리는 공유 피치·골대·관중석 데이터에서 계산하고, 관중 표시 규칙은 `npcVisibility.ts`에 있다. 서버와 통신은 바뀌지 않으며 모든 NPC는 클라이언트 연출이다. |
 | 장애물·생성 위치·좌석 | `shared/stadiums.ts`, `terraces.ts`, `movement.ts`, `seats.ts` | 방이 선택한 구장의 배치에서 충돌과 좌석 좌표를 읽는다. 브라우저의 이동 계산과 서버 검증이 같은 규칙을 사용한다. |
 | 조작감·아바타 자세 | `client/src/player/useLocalMovement.ts`, `Avatar.tsx` | 내 캐릭터는 입력으로 계산한 자세를, 다른 캐릭터는 서버에서 받은 자세를 사용한다. 같은 아바타 모델을 그린다. |
 | 경기 영상·점수판 | `shared/clubs.ts`, `match.ts`, `client/src/useMatchPlayback.ts` | 경기 정의가 팀명, 영상 주소, 길이, 득점 시각을 제공한다. 경기 내용 변경은 `scripts/build-match.py`와 결과 MP4까지 확인한다. |

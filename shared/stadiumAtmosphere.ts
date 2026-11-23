@@ -24,11 +24,15 @@ export interface StadiumAtmosphereConfig {
   gatherings: readonly AtmospherePoint[];
   visualStands: readonly VisualStandSpec[];
 }
-export interface AtmosphereBudget { staff: number; walkers: number; near: number; far: number }
+/**
+ * `near` is how many of the closest fans are drawn with full detail; all other
+ * populated seats use the distant model (see CROWD_DENSITY in the client).
+ */
+export interface AtmosphereBudget { staff: number; walkers: number; near: number }
 /** Initial scene budgets, not a claim about the frame rate of any device. */
 export const ATMOSPHERE_BUDGETS: Readonly<Record<'base' | 'low', AtmosphereBudget>> = {
-  base: { staff: 4, walkers: 12, near: 32, far: 512 },
-  low: { staff: 4, walkers: 4, near: 12, far: 256 },
+  base: { staff: 4, walkers: 12, near: 160 },
+  low: { staff: 4, walkers: 4, near: 48 },
 };
 
 const staff: readonly StaffSpec[] = [

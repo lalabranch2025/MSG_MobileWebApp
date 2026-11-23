@@ -1,117 +1,196 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh } from 'three';
+import { Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
-import { getMatch } from '../../../../shared/match';
-import { ATMOSPHERE_BUDGETS, atmosphereHash, type AtmospherePhase } from '../../../../shared/stadiumAtmosphere';
-import { createStaticCrowdGeometry, getDecorativeCrowdPoints, type DecorativeCrowdPoint } from '../stadiums/decorativeStands';
+import { ATMOSPHERE_BUDGETS, atmosphereHash, getStadiumAtmosphere, type AtmospherePhase } from '../../../../shared/stadiumAtmosphere';
+import { createStaticCrowdGeometry, getDecorativeCrowdPoints } from '../stadiums/decorativeStands';
+import { addFadeAttribute, createFadeMaterial, stepFade } from './ditherFade';
+import { readMatchReaction } from './matchReaction';
+import { blocksView, chooseDetailed, holdSeat, nearestPerson, populateCrowd, type CrowdSlot, type Placed } from './npcVisibility';
 import { createFanGeometry, instanceTransform, noNpcRaycast } from './npcGeometry';
-import { createPlaybackReactionState, playbackCanReact } from './playbackReaction';
+import { createPlaybackReactionState } from './playbackReaction';
 
-interface CrowdPoint extends DecorativeCrowdPoint { seatId?: string }
 interface Props {
   stadium: StadiumDefinition; players: readonly Player[]; selfId: string | null;
   video: HTMLVideoElement | null; phase: AtmospherePhase; low: boolean; quiet: boolean;
   ritualAt?: number; serverNow?: () => number;
 }
 
+const NEAR = 0, FAR = 1, NONE = 255;
+/** Seated fan head height above the floor point of its seat. */
+const HEAD_Y = 1.2;
+
 export default function Crowd({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow }: Props) {
-  const seated = useMemo(() => createFanGeometry(true), []);
+  const seed = getStadiumAtmosphere(stadium.id)?.seed ?? 0;
   const celebration = stadium.id === 'old-trafford' ? 'flag' : 'scarf';
-  const cheering = useMemo(() => createFanGeometry(true, '#b33241', true, false, celebration), [celebration]);
-  const distant = useMemo(() => createFanGeometry(true, '#b33241', false, true), []);
-  const distantCheering = useMemo(() => createFanGeometry(true, '#b33241', true, true, celebration), [celebration]);
-  const staticCrowd = useMemo(() => createStaticCrowdGeometry(stadium), [stadium]);
-  const points = useMemo(() => {
-    const seats: CrowdPoint[] = stadium.layout.seats.filter(seat => seat.terraceId).map(seat => ({
+  // Every populated point keeps its fan for the whole visit; only detail changes with distance.
+  const crowd = useMemo(() => {
+    const seats: CrowdSlot[] = stadium.layout.seats.filter(seat => seat.terraceId).map(seat => ({
       id: seat.id, seatId: seat.id, x: seat.x, y: seat.floorY ?? seat.y - 0.48, z: seat.z, yaw: seat.yaw,
     }));
-    const all: CrowdPoint[] = [...seats, ...getDecorativeCrowdPoints(stadium)];
-    return { seats, far: all.sort((a, b) => atmosphereHash(a.id, 32) - atmosphereHash(b.id, 32)) };
-  }, [stadium]);
+    const points = populateCrowd<CrowdSlot>([...seats, ...getDecorativeCrowdPoints(stadium)], seed, false);
+    const lowIds = new Set(populateCrowd(points, seed, true).map(point => point.id));
+    const all = points.map((_, index) => index);
+    return { points, base: all, low: all.filter(index => lowIds.has(points[index].id)),
+      seatIndex: new Map(points.flatMap((point, index) => point.seatId ? [[point.seatId, index] as const] : [])),
+      colors: points.map(point => {
+        const h = Math.floor(atmosphereHash(point.id, seed + 3) * 12);
+        return new Color().setRGB(0.76 + h % 4 * 0.08, 0.76 + h % 3 * 0.09, 0.76 + h % 3 * 0.08);
+      }) };
+  }, [stadium, seed]);
+  const nearCapacity = ATMOSPHERE_BUDGETS.base.near, farCapacity = Math.max(1, crowd.points.length);
+  const geometry = useMemo(() => {
+    const seated = createFanGeometry(true), cheering = createFanGeometry(true, '#b33241', true, false, celebration);
+    const distant = createFanGeometry(true, '#b33241', false, true), distantCheering = createFanGeometry(true, '#b33241', true, true, celebration);
+    return [seated, cheering, distant, distantCheering];
+  }, [celebration]);
+  const fades = useMemo(() => geometry.map((item, index) => addFadeAttribute(item, index < 2 ? nearCapacity : farCapacity)),
+    [geometry, nearCapacity, farCapacity]);
+  const material = useMemo(() => createFadeMaterial(0.95), []);
+  const staticMaterial = useMemo(() => new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 1 }), []);
+  const staticCrowd = useMemo(() => createStaticCrowdGeometry(stadium), [stadium]);
+  useEffect(() => () => geometry.forEach(item => item.dispose()), [geometry]);
+  useEffect(() => () => { material.dispose(); staticMaterial.dispose(); }, [material, staticMaterial]);
+  useEffect(() => () => staticCrowd.dispose(), [staticCrowd]);
+
   const meshes = useRef<Array<InstancedMesh | null>>([]);
   const root = useRef<Group>(null!);
+  // A stable object: an inline prop would replace userData on every re-render and drop the counts written below.
+  const info = useMemo<Record<string, unknown>>(() => ({ virtual: true, reservesSeats: false }), []);
+  info.phase = phase; info.quality = low ? 'low' : 'base';
   const transform = useMemo(instanceTransform, []);
-  const selection = useRef<{ near: CrowdPoint[]; far: CrowdPoint[] }>({ near: [], far: [] });
-  const timing = useRef({ selection: 1, animation: 1, raised: false });
   const playbackState = useRef(createPlaybackReactionState());
-  const budget = ATMOSPHERE_BUDGETS[low ? 'low' : 'base'];
-  useEffect(() => () => { seated.dispose(); distant.dispose(); }, [seated, distant]);
-  useEffect(() => () => { cheering.dispose(); distantCheering.dispose(); }, [cheering, distantCheering]);
-  useEffect(() => () => staticCrowd.dispose(), [staticCrowd]);
+  const state = useMemo(() => {
+    const count = crowd.points.length;
+    return {
+      fade: new Float32Array(count).fill(1), held: new Uint8Array(count), blocking: new Uint8Array(count),
+      layer: new Uint8Array(count).fill(NONE), slot: new Int32Array(count).fill(-1),
+      near: [] as number[], far: [] as number[], detailed: new Set<number>(), heldSet: new Set<number>(), blockingSet: new Set<number>(),
+      changing: new Set<number>(), people: [] as Placed[], occupied: 0,
+      selection: 1, animation: 1, raised: false, layoutDirty: true, quality: '',
+      head: new Vector3(), eye: new Vector3(), camera: new Vector3(),
+    };
+  }, [crowd]);
   useEffect(() => { playbackState.current = createPlaybackReactionState(); }, [video]);
   useEffect(() => {
-    for (const mesh of meshes.current) if (mesh) {
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.count = 0;
-      for (let i = 0; i < mesh.instanceMatrix.count; i++) mesh.setColorAt(i,
-        new Color().setRGB(0.76 + i % 4 * 0.08, 0.76 + i % 3 * 0.09, 0.76 + i % 3 * 0.08));
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-    timing.current.selection = 1;
-  }, [stadium]);
-  useFrame(({ clock }, delta) => {
-    const timer = timing.current;
-    timer.selection += Math.min(delta, 0.2); timer.animation += Math.min(delta, 0.2);
-    if (timer.selection >= 0.25) {
-      timer.selection = 0;
-      const self = players.find(player => player.id === selfId);
-      const occupied = new Set(players.flatMap(player => player.seatId ? [player.seatId] : []));
-      const people = players.map(player => ({ ...player, floor: stadium.layout.groundHeight?.(player.x, player.z) ?? 0 }));
-      // These are visual masks, never reservations. All actual seats remain selectable.
-      const clear = (point: CrowdPoint) => !point.seatId || (!occupied.has(point.seatId)
-        && !people.some(player => Math.abs(player.floor - point.y) < 2
-          && Math.hypot(player.x - point.x, player.z - point.z) < (player.id === selfId ? 2.8 : 1.65)));
-      const near = self ? points.seats.filter(point => Math.hypot(point.x - self.x, point.z - self.z) < 15 && clear(point))
-        .sort((a, b) => Math.hypot(a.x - self.x, a.z - self.z) - Math.hypot(b.x - self.x, b.z - self.z)).slice(0, budget.near) : [];
-      const nearIds = new Set(near.map(point => point.id));
-      const far: CrowdPoint[] = [];
-      for (const point of points.far) {
-        if (far.length >= budget.far) break;
-        if (!nearIds.has(point.id) && clear(point)
-          && (!self || !point.seatId || Math.hypot(point.x - self.x, point.z - self.z) >= 15)) far.push(point);
+    for (const mesh of meshes.current) if (mesh) { mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.count = 0; }
+    // New meshes start empty; force the next selection to fill them.
+    state.quality = ''; state.selection = 1;
+  }, [crowd, geometry, state]);
+
+  function writeFade(index: number) {
+    const layer = state.layer[index];
+    if (layer === NONE) return;
+    fades[layer * 2].setX(state.slot[index], state.fade[index]);
+    fades[layer * 2 + 1].setX(state.slot[index], state.fade[index]);
+  }
+
+  useFrame(({ clock, camera }, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.2), budget = ATMOSPHERE_BUDGETS[low ? 'low' : 'base'];
+    state.selection += delta; state.animation += delta;
+    const self = players.find(player => player.id === selfId);
+    if (state.selection >= 0.25) {
+      state.selection = 0;
+      state.people = players.map(player => ({ x: player.x, z: player.z, floor: stadium.layout.groundHeight?.(player.x, player.z) ?? 0 }));
+      const occupied = new Set<number>();
+      for (const player of players) {
+        const index = player.seatId ? crowd.seatIndex.get(player.seatId) : undefined;
+        if (index !== undefined) occupied.add(index);
       }
-      selection.current = { near, far };
-      root.current.userData.nearCount = near.length; root.current.userData.farCount = far.length;
-      root.current.userData.occupiedSeatsExcluded = occupied.size;
+      state.occupied = occupied.size;
+      // Only the taken seat empties. Its fan returns once nobody is near enough to see it reappear.
+      for (const index of new Set([...occupied, ...state.heldSet])) {
+        const held = holdSeat(!!state.held[index], occupied.has(index),
+          occupied.has(index) ? 0 : nearestPerson(crowd.points[index], state.people));
+        state.held[index] = held ? 1 : 0;
+        if (held) state.heldSet.add(index); else state.heldSet.delete(index);
+        state.changing.add(index);
+      }
+      const quality = low ? 'low' : 'base';
+      const candidates = low ? crowd.low : crowd.base;
+      const detailed = chooseDetailed(crowd.points, candidates, self ?? null, state.detailed, budget.near);
+      const same = quality === state.quality && detailed.length === state.detailed.size && detailed.every(index => state.detailed.has(index));
+      if (!same) {
+        state.quality = quality;
+        state.detailed = new Set(detailed);
+        state.near = detailed;
+        state.far = candidates.filter(index => !state.detailed.has(index));
+        state.layer.fill(NONE); state.slot.fill(-1);
+        state.near.forEach((index, slot) => { state.layer[index] = NEAR; state.slot[index] = slot; });
+        state.far.forEach((index, slot) => { state.layer[index] = FAR; state.slot[index] = slot; });
+        for (const [layer, list] of [state.near, state.far].entries()) for (let pair = 0; pair < 2; pair++) {
+          const mesh = meshes.current[layer * 2 + pair];
+          if (!mesh) continue;
+          for (let slot = 0; slot < list.length; slot++) mesh.setColorAt(slot, crowd.colors[list[slot]]);
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }
+        for (const index of [...state.near, ...state.far]) writeFade(index);
+        state.layoutDirty = true;
+      }
+      root.current.userData.nearCount = state.near.length; root.current.userData.farCount = state.far.length;
+      root.current.userData.populated = candidates.length;
+      root.current.userData.occupiedSeatsExcluded = state.occupied;
+      root.current.userData.heldSeats = state.heldSet.size;
     }
-    const match = getMatch(stadium.matchId);
-    const playback = video?.currentTime ?? -100;
-    const sinceGoal = playback % match.duration - match.goalAt;
-    const ready = video ? playbackCanReact(playbackState.current, { time: playback, readyState: video.readyState,
-      paused: video.paused, seeking: video.seeking }, clock.elapsedTime) : false;
-    const goal = !quiet && phase === 'live' && match.demo && match.id === stadium.matchId && ready
-      && sinceGoal >= 0 && sinceGoal < 4;
-    const ritualElapsed = ritualAt !== undefined && serverNow ? serverNow() - ritualAt : Infinity;
-    const ritual = !quiet && ritualElapsed >= 0 && ritualElapsed < 6000;
-    const raised = !!goal || ritual;
-    if (timer.animation < (low ? 0.2 : 0.1) && raised === timer.raised) return;
-    timer.animation = 0; timer.raised = raised;
-    root.current.userData.reaction = ritual ? `entrance-${celebration}` : goal ? 'playback-goal' : 'ambient';
+
+    // Heads between the third-person camera and one's own avatar fade on this screen only.
+    if (self) {
+      const seat = self.seatId ? stadium.layout.seatById.get(self.seatId) : undefined;
+      const floor = stadium.layout.groundHeight?.(self.x, self.z) ?? 0;
+      state.eye.set(self.x, (seat ? seat.y - 0.4 : floor + 0.13) + 1.46, self.z);
+    }
+    state.camera.copy(camera.position);
+    for (const index of state.near) {
+      const point = crowd.points[index];
+      const blocking = !!self && blocksView(state.head.set(point.x, point.y + HEAD_Y, point.z), state.camera, state.eye, !!state.blocking[index]);
+      if (blocking !== !!state.blocking[index]) {
+        state.blocking[index] = blocking ? 1 : 0; state.changing.add(index);
+        if (blocking) state.blockingSet.add(index); else state.blockingSet.delete(index);
+      }
+    }
+    for (const index of state.blockingSet) if (state.layer[index] !== NEAR) {
+      state.blocking[index] = 0; state.blockingSet.delete(index); state.changing.add(index);
+    }
+    let fadeDirty = false;
+    for (const index of state.changing) {
+      const target = state.held[index] || state.blocking[index] ? 0 : 1;
+      state.fade[index] = stepFade(state.fade[index], target, delta);
+      writeFade(index); fadeDirty = true;
+      if (state.fade[index] === target) state.changing.delete(index);
+    }
+    if (fadeDirty) for (const fade of fades) fade.needsUpdate = true;
+
+    const reaction = readMatchReaction(playbackState.current, { stadium, video, phase, quiet, ritualAt, serverNow, now: clock.elapsedTime });
+    const raised = reaction !== 'ambient';
+    const tick = state.animation >= (low ? 0.2 : 0.1);
+    if (!tick && raised === state.raised && !state.layoutDirty) return;
+    if (tick) state.animation = 0;
+    // Distant fans are static at rest; they move only while the stand celebrates.
+    const farChanged = state.layoutDirty || raised !== state.raised || (raised && tick);
+    state.raised = raised; state.layoutDirty = false;
+    root.current.userData.reaction = reaction === 'ritual' ? `entrance-${celebration}` : reaction === 'goal' ? 'playback-goal' : 'ambient';
     for (let layer = 0; layer < 2; layer++) {
-      const group = layer === 0 ? selection.current.near : selection.current.far;
+      if (layer === FAR && !farChanged) continue;
+      const list = layer === NEAR ? state.near : state.far;
       const normal = meshes.current[layer * 2], excited = meshes.current[layer * 2 + 1];
       if (!normal || !excited) continue;
-      normal.count = raised ? 0 : group.length; excited.count = raised ? group.length : 0;
+      normal.count = raised ? 0 : list.length; excited.count = raised ? list.length : 0;
       const mesh = raised ? excited : normal;
-      for (let i = 0; i < group.length; i++) {
-        const point = group[i];
-        const amount = raised ? 0.045 : phase === 'live' ? 0.008 : 0.013;
-        const sway = !quiet && (!low || layer === 0) ? Math.sin(clock.elapsedTime * (raised ? 5 : 1.4) + i * 2.7) * amount : 0;
-        mesh.setMatrixAt(i, transform(point.x, point.y + Math.max(0, sway), point.z, point.yaw, 0.96, 0.96 + sway));
+      const amount = raised ? 0.045 : phase === 'live' ? 0.008 : 0.013;
+      for (let slot = 0; slot < list.length; slot++) {
+        const point = crowd.points[list[slot]];
+        const sway = !quiet && (layer === NEAR || raised) ? Math.sin(clock.elapsedTime * (raised ? 5 : 1.4) + slot * 2.7) * amount : 0;
+        mesh.setMatrixAt(slot, transform(point.x, point.y + Math.max(0, sway), point.z, point.yaw, 0.96, 0.96 + sway));
       }
       mesh.instanceMatrix.needsUpdate = true;
     }
   });
-  return <group ref={root} name="stadium-crowd" userData={{ virtual: true, reservesSeats: false, phase, quality: low ? 'low' : 'base' }}>
-    <mesh geometry={staticCrowd} raycast={noNpcRaycast} name="distant-crowd-silhouettes">
-      <meshStandardMaterial vertexColors side={DoubleSide} roughness={1}/>
-    </mesh>
-    {[0, 1, 2, 3].map(index => <instancedMesh key={index} ref={mesh => { meshes.current[index] = mesh; }}
-      args={[index < 2 ? index % 2 ? cheering : seated : index % 2 ? distantCheering : distant,
-        undefined, index < 2 ? ATMOSPHERE_BUDGETS.base.near : ATMOSPHERE_BUDGETS.base.far]}
-      name={index < 2 ? 'near-crowd' : 'far-crowd'} frustumCulled={false} raycast={noNpcRaycast}>
-      <meshStandardMaterial vertexColors roughness={0.95}/>
-    </instancedMesh>)}
+  return <group ref={root} name="stadium-crowd" userData={info}>
+    <mesh geometry={staticCrowd} material={staticMaterial} raycast={noNpcRaycast} name="distant-crowd-silhouettes"/>
+    {geometry.map((item, index) => <instancedMesh key={`${stadium.id}-${index}`} ref={mesh => { meshes.current[index] = mesh; }}
+      args={[item, material, index < 2 ? nearCapacity : farCapacity]}
+      name={index < 2 ? 'near-crowd' : 'far-crowd'} frustumCulled={false} raycast={noNpcRaycast}/>)}
   </group>;
 }
+
