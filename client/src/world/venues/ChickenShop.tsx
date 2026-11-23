@@ -6,6 +6,7 @@ import VenueShell, { HideInCutaway, type VenueColors } from './VenueShell';
 import WallScreens, { type ScreenPlacement } from './WallScreen';
 import VenueNpcs from './VenueNpcs';
 import { buildChickenShopDecor, CHICKEN_SHOP_COLORS } from './ChickenShopGeometry';
+import { buildChickenAlley } from './ChickenAlleyGeometry';
 import { CHICKEN_SHOP } from '../../../../shared/chickenShop';
 import { TABLE_HEIGHT, tableWidth } from '../../../../shared/venues';
 
@@ -81,20 +82,47 @@ function regularsWall() {
   });
 }
 
+/** Shop-front lettering; generic names only, no real brands. */
+function signBoard(text: string, { width = 1024, height = 128, background, color, glow, size = 78 }: {
+  width?: number; height?: number; background: string; color: string; glow?: string; size?: number;
+}) {
+  return canvasTexture(width, height, c => {
+    c.fillStyle = background; c.fillRect(0, 0, width, height);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `800 ${size}px Arial, "Malgun Gothic", sans-serif`;
+    if (glow) { c.shadowColor = glow; c.shadowBlur = 24; }
+    c.fillStyle = color; c.fillText(text, width / 2, height / 2 + 4);
+  });
+}
+
 export default function ChickenShop({ stadium, match, video, inRoom, onSit, previewSeat, players }: LoungeProps) {
   const { layout } = stadium;
   const spec = layout.indoor ?? CHICKEN_SHOP;
   const decor = useMemo(() => buildChickenShopDecor(spec), [spec]);
-  const art = useMemo(() => ({ menu: menuBoard(), poster: matchPoster(), regulars: regularsWall() }), []);
-  useEffect(() => () => { Object.values(decor).forEach(item => item.dispose()); Object.values(art).forEach(item => item.dispose()); }, [decor, art]);
+  const alley = useMemo(() => spec.outdoor ? buildChickenAlley(spec) : undefined, [spec]);
+  const art = useMemo(() => ({ menu: menuBoard(), poster: matchPoster(), regulars: regularsWall(),
+    shopSign: signBoard('새벽치킨', { background: '#1f1a17', color: '#ffe3a3', glow: '#ff9d2e', size: 92 }),
+    liveSign: signBoard('새벽까지 축구 생중계', { width: 768, background: '#1f1a17', color: '#9fe7ff', glow: '#3cc7ff', size: 54 }),
+    takeoutSign: signBoard('포장 · 배달', { width: 512, background: '#1f1a17', color: '#fff4df', size: 60 }),
+    storeSign: signBoard('24시 편의점', { width: 768, background: '#178c84', color: '#ffffff', size: 70 }),
+    laundrySign: signBoard('세탁소', { width: 768, background: '#2d5a8a', color: '#f4f6f8', size: 72 }) }), []);
+  useEffect(() => () => {
+    Object.values(decor).forEach(item => item.dispose()); Object.values(alley ?? {}).forEach(item => item.dispose());
+    Object.values(art).forEach(item => item.dispose());
+  }, [decor, alley, art]);
   const screens = useMemo<ScreenPlacement[]>(() => [
     { x: layout.board.x, y: layout.board.centerY, z: layout.board.z + 0.02, yaw: 0,
       width: layout.board.width, height: layout.board.height },
     ...spec.sideScreens.map(screen => ({ ...screen })),
   ], [layout.board, spec.sideScreens]);
-  const seatColor = useCallback(() => '#7b4a2e', []);
-  const counter = spec.furniture.find(item => item.id === 'counter')!;
   const { room } = spec;
+  // Alley (야장) chairs are red plastic stools; indoor chairs are wood.
+  const outdoorAt = useCallback((z: number) => z > room.maxZ, [room.maxZ]);
+  const seatColor = useCallback((seat: { z: number }) => outdoorAt(seat.z) ? '#c8342b' : '#7b4a2e', [outdoorAt]);
+  const counter = spec.furniture.find(item => item.id === 'counter')!;
+  const part = (id: string) => spec.furniture.find(item => item.id === id);
+  const store = part('store'), laundry = part('laundry'), pole = part('pole');
+  const front = room.maxZ + spec.wall;
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, venue: true }}>
     {/* Warm interior light; the stadium sky lights stay for the shared scene. */}
     <pointLight position={[-3.5, spec.ceilingY - 0.3, -5]} color="#ffe0b3" intensity={9} distance={14}/>
@@ -123,12 +151,47 @@ export default function ChickenShop({ stadium, match, video, inRoom, onSit, prev
       </mesh>
       {spec.tables.map(table => {
         const width = tableWidth(table);
+        // Indoor tables are stainless; the alley's folding tables are red plastic on four legs.
+        if (outdoorAt(table.z)) return <group key={table.id} name={`venue-table-${table.id}`} position={[table.x, 0, table.z]}>
+          <mesh position-y={TABLE_HEIGHT - 0.025}><boxGeometry args={[width, 0.05, 0.8]}/><meshStandardMaterial color="#d23a2f" roughness={0.6}/></mesh>
+          {[-1, 1].flatMap(sx => [-1, 1].map(sz => <mesh key={`${sx}${sz}`} position={[sx * (width / 2 - 0.08), (TABLE_HEIGHT - 0.05) / 2, sz * 0.32]}>
+            <boxGeometry args={[0.05, TABLE_HEIGHT - 0.05, 0.05]}/><meshStandardMaterial color="#b0302a" roughness={0.6}/>
+          </mesh>))}
+        </group>;
         return <group key={table.id} name={`venue-table-${table.id}`} position={[table.x, 0, table.z]}>
           <mesh position-y={TABLE_HEIGHT - 0.03}><boxGeometry args={[width, 0.06, 0.8]}/><meshStandardMaterial color="#c3c9cc" roughness={0.35} metalness={0.45}/></mesh>
           <mesh position-y={(TABLE_HEIGHT - 0.06) / 2}><boxGeometry args={[0.1, TABLE_HEIGHT - 0.06, 0.1]}/><meshStandardMaterial color="#2c2f33"/></mesh>
           <mesh position-y={0.02}><boxGeometry args={[0.6, 0.04, 0.5]}/><meshStandardMaterial color="#2c2f33"/></mesh>
         </group>;
       })}
+      {alley && <group name="chicken-shop-alley">
+        <mesh name="chicken-alley" geometry={alley.solid}><meshStandardMaterial vertexColors roughness={0.9}/></mesh>
+        <mesh name="chicken-alley-glow" geometry={alley.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+        {store && <mesh name="chicken-alley-store-sign" position={[store.x, 2.8, front + 0.095]}>
+          <planeGeometry args={[store.width - 0.3, 0.5]}/><meshBasicMaterial map={art.storeSign} toneMapped={false}/>
+        </mesh>}
+        {/* The shop front, the laundry and the villas sit between the overview camera and the room. */}
+        <HideInCutaway>
+          <mesh geometry={alley.nearSolid}><meshStandardMaterial vertexColors roughness={0.9}/></mesh>
+          <mesh geometry={alley.nearGlow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+          {/* The name sits over the door, so it reads from the doorway too. */}
+          <mesh name="chicken-alley-shop-sign" position={[spec.door.x, 2.75, front + 0.065]}>
+            <planeGeometry args={[6.0, 0.7]}/><meshBasicMaterial map={art.shopSign} toneMapped={false}/>
+          </mesh>
+          <mesh name="chicken-alley-live-sign" position={[-5.2, 2.75, front + 0.065]}>
+            <planeGeometry args={[4.8, 0.6]}/><meshBasicMaterial map={art.liveSign} toneMapped={false}/>
+          </mesh>
+          <mesh name="chicken-alley-takeout-sign" position={[6.45, 2.75, front + 0.065]}>
+            <planeGeometry args={[2.6, 0.6]}/><meshBasicMaterial map={art.takeoutSign} toneMapped={false}/>
+          </mesh>
+          {laundry && <mesh name="chicken-alley-laundry-sign" position={[laundry.x, 2.8, front + 0.095]}>
+            <planeGeometry args={[laundry.width - 0.3, 0.46]}/><meshBasicMaterial map={art.laundrySign} toneMapped={false}/>
+          </mesh>}
+        </HideInCutaway>
+        {/* Night lights: a street lamp on the pole and the convenience store's bright front. */}
+        {pole && <pointLight position={[pole.x - 1.0, 5.8, pole.z - 0.3]} color="#ffe2b0" intensity={26} distance={16} decay={1.6}/>}
+        {store && <pointLight position={[store.x + 0.6, 2.2, front + 1.6]} color="#dffcf6" intensity={8} distance={8}/>}
+      </group>}
     </group>
     <SeatInstances seats={layout.seats} colorAt={seatColor} onSit={onSit} name="venue-seats"/>
     <VenueNpcs seats={layout.seats} seatById={layout.seatById} players={players ?? noPlayers} tables={spec.tables}

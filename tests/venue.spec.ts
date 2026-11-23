@@ -84,8 +84,9 @@ test('치킨집: 로비에서 고른 경기를 초대한 친구와 벽 화면으
     await screenshot(page, 'third-person-toward-door.png')
     await turnCamera(page, -Math.PI)
 
-    // Only the chicken shop scene module is loaded for the invited room.
-    const loaded = await page.evaluate(() => performance.getEntriesByType('resource')
+    // Only the chicken shop scene module is loaded for the invited room. The host's lobby may
+    // already have started the default stadium's preview before the place was picked, so check the friend.
+    const loaded = await friend.evaluate(() => performance.getEntriesByType('resource')
       .map(entry => new URL(entry.name).pathname)
       .filter(url => /\/(Anfield|Tottenham|OldTrafford|Emirates|ChickenShop|LegacyLounge)-[^/]+[.]js$/.test(url)))
     expect(loaded.filter(url => url.includes('/ChickenShop-'))).toHaveLength(1)
@@ -139,6 +140,57 @@ test('치킨집: 로비에서 고른 경기를 초대한 친구와 벽 화면으
     await screenshot(page, 'overview.png')
     expect(errors).toEqual([])
   } finally { await other.close() }
+})
+
+test('치킨집: 열린 문으로 골목에 나가 간판을 보고 야장 테이블에 앉는다', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  const { room, wall, door, outdoor } = layout.indoor!
+  const actor = await enter(page, '야장손님')
+  const canvas = page.locator('canvas')
+  // Walk through the open door; the chase camera follows outside but never through the wall.
+  await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+  const street = { x: door.x, z: room.maxZ + 1.4 }
+  await walkToPoint(page, actor, street)
+  await expect(page.locator('.world-card > .preview-tag')).toHaveText(outdoor!.label)
+  await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).click()
+  await expect(canvas).toHaveAttribute('data-camera-mode', 'follow')
+  const cameraOutside = async () => {
+    const [x, y, z] = await Promise.all(['data-camera-x', 'data-camera-y', 'data-camera-z']
+      .map(async name => Number(await canvas.getAttribute(name))))
+    return z > room.maxZ + wall && y > 0.3 && x > outdoor!.area.minX && x < outdoor!.area.maxX
+  }
+  await expect.poll(cameraOutside).toBe(true)
+  await screenshot(page, 'alley-third-person.png')
+  // Turn back to the shop front: its sign, windows and the convenience store are lit.
+  await turnCamera(page, Math.PI)
+  await expect.poll(cameraOutside).toBe(true)
+  await screenshot(page, 'alley-shop-front.png')
+
+  // Sit on a red stool at 야장 table 2; the chairs face across the table, not the screen.
+  await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+  const table = layout.indoor!.tables.find(item => item.id === 'y2')!
+  await walkToPoint(page, actor, { x: table.x, z: table.z - 1.8 })
+  const here = await actorPosition(actor)
+  const seat = layout.seats.filter(chair => chair.tableId === 'y2')
+    .sort((a, b) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(b.x - here.x, b.z - here.z))[0]
+  expect(seat.yaw).toBe(0)
+  await lookAt(page, { x: seat.x, y: seat.y + 0.2, z: seat.z })
+  const target = await chairOnScreen(page, seat)
+  await page.mouse.click(target.x, target.y)
+  await expect(actor).toHaveAttribute('data-seat-id', seat.id)
+  await expect(page.locator('.world-card > .preview-tag')).toHaveText(seat.label)
+  await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).click()
+  await expect.poll(cameraOutside).toBe(true)
+  await screenshot(page, 'alley-seated.png')
+  // The overview frames the room and the alley together; the near buildings hide in the cutaway.
+  await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
+  await expect(canvas).toHaveAttribute('data-camera-mode', 'overview')
+  await expect(canvas).toHaveAttribute('data-board-visible', 'true')
+  await expect(actor).toBeInViewport()
+  await screenshot(page, 'alley-overview.png')
+  expect(errors).toEqual([])
 })
 
 test('치킨집: 390px 화면에서 장소와 경기를 고르고 터치 스틱으로 메인 화면 앞까지 걷는다', async ({ browser, baseURL }) => {

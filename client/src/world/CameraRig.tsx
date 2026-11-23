@@ -52,8 +52,11 @@ function indoorObstacles(layout: StadiumLayout) {
     block(left, 0, room.maxZ, doorLeft, ceilingY, room.maxZ + wall),
     block(doorRight, 0, room.maxZ, right, ceilingY, room.maxZ + wall),
     block(doorLeft, door.height, room.maxZ, doorRight, ceilingY, room.maxZ + wall),
-    // A shut glass door keeps the chase camera inside, as the walls do.
-    ...(layout.indoor!.doorOpen ? [] : [block(doorLeft, 0, room.maxZ + wall / 2 - 0.02, doorRight, door.height, room.maxZ + wall / 2 + 0.02)]),
+    // The camera never passes the doorway, open or shut, so a chase camera stays on the
+    // avatar's side of the wall; walkers still cross an open door.
+    block(doorLeft, 0, room.maxZ + wall / 2 - 0.02, doorRight, door.height, room.maxZ + wall / 2 + 0.02),
+    // Outside, the shop front continues up through the building's upper floors.
+    ...(layout.indoor!.outdoor ? [block(left, ceilingY, room.maxZ, right, layout.indoor!.outdoor.buildingHeight, room.maxZ + wall)] : []),
     new Box3(new Vector3(left, ceilingY - pad, room.minZ - wall), new Vector3(right, ceilingY + 0.5, room.maxZ + wall)),
     ...furniture.map(item => obstacle(item.x, item.z, item.width, item.depth, item.height)),
     ...tables.map(table => obstacle(table.x, table.z, tableWidth(table), 0.8, TABLE_HEIGHT, 0.06)),
@@ -160,9 +163,10 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   // A venue overview frames the whole room, walls included, from its own offset.
   const venueBounds = useMemo(() => {
     if (!layout.indoor || !layout.overview) return null;
-    const { room, wall, ceilingY } = layout.indoor, { focus, offset } = layout.overview;
-    const corners = [room.minX - wall, room.maxX + wall].flatMap(x => [0, ceilingY].flatMap(y =>
-      [room.minZ - wall, room.maxZ + wall].map(z => new Vector3(x, y, z))));
+    // World limits cover the room and any outdoor area such as the chicken shop's alley.
+    const { ceilingY } = layout.indoor, { focus, offset } = layout.overview, limits = layout.worldLimits;
+    const corners = [limits.minX, limits.maxX].flatMap(x => [0, ceilingY].flatMap(y =>
+      [limits.minZ, limits.maxZ].map(z => new Vector3(x, y, z))));
     return { center: new Vector3(focus.x, focus.y, focus.z), offset: new Vector3(offset.x, offset.y, offset.z), corners };
   }, [layout]);
   const chairBacks = useMemo(() => new SpatialGrid(layout.terraces || layout.indoor ? layout.seats.map(chair => {

@@ -12,6 +12,11 @@ export interface Seat extends Pose {
   column?: number;
   /** Indoor venues group chairs by table; one table is one conversation group. */
   tableId?: string;
+  /**
+   * Ground the chair is reached from, when a wall splits the place (a venue's room and
+   * its alley). Someone outside it cannot take the chair through the wall.
+   */
+  reachArea?: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
 export const SEATS: Seat[] = [];
@@ -53,8 +58,10 @@ const reach = 3.6;
 const seatGrids = new WeakMap<readonly Seat[], SpatialGrid<Seat>>();
 
 export function isSeatReachable(seat: Seat, x: number, z: number, floorY = 0) {
+  const area = seat.reachArea;
   return Math.hypot(x - seat.x, z - seat.z) <= reach
-    && (seat.floorY === undefined || Math.abs(seat.floorY - floorY) <= 0.36);
+    && (seat.floorY === undefined || Math.abs(seat.floorY - floorY) <= 0.36)
+    && (!area || (x >= area.minX && x <= area.maxX && z >= area.minZ && z <= area.maxZ));
 }
 
 export function nearestAvailableSeat(x: number, z: number, occupied: ReadonlySet<string>, seats: readonly Seat[] = SEATS, floorY = 0) {

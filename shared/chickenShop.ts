@@ -9,8 +9,14 @@ const tables: VenueTable[] = rows.flatMap((z, row) => columns.map((x, column) =>
   const number = row * columns.length + column + 1;
   return { id: `t${number}`, label: `${number}번 테이블`, x, z, seats: 4 as const };
 }));
+// Red plastic tables in the alley for talking. They sit 4.5 m apart and more than
+// 3.5 m from the nearest indoor chair, so each one is its own conversation.
+const alleyTables: VenueTable[] = [
+  { id: 'y1', label: '야장 1번 테이블', x: -7.0, z: 3.4, seats: 4, facing: 'table' },
+  { id: 'y2', label: '야장 2번 테이블', x: -2.5, z: 3.4, seats: 4, facing: 'table' },
+];
 
-/** Grey-box chicken shop for the shared venue foundation; art arrives in later steps. */
+/** The chicken shop and its alley. Neighbouring buildings are solids outside the walkable ground. */
 export const CHICKEN_SHOP: IndoorSpec = {
   room: { minX: -8, maxX: 8, minZ: -10, maxZ: 0 },
   wall: 0.2,
@@ -24,15 +30,29 @@ export const CHICKEN_SHOP: IndoorSpec = {
     { id: 'counter', label: '카운터', x: 6.8, z: -5.75, width: 2, depth: 5.5, height: 1.05 },
     { id: 'fridge', label: '음료 냉장고', x: 7.25, z: -9.35, width: 1.1, depth: 0.8, height: 2.0 },
     { id: 'aircon', label: '스탠드 에어컨', x: 7.55, z: -0.5, width: 0.5, depth: 0.45, height: 1.85 },
+    // Alley: delivery scooters parked along the shop front, a utility pole and the dead-end wall.
+    { id: 'bike-1', label: '배달 오토바이', x: 6.4, z: 4.4, width: 0.7, depth: 1.9, height: 1.25 },
+    { id: 'bike-2', label: '배달 오토바이', x: 7.6, z: 4.4, width: 0.7, depth: 1.9, height: 1.25 },
+    { id: 'pole', label: '전봇대', x: 10.6, z: 5.6, width: 0.4, depth: 0.4, height: 9 },
+    { id: 'end-wall', label: '막다른 담', x: 12.35, z: 3.2, width: 0.3, depth: 6, height: 2.2 },
+    { id: 'parked-car', label: '주차된 차', x: -12.9, z: 3.2, width: 1.8, depth: 4.2, height: 1.5 },
+    // Neighbours: the convenience store and laundry beside the shop, and villas across the alley.
+    { id: 'store', label: '편의점', x: -10.2, z: -4.9, width: 4, depth: 10.2, height: 9 },
+    { id: 'laundry', label: '세탁소', x: 10.2, z: -4.9, width: 4, depth: 10.2, height: 9 },
+    { id: 'villa', label: '맞은편 빌라', x: 0, z: 9.9, width: 28, depth: 7.2, height: 10 },
   ],
-  tables,
+  tables: [...tables, ...alleyTables],
   zones: [
     { label: '메인 화면 앞', minX: -8, maxX: 8, minZ: -10, maxZ: -8.6 },
     { label: '카운터 앞', minX: 5.2, maxX: 5.8, minZ: -8.5, maxZ: -3 },
+    { label: '편의점 앞', minX: -12, maxX: -8.2, minZ: 0.2, maxZ: 2.6 },
   ],
   directArea: { minX: -3.6, maxX: -2.4, minZ: -8, maxZ: -4 },
   defaultLabel: '치킨집 홀',
   cameraArm: 0.65,
+  // The door opens onto a 6 m alley in front of the shop.
+  doorOpen: true,
+  outdoor: { area: { minX: -12, maxX: 12, minZ: 0.2, maxZ: 6.2 }, label: '새벽치킨 앞 골목', buildingHeight: 9 },
 };
 
 export const CHICKEN_SHOP_LAYOUT = venueLayout(CHICKEN_SHOP);

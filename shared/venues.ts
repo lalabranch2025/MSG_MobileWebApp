@@ -10,7 +10,13 @@ import type { StadiumDefinition, StadiumLayout } from './stadiums.js';
  */
 export interface VenueRect { minX: number; maxX: number; minZ: number; maxZ: number }
 export interface VenueFurniture { id: string; label: string; x: number; z: number; width: number; depth: number; height: number }
-export interface VenueTable { id: string; label: string; x: number; z: number; seats: 2 | 4 | 6 }
+/** Indoor chairs turn toward the main screen; outdoor talk tables keep chairs facing the table. */
+export interface VenueTable { id: string; label: string; x: number; z: number; seats: 2 | 4 | 6; facing?: 'screen' | 'table' }
+/**
+ * Open ground outside the south door, such as the chicken shop's alley. The venue sits in
+ * a building `buildingHeight` tall; the camera stays out of its upper floors.
+ */
+export interface VenueOutdoor { area: VenueRect; label: string; buildingHeight: number }
 export interface VenueZone extends VenueRect { label: string }
 export interface VenueSideScreen { x: number; z: number; yaw: number; width: number; height: number; y: number }
 export interface IndoorSpec {
@@ -30,8 +36,12 @@ export interface IndoorSpec {
   defaultLabel: string;
   /** Chase-camera arm as a share of the stadium arm; small rooms need a shorter one. */
   cameraArm?: number;
-  /** Until an outdoor area exists the glass door stays shut for walking and the camera. */
+  /**
+   * Whether people can walk through the door. The camera never passes through the
+   * doorway, so a chase camera stays on the avatar's side of the wall.
+   */
   doorOpen?: boolean;
+  outdoor?: VenueOutdoor;
 }
 export interface VenueOverview {
   focus: { x: number; y: number; z: number };
@@ -66,9 +76,11 @@ function tableSeats(table: VenueTable, screen: { x: number; z: number }): Seat[]
   return [-1, 1].flatMap(side => CHAIR_X[table.seats].map(offset => ({ side, offset })))
     .map(({ side, offset }, index) => {
       const x = table.x + offset, z = table.z + side * CHAIR_Z;
-      // Chairs are turned toward the main screen, as fans do in a sports bar.
+      // Chairs are turned toward the main screen, as fans do in a sports bar;
+      // outdoor talk tables keep each chair facing across the table.
+      const yaw = table.facing === 'table' ? (side < 0 ? 0 : Math.PI) : Math.atan2(screen.x - x, screen.z - z);
       return { id: `venue-${table.id}-${index}`, label: `${table.label} ${index + 1}번 자리`, tableId: table.id,
-        x, z, y: SEAT_Y, floorY: 0, yaw: Math.atan2(screen.x - x, screen.z - z) };
+        x, z, y: SEAT_Y, floorY: 0, yaw };
     });
 }
 
@@ -79,13 +91,28 @@ export function venueLayout(spec: IndoorSpec): StadiumLayout {
   const { room, door, wall } = spec;
   const screenZ = room.minZ + 0.06;
   const screen = { x: spec.screen.x, z: screenZ };
-  const seats = spec.tables.flatMap(table => tableSeats(table, screen));
+  // With an outdoor area the south wall splits the place at its middle, doorway included:
+  // indoor chairs are taken from inside, alley chairs from outside.
+  const split = room.maxZ + wall / 2;
+  const indoorReach = { minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: split };
+  const outdoorReach = spec.outdoor && { ...spec.outdoor.area, minZ: split };
+  const seats = spec.tables.flatMap(table => tableSeats(table, screen)).map(seat => !outdoorReach ? seat
+    : { ...seat, reachArea: seat.z > room.maxZ ? outdoorReach : indoorReach });
   // Walls are the edge of the walkable floor, inset by the avatar radius.
   const floor = { minX: room.minX + PLAYER_RADIUS, maxX: room.maxX - PLAYER_RADIUS,
     minZ: room.minZ + PLAYER_RADIUS, maxZ: room.maxZ - PLAYER_RADIUS };
   // The door leaf sits in the middle of the wall; a shut door leaves only its recess walkable.
+  // An open door overlaps the outdoor ground, so walkers cross the wall without a gap.
+  const outdoor = spec.outdoor?.area;
+  const doorEnd = !spec.doorOpen ? room.maxZ + wall / 2 - PLAYER_RADIUS
+    : outdoor ? outdoor.minZ + PLAYER_RADIUS + 0.05 : room.maxZ + wall / 2;
   const doorway = { minX: door.x - door.width / 2 + PLAYER_RADIUS, maxX: door.x + door.width / 2 - PLAYER_RADIUS,
-    minZ: floor.maxZ, maxZ: room.maxZ + wall / 2 - (spec.doorOpen ? 0 : PLAYER_RADIUS) };
+    minZ: floor.maxZ, maxZ: doorEnd };
+  const outside = outdoor && { minX: outdoor.minX + PLAYER_RADIUS, maxX: outdoor.maxX - PLAYER_RADIUS,
+    minZ: outdoor.minZ + PLAYER_RADIUS, maxZ: outdoor.maxZ - PLAYER_RADIUS };
+  // The room and its outdoor area together, for limits and the overview frame.
+  const bounds = { minX: Math.min(room.minX - wall, outdoor?.minX ?? Infinity), maxX: Math.max(room.maxX + wall, outdoor?.maxX ?? -Infinity),
+    minZ: room.minZ - wall, maxZ: Math.max(room.maxZ + wall, outdoor?.maxZ ?? -Infinity) };
   const insideTunnel = (x: number, z: number) =>
     Math.abs(x - door.x) <= door.width / 2 && z >= room.maxZ - 0.8 && z <= room.maxZ + wall;
   const lanes = [-0.4, 0.4];
@@ -108,7 +135,7 @@ export function venueLayout(spec: IndoorSpec): StadiumLayout {
     tunnel: { x: door.x, width: door.width, frontZ: room.maxZ, backZ: room.maxZ + wall, wall, ceiling: door.height },
     board: { x: screen.x, z: screenZ, width: spec.screen.width, height: spec.screen.height, centerY: spec.screen.centerY },
     cheerStands: [], stand: zero, kiosk: zero, benches: [], trees: [], treeTrunks: [],
-    worldLimits: { minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ + wall },
+    worldLimits: bounds,
     cheerZone: { x: screen.x, z: screen.z, halfWidth: 0, halfDepth: 0 },
     obstacles: [
       ...spec.furniture.map(item => [item.x, item.z, item.width / 2, item.depth / 2]),
@@ -116,19 +143,21 @@ export function venueLayout(spec: IndoorSpec): StadiumLayout {
     ],
     seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
     spawnPosition, terraceSpawnCount: direct.length, terraceSpawn: index => direct[Math.abs(index % direct.length)],
-    insideGround: (x, z) => inside(floor, x, z) || inside(doorway, x, z),
+    insideGround: (x, z) => inside(floor, x, z) || inside(doorway, x, z) || Boolean(outside && inside(outside, x, z)),
     insideTunnel, inCheerZone: () => false,
     indoor: spec,
     overview: {
-      focus: { x: (room.minX + room.maxX) / 2, y: 1.2, z: (room.minZ + room.maxZ) / 2 },
+      focus: { x: (bounds.minX + bounds.maxX) / 2, y: 1.2, z: (bounds.minZ + bounds.maxZ) / 2 },
       offset: { x: 13, y: 17, z: 22 },
-      width: room.maxX - room.minX + 8, height: room.maxZ - room.minZ + 8,
+      width: bounds.maxX - bounds.minX + 8, height: bounds.maxZ - bounds.minZ + 8,
     },
     locationAt: (x, z) => {
       if (insideTunnel(x, z)) return '출입문';
       const table = tableAt(x, z);
       if (table) return table.label;
-      return spec.zones.find(zone => inside(zone, x, z))?.label ?? spec.defaultLabel;
+      const zone = spec.zones.find(item => inside(item, x, z));
+      if (zone) return zone.label;
+      return spec.outdoor && z > room.maxZ ? spec.outdoor.label : spec.defaultLabel;
     },
   };
 }
