@@ -27,7 +27,7 @@ export const EQUIPMENT_LABELS: Record<Equipment, string> = {
 export const SNACK_LABELS: Record<Snack, string> = { popcorn: '팝콘', drink: '음료' };
 
 export function isMatchdayStadium(stadiumId: string) {
-  return stadiumId === 'anfield' || stadiumId === 'old-trafford' || stadiumId === 'emirates';
+  return stadiumId === 'anfield' || stadiumId === 'old-trafford' || stadiumId === 'emirates' || stadiumId === 'tottenham';
 }
 
 export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
@@ -35,5 +35,15 @@ export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
   if (stadiumId === 'old-trafford') return ['flag-stripes', 'flag-checks', 'flag-diagonal'];
   // Red-and-white scarves and simple striped banners suit the shared red/cream props.
   if (stadiumId === 'emirates') return ['scarf', 'flag-stripes'];
+  // Navy-and-white scarves and striped banners in Tottenham's kit colours.
+  if (stadiumId === 'tottenham') return ['scarf', 'flag-stripes'];
   return [];
+}
+
+/** Colours for props and the crowd: the red clubs share red and cream; Tottenham wears white and navy. */
+export interface FanKit { prop: string; trim: string; shirt: string; scarf: string }
+const RED_KIT: FanKit = { prop: '#c8323e', trim: '#fff4cf', shirt: '#b33241', scarf: '#f1dfbf' };
+const TOTTENHAM_KIT: FanKit = { prop: '#1f2f63', trim: '#f3f5f7', shirt: '#e6eaee', scarf: '#1f2f63' };
+export function fanKitForStadium(stadiumId: string): FanKit {
+  return stadiumId === 'tottenham' ? TOTTENHAM_KIT : RED_KIT;
 }

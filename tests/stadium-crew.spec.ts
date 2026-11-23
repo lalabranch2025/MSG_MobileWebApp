@@ -66,10 +66,10 @@ test('앉은 좌석의 관중만 비고 이웃 관중은 남으며, 일어나 �
   } finally { await other.close() }
 })
 
-test('관중 연출이 없는 토트넘에도 경기장 직원이 배치된다', async ({ page }) => {
+test('토트넘에도 경기장 직원과 기존 좌석의 관중이 배치된다', async ({ page }) => {
   await directEntry(page, '토트넘팬', '/', 'tottenham')
   await expect(page.locator('[data-stadium-id]')).toHaveAttribute('data-stadium-id', 'tottenham')
   await expect.poll(canvasNumber(page, 'crew-count')).toBe(30)
   await expect.poll(canvasNumber(page, 'crew-visible')).toBeGreaterThan(20)
-  expect(await canvasNumber(page, 'crowd-populated')()).toBe(0)
+  await expect.poll(canvasNumber(page, 'crowd-populated')).toBeGreaterThan(1000)
 })

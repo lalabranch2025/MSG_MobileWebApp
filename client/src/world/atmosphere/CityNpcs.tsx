@@ -8,7 +8,7 @@ import { atmosphereHash } from '../../../../shared/stadiumAtmosphere';
 import { createFanGeometry, instanceTransform, noNpcRaycast } from './npcGeometry';
 
 interface Props {
-  config: StadiumAtmosphereConfig; players: readonly Player[]; selfId: string | null;
+  config: StadiumAtmosphereConfig; shirt: string; players: readonly Player[]; selfId: string | null;
   phase: AtmospherePhase; low: boolean; quiet: boolean; onInteract?: (role: StaffRole) => void;
   labelLayer?: RefObject<HTMLDivElement>;
 }
@@ -62,8 +62,8 @@ export function walkerPoint(route: WalkerRoute, distance: number) {
   return { ...route.points[0], yaw: 0 };
 }
 
-export default function CityNpcs({ config, players, selfId, phase, low, quiet, onInteract, labelLayer }: Props) {
-  const geometry = useMemo(() => createFanGeometry(), []);
+export default function CityNpcs({ config, shirt, players, selfId, phase, low, quiet, onInteract, labelLayer }: Props) {
+  const geometry = useMemo(() => createFanGeometry(false, shirt), [shirt]);
   const walkers = useRef<InstancedMesh>(null!);
   const transform = useMemo(instanceTransform, []);
   const routes = useMemo(() => config.routes.flatMap(route => Array.from({ length: route.count }, (_, i) => ({

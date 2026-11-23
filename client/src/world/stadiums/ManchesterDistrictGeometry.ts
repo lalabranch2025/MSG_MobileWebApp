@@ -86,7 +86,7 @@ export function buildManchesterDistrict() {
     }
   }
   for (const side of [-1, 1]) {
-    architecture.box(approach.x + side * 2.05, 0.06, 20, 0.15, 0.02, 13.8, c.brass);
+    if (!MANCHESTER_DISTRICT.enclosedApproach) architecture.box(approach.x + side * 2.05, 0.06, 20, 0.15, 0.02, 13.8, c.brass);
   }
   architecture.add(new CylinderGeometry(4.6, 4.6, 0.016, 48), '#2b3c3c', cx, 0.076, 48.3);
   architecture.add(new CylinderGeometry(4.38, 4.38, 0.016, 48), '#b59857', cx, 0.086, 48.3);

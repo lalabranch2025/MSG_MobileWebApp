@@ -82,8 +82,8 @@ function cameraObstacles(layout: StadiumLayout) {
     ),
     ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
     obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
-    ...(layout.cityDistrict ? [...layout.cityDistrict.buildings, ...layout.cityDistrict.barriers]
-      .map(part => obstacle(part.x, part.z, part.width, part.depth, part.height)) : []),
+    ...[...layout.cityDistrict?.buildings ?? [], ...layout.cityDistrict?.barriers ?? [], ...layout.entranceBuildings ?? []]
+      .map(part => obstacle(part.x, part.z, part.width, part.depth, part.height)),
     ...(layout.cityDistrict?.buildings ?? []).map(building => {
       const canopy = districtCanopy(building, layout.cityDistrict!.square.x);
       const sine = Math.abs(Math.sin(canopy.roll)), cosine = Math.abs(Math.cos(canopy.roll));

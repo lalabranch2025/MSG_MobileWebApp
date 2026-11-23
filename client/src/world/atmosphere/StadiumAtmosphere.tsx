@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { ATMOSPHERE_BUDGETS, getStadiumAtmosphere, type AtmospherePhase, type AtmosphereQuality, type StaffRole } from '../../../../shared/stadiumAtmosphere';
+import { fanKitForStadium } from '../../../../shared/matchday';
 import CityNpcs from './CityNpcs';
 import Crowd from './Crowd';
 import StadiumCrew from './StadiumCrew';
@@ -43,7 +44,7 @@ export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
   const budget = ATMOSPHERE_BUDGETS[low ? 'low' : 'base'];
   return <group name="stadium-atmosphere" userData={{ virtual: true, phase: props.phase, quality: low ? 'low' : 'base', quiet: props.quiet,
     staffCount: config ? budget.staff : 0, walkerBudget: config ? budget.walkers : 0, nearBudget: config ? budget.near : 0 }}>
-    {config && <CityNpcs config={config} players={props.players} selfId={props.selfId} phase={props.phase} low={low}
+    {config && <CityNpcs config={config} shirt={fanKitForStadium(props.stadium.id).shirt} players={props.players} selfId={props.selfId} phase={props.phase} low={low}
       quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer}/>}
     {config && <Crowd {...props} low={low}/>}
     {crew && <StadiumCrew stadium={props.stadium} players={props.players} selfId={props.selfId} video={props.video}

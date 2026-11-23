@@ -68,7 +68,8 @@ describe('matchday rooms and shared props', () => {
     expect(await (await fetch(address + '/api/rooms/' + privateHost.watch.id)).json()).toEqual(privateHost.watch);
     const head = await fetch(address + '/api/public-rooms?stadiumId=anfield', { method: 'HEAD' });
     expect(head.status).toBe(200); expect(await head.text()).toBe('');
-    expect((await fetch(address + '/api/public-rooms?stadiumId=tottenham')).status).toBe(400);
+    expect((await fetch(address + '/api/public-rooms?stadiumId=tottenham')).status).toBe(200);
+    expect((await fetch(address + '/api/public-rooms?stadiumId=north-end')).status).toBe(400);
     guest.socket.disconnect(); publicHost.socket.disconnect();
     await vi.waitFor(async () => expect(await publicRooms('anfield')).toEqual([]));
   });
@@ -122,6 +123,11 @@ describe('matchday rooms and shared props', () => {
     await vi.waitFor(() => expect(arsenal.state.notices.at(-1)).toContain('소품'));
     arsenal.socket.emit('equip', 'flag-stripes');
     await vi.waitFor(() => expect(arsenal.state.players[0]?.equipment).toBe('flag-stripes'));
+    const spurs = await enter('토트넘팬', { stadiumId: 'tottenham' });
+    spurs.socket.emit('equip', 'flag-diagonal');
+    await vi.waitFor(() => expect(spurs.state.notices.at(-1)).toContain('소품'));
+    spurs.socket.emit('equip', 'scarf');
+    await vi.waitFor(() => expect(spurs.state.players[0]?.equipment).toBe('scarf'));
     restored.socket.emit('equip', null);
     await vi.waitFor(() => expect(restored.state.players[0]?.equipment).toBeNull());
   });
@@ -175,13 +181,13 @@ describe('matchday rooms and shared props', () => {
     elapsed += 7000;
     host.socket.emit('ritual');
     await vi.waitFor(() => expect(friend.state.updates.at(-1)!.ritualAt!).toBeGreaterThan(first!));
-    const legacy = await enter('기존팬', { stadiumId: 'tottenham' });
+    const legacy = await enter('기존팬', { stadiumId: 'north-end' });
     legacy.socket.emit('equip', 'scarf'); legacy.socket.emit('snackTake', 'drink'); legacy.socket.emit('ritual');
     await new Promise<number>(resolve => legacy.socket.emit('clock', resolve));
     expect(legacy.watch.phase).toBeUndefined();
     expect(legacy.state.players[0]?.equipment).toBeUndefined();
     expect(legacy.state.updates).toEqual([]);
-    const denied = await attempt('잘못된공개', { stadiumId: 'tottenham', visibility: 'public' }).result;
+    const denied = await attempt('잘못된공개', { stadiumId: 'north-end', visibility: 'public' }).result;
     expect(denied.kind).toBe('rejected');
   });
 });

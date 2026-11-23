@@ -14,6 +14,7 @@ const RITUAL_INVITES: Record<string, string> = {
   anfield: '스카프를 들고 오늘의 안필드를 함께 채워요.',
   'old-trafford': '우리의 깃발을 펼치고 올드 트래퍼드로 들어가요.',
   emirates: '빨간 스카프를 두르고 노스 뱅크를 바라보며 함께 입장해요.',
+  tottenham: '남색 스카프를 두르고 사우스 스탠드를 바라보며 함께 입장해요.',
 }
 const ICONS: Record<Activity, string> = { guide: '⚑', shop: '▤', food: '☕', club: '✦', table: '◉', memory: '▣' }
 export function activityDestination(stadiumId: string, role: Activity): Destination | undefined {

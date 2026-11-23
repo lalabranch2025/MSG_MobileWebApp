@@ -256,7 +256,9 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
     for (const item of attachments) if (item.mesh) item.mesh.instanceMatrix.needsUpdate = true;
   });
   return <group ref={root} name="stadium-crowd" userData={info}>
-    <mesh geometry={staticCrowd} material={staticMaterial} raycast={noNpcRaycast} name="distant-crowd-silhouettes"/>
+    {/* Grounds without decorative tiers (Tottenham) have no distant silhouettes to draw. */}
+    {staticCrowd.getAttribute('position').count > 0 &&
+      <mesh geometry={staticCrowd} material={staticMaterial} raycast={noNpcRaycast} name="distant-crowd-silhouettes"/>}
     <primitive object={rig.group}/>
     {geometry.map((item, index) => <instancedMesh key={`${stadium.id}-${index}`} ref={mesh => { meshes.current[index] = mesh; }}
       args={[item, material, farCapacity]} name="far-crowd" frustumCulled={false} raycast={noNpcRaycast}/>)}

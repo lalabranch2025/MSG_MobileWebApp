@@ -27,7 +27,7 @@ export function colouredBox(width: number, height: number, depth: number, shade:
 
 /** One low-poly mesh per fan, with no per-limb frame callbacks or DOM label. */
 export function createFanGeometry(seated = false, shirt = '#b33241', raised = false, distant = false,
-  celebration: 'scarf' | 'flag' = 'scarf') {
+  celebration: 'scarf' | 'flag' = 'scarf', scarf = '#f1dfbf') {
   const parts: BufferGeometry[] = [];
   function box(x: number, y: number, z: number, width: number, height: number, depth: number, shade: string, open = false, slot = -1) {
     parts.push(colouredBox(width, height, depth, shade, open, slot).translate(x, y, z));
@@ -58,7 +58,7 @@ export function createFanGeometry(seated = false, shirt = '#b33241', raised = fa
     box(0.29, bodyY + 0.66, 0.1, 0.035, 0.72, 0.035, '#ddd3bc');
     box(0.47, bodyY + 0.89, 0.1, 0.35, 0.24, 0.035, '#b62435', false, SLOT.club);
     box(0.47, bodyY + 0.89, 0.122, 0.10, 0.13, 0.015, '#ead395', false, SLOT.accent);
-  } else if (raised) box(0, bodyY + 0.65, 0.1, 0.83, 0.11, 0.08, '#f1dfbf', false, SLOT.accent);
+  } else if (raised) box(0, bodyY + 0.65, 0.1, 0.83, 0.11, 0.08, scarf, false, SLOT.accent);
   const result = mergeGeometries(parts)!; parts.forEach(part => part.dispose());
   result.computeBoundingSphere(); return result;
 }

@@ -15,7 +15,7 @@ function crowdOf(id: string) {
 }
 const hex = (value: number) => '#' + value.toString(16).padStart(6, '0');
 
-describe.each(['anfield', 'old-trafford', 'emirates'])('%s seating areas', id => {
+describe.each(['anfield', 'old-trafford', 'emirates', 'tottenham'])('%s seating areas', id => {
   const { stadium, seed, seats, all, density, teams } = crowdOf(id);
   const sectionOf = (point: CrowdSlot) => crowdSection(point, stadium);
 
