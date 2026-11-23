@@ -1,8 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { io } from 'socket.io-client'
 import { expect, test, type Page } from '@playwright/test'
-import type { WatchRoom } from '../shared/protocol'
 import { getStadium } from '../shared/stadiums'
 import { actorPosition, chairOnScreen, lookAt, walkToPoint } from './world-helpers'
 
@@ -10,27 +8,27 @@ const venue = getStadium('chicken-shop')
 const layout = venue.layout
 const screenshots = resolve('.cache/venue')
 
-// The lobby offers venues from a later step; create the room the way a client would.
-async function createVenueRoom(baseURL: string, matchId: string) {
-  const socket = io(baseURL, { transports: ['websocket'], forceNew: true, reconnection: false })
-  try {
-    return await new Promise<WatchRoom>((done, fail) => {
-      socket.once('joined', (_self, _key, room) => done(room))
-      socket.once('notice', reason => fail(new Error(reason)))
-      socket.once('connect_error', fail)
-      socket.emit('join', { nickname: '방장', stadiumId: venue.id, matchId })
-    })
-  } finally { socket.disconnect() }
-}
-
-async function enter(page: Page, name: string, roomId: string) {
-  await page.goto('/?room=' + roomId)
-  await expect(page.locator('.invite-stadium')).toHaveText(venue.name)
+// A host picks the chicken shop and a match in the lobby; friends follow the invite link.
+async function enter(page: Page, name: string, invite?: string) {
+  await page.goto(invite ?? '/')
+  if (invite) {
+    await expect(page.locator('.invite-stadium')).toHaveText(venue.name)
+    await expect(page.locator('input[name="stadium"]')).toHaveCount(0)
+    await expect(page.locator('input[name="match"]')).toHaveCount(0)
+  } else {
+    await expect(page.locator('input[name="match"]')).toHaveCount(0)
+    await page.getByRole('radio', { name: /새벽치킨/ }).check()
+    await page.getByRole('radio', { name: /아스널 vs 토트넘/ }).check()
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(venue.name)
+  await expect(page.locator('.venue')).toHaveText(venue.tagline!)
+  await expect(page.locator('.fixture-line h2')).toHaveText('아스널 vs 토트넘')
   await page.getByLabel('닉네임', { exact: true }).fill(name)
   await page.getByRole('button', { name: '라운지 입장', exact: true }).click()
   const actor = page.locator('[data-self="true"]')
   await expect(actor).toHaveText(name)
   await expect(page.locator('[data-stadium-id]')).toHaveAttribute('data-stadium-id', venue.id)
+  await expect(page.locator('video')).toHaveAttribute('src', '/media/emirates-demo.mp4')
   return actor
 }
 
@@ -62,16 +60,17 @@ async function screenshot(page: Page, filename: string) {
   await page.locator('.world-card').screenshot({ path: resolve(screenshots, filename) })
 }
 
-test('치킨집: 초대한 두 팬이 벽 화면으로 고른 경기를 보고 같은 테이블 의자를 나눠 앉는다', async ({ page, browser, baseURL }) => {
+test('치킨집: 로비에서 고른 경기를 초대한 친구와 벽 화면으로 보고 같은 테이블 의자를 나눠 앉는다', async ({ page, browser, baseURL }) => {
   test.setTimeout(150_000)
-  const room = await createVenueRoom(baseURL!, 'emirates-demo')
   const other = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
   const errors: string[] = []
   try {
     const friend = await other.newPage()
     for (const tab of [page, friend]) tab.on('pageerror', error => errors.push(error.message))
-    const actor = await enter(page, '치킨집팬', room.id)
-    const companion = await enter(friend, '치킨집동행', room.id)
+    const actor = await enter(page, '치킨집팬')
+    const invite = page.url()
+    const companion = await enter(friend, '치킨집동행', invite)
+    await expect(page.locator('.world-card > .preview-tag')).toHaveText(venue.layout.indoor!.defaultLabel)
     const remote = friend.locator('[data-self="false"]').filter({ hasText: '치킨집팬' })
     await expect(remote).toHaveAttribute('data-z', /\d/)
     const start = await actorPosition(actor)
@@ -114,6 +113,7 @@ test('치킨집: 초대한 두 팬이 벽 화면으로 고른 경기를 보고 �
     await page.mouse.click(target.x, target.y)
     await expect(actor).toHaveAttribute('data-seat-id', seat.id)
     await expect(remote).toHaveAttribute('data-seat-id', seat.id)
+    await expect(page.locator('.world-card > .preview-tag')).toHaveText(seat.label)
 
     // The friend walks over and sits at the same table: one conversation group.
     await friend.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
@@ -139,4 +139,38 @@ test('치킨집: 초대한 두 팬이 벽 화면으로 고른 경기를 보고 �
     await screenshot(page, 'overview.png')
     expect(errors).toEqual([])
   } finally { await other.close() }
+})
+
+test('치킨집: 390px 화면에서 장소와 경기를 고르고 터치 스틱으로 메인 화면 앞까지 걷는다', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 })
+  const errors: string[] = []
+  try {
+    const page = await context.newPage()
+    page.on('pageerror', error => errors.push(error.message))
+    await page.goto('/')
+    await page.getByRole('radio', { name: /새벽치킨/ }).check()
+    await expect(page.getByRole('radio', { name: /아스널 vs 토트넘/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await mkdir(screenshots, { recursive: true })
+    await page.locator('.entry-card').screenshot({ path: resolve(screenshots, 'mobile-lobby-picker.png') })
+    const actor = await enter(page, '치킨집모바일')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    const session = await context.newCDPSession(page)
+    const stick = page.getByRole('group', { name: '이동 스틱', exact: true })
+    await stick.scrollIntoViewIfNeeded()
+    const box = (await stick.boundingBox())!
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    // Forward is toward the wall screen; the start lane runs clear between the tables.
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 28 }] })
+    try {
+      await expect.poll(async () => (await actorPosition(actor)).z, { timeout: 30_000, intervals: [50, 100] })
+        .toBeLessThan(-8.7)
+    } finally { await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) }
+    await expect(page.locator('.world-card > .preview-tag')).toHaveText('메인 화면 앞')
+    await expectCameraInsideRoom(page)
+    await screenshot(page, 'mobile-screen-front.png')
+    await session.detach()
+    expect(errors).toEqual([])
+  } finally { await context.close() }
 })

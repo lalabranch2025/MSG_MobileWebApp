@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
 import { getStadium } from '../../shared/stadiums'
+import { VENUE_MATCH_IDS } from '../../shared/venues'
 import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
 import type {
   BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
@@ -48,6 +49,9 @@ export function useLounge() {
   const [selectedStadiumId, setSelectedStadiumId] = useState('anfield')
   const [inviteLoading, setInviteLoading] = useState(Boolean(invitedRoom()))
   const stadium = getStadium(room?.stadiumId ?? previewRoom?.stadiumId ?? selectedStadiumId)
+  const [selectedMatchId, setSelectedMatchId] = useState<string>(VENUE_MATCH_IDS[0])
+  // A joined or invited room owns its match; a new venue room uses the guest's choice.
+  const matchId = room?.matchId ?? previewRoom?.matchId ?? (stadium.kind === 'venue' ? selectedMatchId : stadium.matchId)
   const [expired, setExpired] = useState(false)
   const clockOffset = useRef(Date.now() - performance.now())
   const serverNow = useCallback(() => performance.now() + clockOffset.current, [])
@@ -218,7 +222,9 @@ export function useLounge() {
   function join(name: string, direct = false, options: Partial<Pick<JoinRequest, 'roomId' | 'visibility' | 'mood' | 'access'>> = {}) {
     const connection = socket.current
     if (!connection?.connected || awaitingJoin.current) return
-    wanted.current = { nickname: name.trim(), roomId: invitedRoom(), direct, stadiumId: stadium.id, ...options }
+    const invited = invitedRoom()
+    wanted.current = { nickname: name.trim(), roomId: invited, direct, stadiumId: stadium.id,
+      ...(!invited && stadium.kind === 'venue' ? { matchId: selectedMatchId } : {}), ...options }
     awaitingJoin.current = true
     setError('')
     setJoining(true)
@@ -283,11 +289,14 @@ export function useLounge() {
   function selectStadium(id: string) {
     if (!room && !joining && !invitedRoom()) setSelectedStadiumId(id)
   }
+  function selectMatch(id: string) {
+    if (!room && !joining && !invitedRoom() && (VENUE_MATCH_IDS as readonly string[]).includes(id)) setSelectedMatchId(id)
+  }
   function equip(equipment: Equipment | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('equip', equipment) } }
   function snackTake(snack: Snack) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack) } }
   function snackGive(target: string) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target) } }
   function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual') } }
   function setPhase(phase: MatchdayPhase) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase) } }
-  return { status, room, stadium, selectStadium, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
+  return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
     correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase }
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CHAT_MAX, NICKNAME_MAX } from '../../shared/protocol'
-import { scoreAt, type MatchDefinition } from '../../shared/match'
+import { getMatch, scoreAt, type MatchDefinition } from '../../shared/match'
 import { getClub } from '../../shared/clubs'
-import { PLAYABLE_STADIUMS } from '../../shared/stadiums'
+import { getStadium, PLAYABLE_STADIUMS, VENUES, type StadiumDefinition } from '../../shared/stadiums'
+import { VENUE_MATCH_IDS } from '../../shared/venues'
 import { Crest, Icon } from './ClubGraphics'
 import type { Lounge } from './useLounge'
 import './friendLocator.css'
@@ -20,6 +21,17 @@ export function MatchCard({ match, seconds, joined }: { match: MatchDefinition; 
     </div>
     <div className="match-foot"><span className="match-state"><i/>{joined ? '경기 진행 중' : '입장 대기'}</span><span>{match.duration}초 데모 경기</span></div>
   </section>
+}
+
+function PlaceChoice({ place, lounge }: { place: StadiumDefinition; lounge: Lounge }) {
+  return <label className="stadium-choice">
+    <input type="radio" name="stadium" value={place.id} checked={lounge.stadium.id === place.id}
+      onChange={() => lounge.selectStadium(place.id)}/>
+    <span className="stadium-choice-content">
+      <img className="stadium-choice-image" src={'/stadiums/' + place.id + '-preview.png'} alt="" width="240" height="135"/>
+      <span><strong>{place.name}</strong><small>{place.tagline ?? getClub(place.clubId).nameKo}</small></span>
+    </span>
+  </label>
 }
 
 export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }) {
@@ -47,20 +59,26 @@ export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }
     <p className="card-description">{invite ? '닉네임을 정하고 같은 응원석에 합류하세요.' : '닉네임으로 입장한 뒤 친구를 초대하세요.'}</p>
     <form onSubmit={join}>
       {invite ? <p className="invite-stadium"><Icon name="pin" size={15}/>{lounge.inviteLoading ? '초대받은 구장 확인 중…' : lounge.stadium.name}</p>
-        : <fieldset className="stadium-picker" disabled={lounge.joining}>
-          <legend>홈 구장</legend>
-          {PLAYABLE_STADIUMS.map(stadium => {
-            const club = getClub(stadium.clubId)
-            return <label key={stadium.id} className="stadium-choice">
-              <input type="radio" name="stadium" value={stadium.id} checked={lounge.stadium.id === stadium.id}
-                onChange={() => lounge.selectStadium(stadium.id)}/>
-              <span className="stadium-choice-content">
-                <img className="stadium-choice-image" src={'/stadiums/' + stadium.id + '-preview.png'} alt="" width="240" height="135"/>
-                <span><strong>{stadium.name}</strong><small>{club.nameKo}</small></span>
-              </span>
-            </label>
-          })}
-        </fieldset>}
+        : <>
+          {/* One radio group keeps stadiums and venues mutually exclusive under the same name. */}
+          <fieldset className="stadium-picker" disabled={lounge.joining}>
+            <legend>어디서 볼까요?</legend>
+            <p className="stadium-group">경기장</p>
+            {PLAYABLE_STADIUMS.map(place => <PlaceChoice key={place.id} place={place} lounge={lounge}/>)}
+            <p className="stadium-group">집관 장소</p>
+            {VENUES.map(place => <PlaceChoice key={place.id} place={place} lounge={lounge}/>)}
+          </fieldset>
+          {lounge.stadium.kind === 'venue' && <fieldset className="match-picker" disabled={lounge.joining}>
+            <legend>어떤 경기를 볼까요?</legend>
+            {VENUE_MATCH_IDS.map(id => {
+              const option = getMatch(id)
+              return <label key={id} className="match-choice">
+                <input type="radio" name="match" value={id} checked={lounge.matchId === id} onChange={() => lounge.selectMatch(id)}/>
+                <span><strong>{option.homeKo} vs {option.awayKo}</strong><small>{getStadium(option.stadiumId).name} 데모 경기</small></span>
+              </label>
+            })}
+          </fieldset>}
+        </>}
       <div className="field-head"><label htmlFor="nickname">닉네임</label><span>{Array.from(name).length} / {NICKNAME_MAX}</span></div>
       <div className="input-wrap"><Icon name="user" size={17}/><input id="nickname" value={name} onChange={e => { setName(Array.from(e.target.value).slice(0, NICKNAME_MAX).join('')); setValidation('') }} placeholder="닉네임 입력" autoComplete="off" aria-invalid={Boolean(validation || lounge.error)} aria-describedby={validation || lounge.error ? 'join-error' : undefined} required/></div>
       {(validation || lounge.error) && <p id="join-error" role="alert" className="form-error">{validation || lounge.error}</p>}
