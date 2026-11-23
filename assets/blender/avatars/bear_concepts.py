@@ -1,5 +1,6 @@
 """Bear avatar concepts: today's bear (rebuilt from client/src/player/avatarGeometry.ts)
-and three directions, rendered side by side under the same light.
+and three directions, rendered side by side under the same light. Kept as the record of
+the concept choice (A was chosen); new work uses assets/blender/avatars/bear.py.
 
   blender --background --factory-startup --python assets/blender/avatars/bear_concepts.py -- \
       --outdir .cache/bear-concepts [--blend .cache/bear-concepts/bears.blend] \

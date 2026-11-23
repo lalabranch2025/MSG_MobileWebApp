@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CLUBS } from './clubs.js';
 import { KITLESS_CLUBS, TEAM_KITS, neutralKit, teamKit } from './teamKits.js';
 
-const REGIONS = ['shirt', 'sleeves', 'collar', 'shorts', 'socks', 'number', 'cap'] as const;
+const REGIONS = ['shirt', 'sleeves', 'sidePanel', 'collar', 'collarTrim', 'cuff', 'cuffTrim', 'shorts', 'shortsTrim',
+  'socks', 'sockBand', 'number', 'cap'] as const;
 
 function luminance(hex: string) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -17,6 +18,7 @@ describe('team kits', () => {
       const kit = TEAM_KITS[club.id];
       expect(kit.clubId).toBe(club.id);
       for (const region of REGIONS) expect(kit[region], `${club.id}.${region}`).toMatch(/^#[0-9a-f]{6}$/);
+      expect(['crew', 'polo']).toContain(kit.collarStyle);
     }
   });
 

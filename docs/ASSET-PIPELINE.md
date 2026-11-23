@@ -59,13 +59,37 @@ npm run export:layout -- anfield
 
 ## 곰 아바타와 팀 유니폼
 
-`assets/blender/avatars/bear_concepts.py`가 지금 곰(`avatarGeometry.ts`를 그대로 옮김)과 시안 A·B·C를 같은 조명으로 렌더링한다. 시안은 게임의 관절 위치(어깨 ±0.302·0.99m, 엉덩이 ±0.145·0.47m, 무릎은 엉덩이 0.205m 아래)를 지켜 걷기·앉기·응원 동작과 소품 코드를 바꾸지 않고 교체할 수 있다.
+사용자가 시안 A(지금 곰을 다듬은 안)를 골랐다. 실제 모형 원본은 `assets/blender/avatars/bear.py`이고, 공용 부품(타원체, 고리, 띠, 관절 배치, 무대·카메라)은 `assets/blender/sv_avatar.py`에 있다. `bear_concepts.py`는 시안 비교 기록으로 남겨 두며 고치지 않는다. 모든 곰은 게임의 관절 위치(어깨 ±0.302·0.99m, 엉덩이 ±0.145·0.47m, 무릎은 엉덩이 0.205m 아래)를 지켜 걷기·앉기·응원 동작과 소품 코드를 바꾸지 않고 교체할 수 있다.
 
-유니폼은 색을 바꿀 부위로 나눈다: `shirt`(셔츠), `sleeves`(소매), `collar`(깃·소매 끝·손목 밴드), `shorts`(반바지), `socks`(양말), `number`(등번호·가슴 표시), `cap`(모자). 구단별 색은 `shared/teamKits.ts` 한 곳에 있고, 팀이 없으면 지금처럼 입장 순서 색을 셔츠에 쓴다. 엠블럼·스폰서·구단 글꼴은 쓰지 않는다. 단위 검사가 모든 구단에 유니폼이 있는지와 등번호·셔츠 명암 대비(3:1 이상)를 확인한다.
+유니폼은 `shared/teamKits.ts`의 색 부위와 깃 모양으로 정한다.
+
+| 필드 | 곰에서 그려지는 곳 |
+| --- | --- |
+| `shirt`, `sleeves`, `sidePanel` | 몸판, 소매, 겨드랑이 아래 옆구리 패널 |
+| `collarStyle` | `crew`(둥근 깃) 또는 `polo`(접힌 깃 두 장과 단추 여밈) |
+| `collar`, `collarTrim` | 머리와 셔츠가 만나는 선을 따라 만든 깃, 그 아래 가는 테두리 선 |
+| `cuff`, `cuffTrim` | 소매 끝 띠와 그 위 가는 선 |
+| `shorts`, `shortsTrim` | 반바지와 밑단 띠 |
+| `socks`, `sockBand` | 양말과 윗단 띠 |
+| `number` | 등번호와 가슴 엠블럼 자리 표시 |
+| `cap` | 모자 등 머리 소품(지금 곰에는 없음) |
+
+테두리·띠 색이 바탕색과 같으면 그 부품은 그리지 않는다. 엠블럼·스폰서·제조사 표시·구단 전용 글꼴은 쓰지 않는다. 가슴의 작은 타원은 엠블럼 자리를 나타낼 뿐이다. 단위 검사가 모든 구단에 유니폼이 있는지, 색 형식과 깃 모양 값, 등번호·셔츠 명암 대비(3:1 이상)를 확인한다.
+
+프리미어리그 4개 구단은 2026-27 홈 유니폼을 따랐다(2026-11-23 확인). 근거의 확실성은 다음과 같다.
+
+| 구단 | 공식 사진으로 확인 | 기사로만 확인 또는 가정 |
+| --- | --- | --- |
+| 리버풀 | 진한 빨강 몸판, 흰 테두리 선이 있는 빨강 둥근 깃 | 소매 끝 모양(기사마다 다름), 반바지·양말은 전통 홈 색으로 가정 |
+| 토트넘 | 흰 몸판, 둥근 깃, 남색 소매 끝과 옆구리 패널 | 남색 반바지·흰 양말은 전통 홈 색으로 가정 |
+| 맨유 | 빨강 몸판, 접힌 폴로 깃, 검정·흰 소매 끝 | 흰 반바지·검정 양말은 전통 홈 색으로 가정 |
+| 아스널 | 빨강 몸판과 흰 소매 | 버건디 깃·소매 끝(기사), 반바지 빨강 장식(기사), 양말은 가정 |
+
+몸판의 무늬(리버풀의 흩어진 흰 선, 아스널 깃의 지붕선 무늬)는 정점 색으로 표현하기 어려워 넣지 않았다. 필요하면 셔츠에 작은 텍스처 한 장을 쓰는 방법을 검토한다.
 
 ```powershell
 npm run export:kits
-& $env:BLENDER_PATH --background --factory-startup --python assets/blender/avatars/bear_concepts.py -- --outdir .cache/bear-concepts --kits .cache/kits.json --teams liverpool,tottenham,manchester-united,arsenal
+& $env:BLENDER_PATH --background --factory-startup --python assets/blender/avatars/bear.py -- --kits .cache/kits.json --teams liverpool,tottenham,manchester-united,arsenal --outdir .cache/bear
 ```
 
 ## 새 모형을 추가할 때
