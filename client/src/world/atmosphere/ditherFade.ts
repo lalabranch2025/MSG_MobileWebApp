@@ -1,4 +1,4 @@
-import { BufferGeometry, InstancedBufferAttribute, MeshStandardMaterial } from 'three';
+import { BufferGeometry, InstancedBufferAttribute, MeshLambertMaterial } from 'three';
 
 /**
  * Screen-door fade for instanced NPCs. Each instance carries `instanceFade`
@@ -6,8 +6,10 @@ import { BufferGeometry, InstancedBufferAttribute, MeshStandardMaterial } from '
  * The material stays opaque, so thousands of fans need no sorting and no extra
  * draw calls, and a person never pops in or out in a single frame.
  */
-export function createFadeMaterial(roughness = 0.95) {
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness });
+export function createFadeMaterial() {
+  // Lambert matches the former rough (0.95), non-metallic standard material without
+  // its specular term, which is the cheaper shader for thousands of small figures.
+  const material = new MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float instanceFade;\nvarying float vInstanceFade;')

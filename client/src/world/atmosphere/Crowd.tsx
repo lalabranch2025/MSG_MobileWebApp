@@ -47,7 +47,7 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
   }, [celebration]);
   const fades = useMemo(() => geometry.map((item, index) => addFadeAttribute(item, index < 2 ? nearCapacity : farCapacity)),
     [geometry, nearCapacity, farCapacity]);
-  const material = useMemo(() => createFadeMaterial(0.95), []);
+  const material = useMemo(() => createFadeMaterial(), []);
   const staticMaterial = useMemo(() => new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 1 }), []);
   const staticCrowd = useMemo(() => createStaticCrowdGeometry(stadium), [stadium]);
   useEffect(() => () => geometry.forEach(item => item.dispose()), [geometry]);

@@ -1,6 +1,7 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Euler, Matrix4, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { BufferAttribute, Color, Euler, Matrix4, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CrewRole } from '../../../../shared/stadiumCrew';
+import { colouredBox } from './npcGeometry';
 
 /**
  * Rig contract for the matchday crew. Each body part is a rigid mesh whose origin
@@ -33,15 +34,16 @@ const SKIN = '#d4a17d', HAIR = '#443c38', TROUSERS = '#252c36', SHOE = '#171a1f'
 function build(parts: readonly Part[]) {
   const matrix = new Matrix4(), rotation = new Quaternion(), euler = new Euler();
   const geometries = parts.map(part => {
-    const source = part.sphere ? new SphereGeometry(0.5, 10, 7) : new BoxGeometry(1, 1, 1);
-    const geometry = source.toNonIndexed(); source.dispose();
-    geometry.deleteAttribute('uv');
+    // Indexed parts share corner vertices, like the crowd fans.
+    const geometry = part.sphere ? new SphereGeometry(0.5, 10, 7) : colouredBox(1, 1, 1, part.color);
+    if (part.sphere) {
+      geometry.deleteAttribute('uv');
+      const color = new Color(part.color), values = new Float32Array(geometry.getAttribute('position').count * 3);
+      for (let i = 0; i < values.length; i += 3) { values[i] = color.r; values[i + 1] = color.g; values[i + 2] = color.b; }
+      geometry.setAttribute('color', new BufferAttribute(values, 3));
+    }
     rotation.setFromEuler(euler.set(...(part.rotation ?? [0, 0, 0])));
-    geometry.applyMatrix4(matrix.compose(new Vector3(...part.at), rotation, new Vector3(...part.size)));
-    const color = new Color(part.color), values = new Float32Array(geometry.getAttribute('position').count * 3);
-    for (let i = 0; i < values.length; i += 3) { values[i] = color.r; values[i + 1] = color.g; values[i + 2] = color.b; }
-    geometry.setAttribute('color', new BufferAttribute(values, 3));
-    return geometry;
+    return geometry.applyMatrix4(matrix.compose(new Vector3(...part.at), rotation, new Vector3(...part.size)));
   });
   const merged = mergeGeometries(geometries)!;
   geometries.forEach(geometry => geometry.dispose());
