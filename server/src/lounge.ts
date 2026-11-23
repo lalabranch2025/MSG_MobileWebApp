@@ -11,6 +11,7 @@ import {
 } from '../../shared/protocol.js';
 import { createHttpServer } from './http.js';
 import { createIceServers, RoomVoice } from './voice.js';
+import { selectableMatchIds } from '../../shared/venues.js';
 import { voiceHeight } from '../../shared/voice.js';
 import { RoomFootball } from '../../shared/football.js';
 import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
@@ -211,10 +212,18 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         }
         const stadium = getStadium(request.stadiumId);
         if (request.visibility === 'public' && !isMatchdayStadium(stadium.id)) {
-          socket.emit('notice', '공개 모임은 안필드와 올드 트래퍼드에서 이용할 수 있어요.');
+          socket.emit('notice', '공개 모임은 안필드·올드 트래퍼드·에미레이츠에서 이용할 수 있어요.');
           return;
         }
-        const info: WatchRoom = { id: randomUUID(), stadiumId: stadium.id, matchId: stadium.matchId, startedAt: now() };
+        // The creator fixes the match with the room; it never changes for later guests.
+        const matchId = request.matchId ?? stadium.matchId;
+        if (typeof matchId !== 'string' || !selectableMatchIds(stadium).includes(matchId)) {
+          socket.emit('notice', stadium.kind === 'venue'
+            ? '이 장소에서 볼 수 있는 데모 경기 중에서 다시 골라 주세요.'
+            : '경기장에서는 그 구장의 데모 경기만 볼 수 있어요.');
+          return;
+        }
+        const info: WatchRoom = { id: randomUUID(), stadiumId: stadium.id, matchId, startedAt: now() };
         if (isMatchdayStadium(stadium.id)) Object.assign(info, {
           visibility: request.visibility ?? 'private', mood: request.mood ?? 'chat', phase: 'pre', phaseChangedAt: now(),
         });

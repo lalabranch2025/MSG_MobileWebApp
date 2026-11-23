@@ -78,6 +78,8 @@ export interface JoinRequest {
   resumeKey?: string;
   direct?: boolean;
   stadiumId?: string;
+  /** Only used when creating a room; invitations and reconnects keep the room's match. */
+  matchId?: string;
   visibility?: RoomVisibility;
   mood?: MatchdayMood;
   access?: DemoAccess;

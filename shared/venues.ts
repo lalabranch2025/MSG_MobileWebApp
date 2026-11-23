@@ -1,6 +1,6 @@
 import { PLAYER_RADIUS } from './northEnd.js';
 import type { Seat } from './seats.js';
-import type { StadiumLayout } from './stadiums.js';
+import type { StadiumDefinition, StadiumLayout } from './stadiums.js';
 
 /**
  * Indoor watch venues (chicken shop, pub). Coordinates follow the stadiums:
@@ -38,6 +38,11 @@ export interface VenueOverview {
 
 /** Every venue may show any club demo match; the room creator chooses one. */
 export const VENUE_MATCH_IDS = ['anfield-demo', 'tottenham-demo', 'old-trafford-demo', 'emirates-demo'] as const;
+
+/** Matches a new room at this place may show. A stadium always shows its own home demo. */
+export function selectableMatchIds(stadium: StadiumDefinition): readonly string[] {
+  return stadium.kind === 'venue' ? VENUE_MATCH_IDS : [stadium.matchId];
+}
 
 export const TABLE_HEIGHT = 0.75;
 const CHAIR_Z = 0.75;
