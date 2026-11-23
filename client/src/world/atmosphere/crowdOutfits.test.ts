@@ -50,7 +50,17 @@ describe.each(['anfield', 'old-trafford', 'emirates'])('%s seating areas', id =>
     expect(shirts.size).toBeGreaterThan(10);
     expect(skins.size).toBe(6);
     for (const { look } of fans) {
-      expect(look.palette).toHaveLength(8);
+      expect(look.palette).toHaveLength(12);
+      // Winter wear, scarves and hats follow the outfit; a hat always has its distant stand-in.
+      const hats = look.attachments.filter(key => ['beanie', 'cap', 'flatCap', 'bucket'].includes(key));
+      expect(hats.length).toBeLessThanOrEqual(1);
+      expect(look.attachments.includes('farHat')).toBe(hats.length === 1);
+      if (look.outfit === 'puffer' || look.outfit === 'awayPuffer') expect(look.attachments).toContain('puffer');
+      if (look.outfit === 'hoodie' || look.outfit === 'awayHoodie') expect(look.attachments).toContain('hood');
+      if (look.outfit === 'scarf') expect(look.attachments).toContain('scarf');
+      if (look.outfit === 'elder') expect(look.attachments).toContain('coat');
+      if (look.outfit === 'suit') expect(look.attachments).toContain('suit');
+      expect(look.attachments.includes('kidHead')).toBe(look.outfit === 'kid');
       expect(look.palette.every(value => Number.isInteger(value) && value >= 0 && value < 2 ** 24)).toBe(true);
       expect(look.away).toBe(look.section === 'away');
       if (look.outfit === 'kid') { expect(look.width).toBe(0.72); expect(look.height).toBe(0.72); }
@@ -59,6 +69,9 @@ describe.each(['anfield', 'old-trafford', 'emirates'])('%s seating areas', id =>
     const awayShirts = fans.filter(fan => fan.look.outfit === 'away').map(fan => hex(fan.look.palette[SLOT.shirt]));
     expect(new Set(awayShirts)).toEqual(new Set([teams.awayKit.top]));
     expect(fans.filter(fan => fan.look.section === 'hospitality').some(fan => fan.look.outfit === 'suit')).toBe(true);
+    const share = (key: string) => fans.filter(fan => fan.look.attachments.includes(key as never)).length / fans.length;
+    expect(share('farHat')).toBeGreaterThan(0.1); expect(share('farHat')).toBeLessThan(0.4);
+    for (const key of ['puffer', 'hood', 'scarf', 'beanie', 'cap', 'bucket', 'flatCap', 'coat', 'kidHead']) expect(share(key), key).toBeGreaterThan(0);
   });
 });
 

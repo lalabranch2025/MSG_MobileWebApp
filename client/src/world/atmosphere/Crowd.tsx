@@ -5,6 +5,7 @@ import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { ATMOSPHERE_BUDGETS, getStadiumAtmosphere, type AtmospherePhase } from '../../../../shared/stadiumAtmosphere';
 import { createStaticCrowdGeometry, getDecorativeCrowdPoints } from '../stadiums/decorativeStands';
+import { createAttachmentGeometry, FAR_ATTACHMENTS, NEAR_ATTACHMENTS } from './crowdAttachments';
 import { crowdDensity, crowdTeams, dressFan } from './crowdOutfits';
 import { addFadeAttribute, addPaletteAttributes, createFadeMaterial, stepFade } from './ditherFade';
 import { readMatchReaction } from './matchReaction';
@@ -59,6 +60,16 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
   useEffect(() => () => geometry.forEach(item => item.dispose()), [geometry]);
   useEffect(() => () => { material.dispose(); staticMaterial.dispose(); }, [material, staticMaterial]);
   useEffect(() => () => staticCrowd.dispose(), [staticCrowd]);
+  // Phase 2 silhouettes: one InstancedMesh per attachment, drawn with the wearer's matrix, palette and fade.
+  const attachments = useMemo(() => [...NEAR_ATTACHMENTS, ...FAR_ATTACHMENTS].map(key => {
+    const near = NEAR_ATTACHMENTS.includes(key);
+    const capacity = near ? nearCapacity : Math.max(1, crowd.looks.filter(look => look.attachments.includes(key)).length);
+    const geometry = createAttachmentGeometry(key);
+    return { key, near, capacity, geometry, fade: addFadeAttribute(geometry, capacity), palette: addPaletteAttributes(geometry, capacity),
+      list: [] as number[], slotOf: new Int32Array(crowd.points.length).fill(-1), mesh: null as InstancedMesh | null };
+  }), [crowd, nearCapacity]);
+  const attachmentByKey = useMemo(() => new Map(attachments.map(item => [item.key, item])), [attachments]);
+  useEffect(() => () => attachments.forEach(item => item.geometry.dispose()), [attachments]);
 
   const meshes = useRef<Array<InstancedMesh | null>>([]);
   const root = useRef<Group>(null!);
@@ -81,16 +92,22 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
   }, [crowd]);
   useEffect(() => { playbackState.current = createPlaybackReactionState(); }, [video]);
   useEffect(() => {
-    for (const mesh of meshes.current) if (mesh) { mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.count = 0; }
+    for (const mesh of [...meshes.current, ...attachments.map(item => item.mesh)]) if (mesh) {
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.count = 0;
+    }
     // New meshes start empty; force the next selection to fill them.
     state.quality = ''; state.selection = 1;
-  }, [crowd, geometry, state]);
+  }, [crowd, geometry, state, attachments]);
 
   function writeFade(index: number) {
     const layer = state.layer[index];
     if (layer === NONE) return;
     fades[layer * 2].setX(state.slot[index], state.fade[index]);
     fades[layer * 2 + 1].setX(state.slot[index], state.fade[index]);
+    for (const key of crowd.looks[index].attachments) {
+      const item = attachmentByKey.get(key)!, slot = item.slotOf[index];
+      if (slot >= 0) item.fade.setX(slot, state.fade[index]);
+    }
   }
 
   useFrame(({ clock, camera }, rawDelta) => {
@@ -139,6 +156,21 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
             a.needsUpdate = true; b.needsUpdate = true;
           }
         }
+        // Attachments follow their wearer into the near or far layer.
+        for (const item of attachments) {
+          item.slotOf.fill(-1);
+          item.list = (item.near ? state.near : state.far).filter(index => crowd.looks[index].attachments.includes(item.key));
+          const [a, b, c] = item.palette;
+          item.list.forEach((index, slot) => {
+            const colours = crowd.looks[index].palette;
+            item.slotOf[index] = slot;
+            a.setXYZW(slot, colours[0], colours[1], colours[2], colours[3]);
+            b.setXYZW(slot, colours[4], colours[5], colours[6], colours[7]);
+            c.setXYZW(slot, colours[8], colours[9], colours[10], colours[11]);
+          });
+          a.needsUpdate = true; b.needsUpdate = true; c.needsUpdate = true;
+          if (item.mesh) item.mesh.count = item.list.length;
+        }
         for (const index of [...state.near, ...state.far]) writeFade(index);
         state.layoutDirty = true;
       }
@@ -174,7 +206,7 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
       writeFade(index); fadeDirty = true;
       if (state.fade[index] === target) state.changing.delete(index);
     }
-    if (fadeDirty) for (const fade of fades) fade.needsUpdate = true;
+    if (fadeDirty) { for (const fade of fades) fade.needsUpdate = true; for (const item of attachments) item.fade.needsUpdate = true; }
 
     const reaction = readMatchReaction(playbackState.current, { stadium, video, phase, quiet, ritualAt, serverNow, now: clock.elapsedTime });
     const raised = reaction !== 'ambient';
@@ -203,8 +235,14 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
           0.96 * look.width, (0.96 + sway) * look.height, 0.96 * look.width);
         (cheering ? excited : normal).setMatrixAt(slot, matrix);
         if (split) (cheering ? normal : excited).setMatrixAt(slot, HIDDEN);
+        // Body and head sit in the same place in both poses, so attachments use the same matrix.
+        for (const key of look.attachments) {
+          const item = attachmentByKey.get(key)!, attached = item.slotOf[list[slot]];
+          if (attached >= 0 && item.mesh) item.mesh.setMatrixAt(attached, matrix);
+        }
       }
       normal.instanceMatrix.needsUpdate = true; excited.instanceMatrix.needsUpdate = true;
+      for (const item of attachments) if (item.near === (layer === NEAR) && item.mesh) item.mesh.instanceMatrix.needsUpdate = true;
     }
   });
   return <group ref={root} name="stadium-crowd" userData={info}>
@@ -212,6 +250,8 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
     {geometry.map((item, index) => <instancedMesh key={`${stadium.id}-${index}`} ref={mesh => { meshes.current[index] = mesh; }}
       args={[item, material, index < 2 ? nearCapacity : farCapacity]}
       name={index < 2 ? 'near-crowd' : 'far-crowd'} frustumCulled={false} raycast={noNpcRaycast}/>)}
+    {attachments.map(item => <instancedMesh key={`${stadium.id}-${item.key}`} ref={mesh => { item.mesh = mesh; }}
+      args={[item.geometry, material, item.capacity]} name={`crowd-${item.key}`} frustumCulled={false} raycast={noNpcRaycast}/>)}
   </group>;
 }
 

@@ -2,6 +2,7 @@ import { getClub } from '../../../../shared/clubs';
 import { getMatch } from '../../../../shared/match';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { mixedHash } from '../../../../shared/stadiumAtmosphere';
+import type { AttachmentKey } from './crowdAttachments';
 import type { CrowdSlot } from './npcVisibility';
 
 /**
@@ -11,7 +12,8 @@ import type { CrowdSlot } from './npcVisibility';
  */
 
 /** Colour slots baked into the fan geometry (`crowdSlot`); -1 keeps the vertex colour. */
-export const SLOT = { shirt: 0, accent: 1, sleeve: 2, trousers: 3, shoes: 4, skin: 5, hair: 6, club: 7 } as const;
+export const SLOT = { shirt: 0, accent: 1, sleeve: 2, trousers: 3, shoes: 4, skin: 5, hair: 6, club: 7,
+  hat: 8, hatAccent: 9, scarf: 10, scarfAccent: 11 } as const;
 export type CrowdSection = 'home' | 'main' | 'hospitality' | 'family' | 'away' | 'general';
 
 interface Kit { top: string; accent: string; sleeve?: string }
@@ -44,6 +46,9 @@ const PUFFER = ['#1f2633', '#2b2f36', '#3d4a3a', '#5a4632', '#22324a', '#4a1f26'
 const HOODIE = ['#6b7078', '#2a2d33', '#1f2a44', '#3c3f45'];
 const COAT = ['#4b3a2a', '#2f3136', '#5c5a55', '#1d2433'];
 const SUIT = ['#1f2430', '#2b2b2e', '#2d3340'];
+const CAPS = ['#15171b', '#1f2a44', '#e9e6dd'];
+const TWEED = ['#5b5348', '#3a3d42', '#6e6252'];
+const BUCKETS = ['#e7dcc2', '#2f3a2e', '#3b3f46'];
 
 /** Share of seats holding a fan, by area. The saver profile keeps 40% of these fans. */
 export const SECTION_DENSITY: Readonly<Record<CrowdSection, number>> = {
@@ -100,6 +105,8 @@ export interface FanLook {
   section: CrowdSection; outfit: Outfit; away: boolean;
   /** sRGB colours packed as 0xRRGGBB, in SLOT order. */
   palette: readonly number[];
+  /** Extra shapes over the base fan: winter wear, scarf, hat, a child's head. */
+  attachments: readonly AttachmentKey[];
   width: number; height: number;
 }
 
@@ -136,26 +143,44 @@ export function dressFan(point: CrowdSlot, stadium: StadiumDefinition, teams: Cr
   let shirt = kit.top, accent = kit.accent, sleeve = kit.sleeve ?? kit.top;
   let trousers = pick(TROUSERS, 13), shoes = pick(SHOES, 17), hair = pick(HAIR, 19);
   const skin = pick(SKIN, 23), club = clubKits.scarf[0];
-  // Hats come later; for now a club-colour hair block reads as a beanie at a distance.
-  const beanie = h(29) < 0.5 ? clubKits.scarf[0] : hair;
+  const [scarf, scarfAccent] = clubKits.scarf;
+  const attachments: AttachmentKey[] = [];
+  let hat: AttachmentKey | null = null, hatColour = scarf, hatAccent = scarfAccent;
+  const chance = (salt: number, share: number) => h(salt) < share;
   switch (outfit) {
-    case 'scarf': accent = clubKits.scarf[1] === kit.top ? clubKits.scarf[0] : clubKits.scarf[1]; break;
+    case 'homeKit': hat = chance(29, 0.08) ? 'beanie' : chance(29, 0.14) ? 'cap' : null; break;
+    case 'scarf':
+      accent = scarfAccent === kit.top ? scarf : scarfAccent; attachments.push('scarf');
+      hat = chance(29, 0.2) ? 'beanie' : null; break;
     case 'puffer': case 'awayPuffer':
-      shirt = sleeve = pick(PUFFER, 31); accent = kit.top; hair = beanie; break;
+      shirt = sleeve = pick(PUFFER, 31); accent = kit.top; attachments.push('puffer');
+      hat = chance(29, 0.55) ? 'beanie' : null; break;
     case 'hoodie': case 'awayHoodie':
-      shirt = sleeve = h(37) < 0.3 ? clubKits.scarf[0] : pick(HOODIE, 41); accent = shade(shirt, 0.72);
-      shoes = h(43) < 0.6 ? '#efeee8' : shoes; break;
+      shirt = sleeve = h(37) < 0.3 ? scarf : pick(HOODIE, 41); accent = shade(shirt, 0.72);
+      shoes = h(43) < 0.6 ? '#efeee8' : shoes; attachments.push('hood');
+      hat = chance(29, 0.55) ? 'cap' : null; break;
+    case 'retro': hat = chance(29, 0.55) ? 'bucket' : null; break;
     case 'elder':
       shirt = sleeve = pick(COAT, 47); accent = club; trousers = pick(['#2a2a2a', '#3b3a36', '#4a4f57'], 53);
-      hair = h(59) < 0.5 ? pick(GREY_HAIR, 61) : pick(['#5b5348', '#3a3d42', '#6e6252'], 67); break;
+      hair = pick(GREY_HAIR, 61); attachments.push('coat');
+      if (chance(59, 0.5)) attachments.push('scarf');
+      hat = chance(29, 0.55) ? 'flatCap' : null; break;
     case 'suit':
-      shirt = sleeve = trousers = pick(SUIT, 71); accent = '#f3f1ec'; shoes = '#1b1d21'; break;
+      // The jacket hides the chest band; the shirt shows only at the collar, with a club tie.
+      shirt = sleeve = trousers = accent = pick(SUIT, 71); shoes = '#1b1d21'; attachments.push('suit'); break;
+    case 'kid': attachments.push('kidHead'); break;
+    case 'away': hat = chance(29, 0.35) ? 'beanie' : null; break;
     default: break;
   }
+  if (hat === 'beanie' && chance(89, 0.3)) { hatColour = pick(PUFFER, 97); hatAccent = shade(hatColour, 0.8); }
+  if (hat === 'cap') { hatColour = h(101) < 0.25 ? scarf : pick(CAPS, 103); hatAccent = hatColour; }
+  if (hat === 'flatCap') { hatColour = pick(TWEED, 67); hatAccent = hatColour; }
+  if (hat === 'bucket') { hatColour = h(107) < 0.3 ? scarf : pick(BUCKETS, 109); hatAccent = shade(hatColour, 0.75); }
+  if (hat) attachments.push(hat, 'farHat');
   const kid = outfit === 'kid';
   return {
-    section, outfit, away,
-    palette: [shirt, accent, sleeve, trousers, shoes, skin, hair, club].map(packed),
+    section, outfit, away, attachments,
+    palette: [shirt, accent, sleeve, trousers, shoes, skin, hair, club, hatColour, hatAccent, scarf, scarfAccent].map(packed),
     width: kid ? 0.72 : 0.92 + h(79) * 0.23,
     height: kid ? 0.72 : 0.94 + h(83) * 0.12,
   };

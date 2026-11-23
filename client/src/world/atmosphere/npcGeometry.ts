@@ -7,7 +7,7 @@ import { SLOT } from './crowdOutfits';
  * `open` drops the downward face where a part rests on a seat, the floor or
  * another part, so thousands of instanced fans skip triangles nobody can see.
  */
-export function colouredBox(width: number, height: number, depth: number, shade: string, open = false, slot?: number) {
+export function colouredBox(width: number, height: number, depth: number, shade: string, open = false, slot?: number, tone = 1) {
   const geometry = new BoxGeometry(width, height, depth);
   geometry.deleteAttribute('uv');
   // BoxGeometry faces are +x, -x, +y, -y, +z, -z with six indices each.
@@ -17,7 +17,11 @@ export function colouredBox(width: number, height: number, depth: number, shade:
   for (let i = 0; i < values.length; i += 3) { values[i] = color.r; values[i + 1] = color.g; values[i + 2] = color.b; }
   geometry.setAttribute('color', new BufferAttribute(values, 3));
   // Crowd fans recolour each slot per person in the shader; -1 keeps this vertex colour.
-  if (slot !== undefined) geometry.setAttribute('crowdSlot', new BufferAttribute(new Float32Array(values.length / 3).fill(slot), 1));
+  // `crowdShade` darkens a slot colour for seams and brims without spending another slot.
+  if (slot !== undefined) {
+    geometry.setAttribute('crowdSlot', new BufferAttribute(new Float32Array(values.length / 3).fill(slot), 1));
+    geometry.setAttribute('crowdShade', new BufferAttribute(new Float32Array(values.length / 3).fill(tone), 1));
+  }
   return geometry;
 }
 

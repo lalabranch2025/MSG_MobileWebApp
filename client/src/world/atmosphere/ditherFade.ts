@@ -31,13 +31,16 @@ float sportverseBayer(vec2 pixel) {
 }
 
 /**
- * Per-person colours: each fan carries eight sRGB colours packed as 0xRRGGBB floats
- * (exact below 2^24) in two vec4 attributes, chosen by the vertex's `crowdSlot`.
+ * Per-person colours: each fan carries twelve sRGB colours packed as 0xRRGGBB floats
+ * (exact below 2^24) in three vec4 attributes, chosen by the vertex's `crowdSlot`
+ * and darkened by its `crowdShade`.
  */
 const PALETTE_PARS = `
 attribute float crowdSlot;
 attribute vec4 crowdPaletteA;
 attribute vec4 crowdPaletteB;
+attribute vec4 crowdPaletteC;
+attribute float crowdShade;
 vec3 sportverseUnpack(float packed) {
   float r = floor(packed / 65536.0);
   float g = floor((packed - r * 65536.0) / 256.0);
@@ -48,16 +51,18 @@ const PALETTE_VERTEX = `
 if (crowdSlot > -0.5) {
   float packedColour = crowdSlot < 0.5 ? crowdPaletteA.x : crowdSlot < 1.5 ? crowdPaletteA.y : crowdSlot < 2.5 ? crowdPaletteA.z
     : crowdSlot < 3.5 ? crowdPaletteA.w : crowdSlot < 4.5 ? crowdPaletteB.x : crowdSlot < 5.5 ? crowdPaletteB.y
-    : crowdSlot < 6.5 ? crowdPaletteB.z : crowdPaletteB.w;
-  vColor.xyz = sportverseLinear(sportverseUnpack(packedColour));
+    : crowdSlot < 6.5 ? crowdPaletteB.z : crowdSlot < 7.5 ? crowdPaletteB.w : crowdSlot < 8.5 ? crowdPaletteC.x
+    : crowdSlot < 9.5 ? crowdPaletteC.y : crowdSlot < 10.5 ? crowdPaletteC.z : crowdPaletteC.w;
+  vColor.xyz = sportverseLinear(sportverseUnpack(packedColour)) * crowdShade;
 }`;
 
 /** Instanced palette attributes for a crowd geometry drawn with `createFadeMaterial(true)`. */
 export function addPaletteAttributes(geometry: BufferGeometry, capacity: number) {
   const a = new InstancedBufferAttribute(new Float32Array(Math.max(1, capacity) * 4), 4);
   const b = new InstancedBufferAttribute(new Float32Array(Math.max(1, capacity) * 4), 4);
-  geometry.setAttribute('crowdPaletteA', a); geometry.setAttribute('crowdPaletteB', b);
-  return [a, b] as const;
+  const c = new InstancedBufferAttribute(new Float32Array(Math.max(1, capacity) * 4), 4);
+  geometry.setAttribute('crowdPaletteA', a); geometry.setAttribute('crowdPaletteB', b); geometry.setAttribute('crowdPaletteC', c);
+  return [a, b, c] as const;
 }
 
 /** Every geometry drawn with the fade material must carry its own per-instance values. */
