@@ -40,10 +40,13 @@ export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
   return [];
 }
 
-/** Colours for props and the crowd: the red clubs share red and cream; Tottenham wears white and navy. */
-export interface FanKit { prop: string; trim: string; shirt: string; scarf: string }
-const RED_KIT: FanKit = { prop: '#c8323e', trim: '#fff4cf', shirt: '#b33241', scarf: '#f1dfbf' };
-const TOTTENHAM_KIT: FanKit = { prop: '#1f2f63', trim: '#f3f5f7', shirt: '#e6eaee', scarf: '#1f2f63' };
+/**
+ * Colours for player props and plaza walkers: the red clubs share red and cream; Tottenham wears
+ * white and navy. Seated crowds are dressed per fan in `crowdOutfits`.
+ */
+export interface FanKit { prop: string; trim: string; shirt: string }
+const RED_KIT: FanKit = { prop: '#c8323e', trim: '#fff4cf', shirt: '#b33241' };
+const TOTTENHAM_KIT: FanKit = { prop: '#1f2f63', trim: '#f3f5f7', shirt: '#e6eaee' };
 export function fanKitForStadium(stadiumId: string): FanKit {
   return stadiumId === 'tottenham' ? TOTTENHAM_KIT : RED_KIT;
 }

@@ -49,7 +49,7 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
   const counts = useMemo(() => Object.fromEntries(CREW_ROLES.map(role =>
     [role, members.filter(member => member.role === role).length])) as Record<CrewRole, number>, [members]);
 
-  const material = useMemo(() => createFadeMaterial(0.9), []);
+  const material = useMemo(() => createFadeMaterial(), []);
   const geometry = useMemo(() => ({
     torso: Object.fromEntries(CREW_ROLES.map(role => [role, createCrewTorso(role)])) as Record<CrewRole, ReturnType<typeof createCrewTorso>>,
     arm: Object.fromEntries(CREW_ROLES.map(role => [role, createCrewArm(role)])) as Record<CrewRole, ReturnType<typeof createCrewArm>>,
@@ -101,8 +101,13 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
   }, [members]);
   useEffect(() => { reactionState.current = createPlaybackReactionState(); }, [video]);
 
+  const tick = useRef({ elapsed: 1, fadesDirty: true });
   useFrame(({ clock, camera }, rawDelta) => {
-    const delta = Math.min(rawDelta, 0.2), time = clock.elapsedTime, s = scratch;
+    // Crew motion is slow; 60 updates a second look the same on a 120 Hz screen with half the buffer uploads.
+    tick.current.elapsed += Math.min(rawDelta, 0.2);
+    if (tick.current.elapsed < 1 / 60) return;
+    const delta = Math.min(tick.current.elapsed, 0.2), time = clock.elapsedTime, s = scratch;
+    tick.current.elapsed = 0;
     const reaction = readMatchReaction(reactionState.current, { stadium, video, phase, quiet, ritualAt, serverNow, now: time });
     // Positions only change at the server's 10 Hz cadence; recompute floors at most that often.
     if (time - s.peopleAt > 0.1) {
@@ -152,7 +157,8 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
       member.held = holdCrew(member.held, nearestPerson({ x, z, y: ground }, s.people, 1.5));
       s.head.set(x, ground + (CREW_RIG.hipY - pose.drop + 0.68) * member.scale, z);
       member.blocking = blocksView(s.head, s.camera, eye, member.blocking);
-      member.fade = stepFade(member.fade, active && !member.held && !member.blocking ? 1 : 0, delta);
+      const fade = stepFade(member.fade, active && !member.held && !member.blocking ? 1 : 0, delta);
+      if (fade !== member.fade) { member.fade = fade; tick.current.fadesDirty = true; }
       if (member.fade > 0) visible++;
 
       // Root → pelvis → torso/arms, pelvis → thighs → shins. Every part is one instance.
@@ -187,7 +193,11 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
     }
     const all = [...Object.values(torsoMeshes.current), ...Object.values(armMeshes.current), ...Object.values(propMeshes.current),
       thighMesh.current, shinMesh.current];
-    for (const mesh of all) if (mesh) { mesh.instanceMatrix.needsUpdate = true; mesh.geometry.getAttribute('instanceFade').needsUpdate = true; }
+    for (const mesh of all) if (mesh) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (tick.current.fadesDirty) mesh.geometry.getAttribute('instanceFade').needsUpdate = true;
+    }
+    tick.current.fadesDirty = false;
     root.current.userData.visibleCount = visible;
     root.current.userData.reaction = reaction;
   });

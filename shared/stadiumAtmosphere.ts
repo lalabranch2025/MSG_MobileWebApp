@@ -88,3 +88,16 @@ export function atmosphereHash(value: string, seed = 0): number {
   for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619) >>> 0;
   return hash / 4294967296;
 }
+
+/**
+ * `atmosphereHash` with a MurmurHash3 finaliser. Seat ids differ only in their last
+ * digits, which FNV alone spreads unevenly across a small block; use this where a
+ * share of a 100-seat area must come out close to its target.
+ */
+export function mixedHash(value: string, seed = 0): number {
+  let h = Math.floor(atmosphereHash(value, seed) * 4294967296) >>> 0;
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}

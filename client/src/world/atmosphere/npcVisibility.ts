@@ -1,4 +1,4 @@
-import { atmosphereHash } from '../../../../shared/stadiumAtmosphere';
+import { mixedHash } from '../../../../shared/stadiumAtmosphere';
 
 /**
  * Visibility rules for presentation-only NPCs. A fan belongs to a fixed seat and
@@ -17,9 +17,15 @@ export const CROWD_DENSITY = {
   low: { seat: 0.2, upper: 0.06 },
 } as const;
 
-export function populateCrowd<T extends CrowdSlot>(points: readonly T[], seed: number, low: boolean): T[] {
-  const density = CROWD_DENSITY[low ? 'low' : 'base'];
-  return points.filter(point => atmosphereHash(point.id, seed + 77) < (point.seatId ? density.seat : density.upper));
+/**
+ * `density` gives the default-profile share for a point (by seating area); the saver
+ * profile keeps the same hash order at 40%, so it only ever removes people.
+ */
+export function populateCrowd<T extends CrowdSlot>(points: readonly T[], seed: number, low: boolean,
+  density?: (point: T) => number): T[] {
+  const fixed = CROWD_DENSITY[low ? 'low' : 'base'], ratio = low ? CROWD_DENSITY.low.seat / CROWD_DENSITY.base.seat : 1;
+  return points.filter(point => mixedHash(point.id, seed + 77)
+    < (density ? density(point) * ratio : point.seatId ? fixed.seat : fixed.upper));
 }
 
 /** After a user leaves a seat, its fan waits until nobody is this close before fading back. */
