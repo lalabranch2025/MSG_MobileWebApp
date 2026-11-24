@@ -13,7 +13,7 @@ export const BEAR_MODEL = '/models/avatars/bear.glb';
 const MESHES = ['bear_body', 'bear_polo', 'bear_arm', 'bear_thigh', 'bear_calf'] as const;
 
 export interface AvatarParts { body: BufferGeometry; arm: BufferGeometry; thigh: BufferGeometry; calf: BufferGeometry }
-type BearFile = Record<(typeof MESHES)[number], BufferGeometry>;
+export type BearFile = Record<(typeof MESHES)[number], BufferGeometry>;
 
 /** Copy of `source` whose tagged vertices take the kit colour of their region. */
 export function paintRegions(source: BufferGeometry, kit: TeamKit) {
@@ -58,8 +58,8 @@ export function bearParts(file: BearFile, kit: TeamKit): AvatarParts {
 
 let loaded: BearFile | null = null;
 
-/** The bear in `kit` once the model file has loaded; null before that or if it fails. */
-export function useBearParts(kit: TeamKit): AvatarParts | null {
+/** The bear model file once loaded; null before that or if it fails (keep the built-in bear). */
+export function useBearFile(): BearFile | null {
   const [file, setFile] = useState<BearFile | null>(loaded);
   useEffect(() => {
     if (file) return;
@@ -70,5 +70,5 @@ export function useBearParts(kit: TeamKit): AvatarParts | null {
     }, error => console.warn('[model] keeping built-in bear:', error));
     return () => { live = false; };
   }, [file]);
-  return file ? bearParts(file, kit) : null;
+  return file;
 }

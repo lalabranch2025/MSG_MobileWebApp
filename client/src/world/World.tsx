@@ -1,11 +1,12 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Component, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
 import { type Seat } from '../../../shared/seats';
 import type { BallSnapshot, ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
 import Football from './Football';
 import Goals from './stadiums/Goals';
 import { Avatar } from '../player/Avatar';
+import { AvatarBatchContext, AvatarBatches, type AvatarBatchRegistry } from '../player/avatarBatches';
 import { useChatBubbles } from '../player/useChatBubbles';
 import { useLocalMovement } from '../player/useLocalMovement';
 import { CameraRig } from './CameraRig';
@@ -65,6 +66,8 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     return () => { capture.current = null; };
   }, [capture, gl, scene, camera]);
   const self = players.find(p => p.id === selfId);
+  // Shared by the avatars (writers) and their batched meshes (drawers) in this canvas.
+  const avatarBatches = useMemo<AvatarBatchRegistry>(() => ({ slots: new Map(), batches: new Map() }), []);
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
   const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined;
   const { pose, orbitHeading, updateMovement } = useLocalMovement({
@@ -120,9 +123,12 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
-    {players.map(player => <Avatar layout={stadium.layout} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
-      hidden={firstPerson && !overview && player.id === selfId}
-      bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
+    <AvatarBatches players={players} registry={avatarBatches}/>
+    <AvatarBatchContext.Provider value={avatarBatches}>
+      {players.map(player => <Avatar layout={stadium.layout} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
+        hidden={firstPerson && !overview && player.id === selfId}
+        bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
+    </AvatarBatchContext.Provider>
   </>;
 }
 

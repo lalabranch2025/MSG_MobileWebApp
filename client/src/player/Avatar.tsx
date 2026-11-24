@@ -1,14 +1,12 @@
 import { Html } from '@react-three/drei/web/Html.js';
-import { useFrame, useThree } from '@react-three/fiber';
-import { memo, useEffect, useRef, type RefObject } from 'react';
-import { Group, MathUtils, Mesh, Vector3 } from 'three';
+import { useFrame } from '@react-three/fiber';
+import { memo, useContext, useRef, type RefObject } from 'react';
+import { Group, MathUtils, type Matrix4, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { type Seat } from '../../../shared/seats';
 import type { StadiumLayout } from '../../../shared/stadiums';
 import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
-import { teamKit } from '../../../shared/teamKits';
-import { avatarGeometry, avatarMaterial } from './avatarGeometry';
-import { useBearParts } from './bearModel';
+import { AvatarBatchContext, writeAvatar, type Part } from './avatarBatches';
 import './chatBubble.css';
 import { FanAccessories } from './FanAccessories';
 
@@ -64,7 +62,9 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
   const rightFoot = useRef<Group>(null!);
   const leftKnee = useRef<Group>(null!);
   const rightKnee = useRef<Group>(null!);
-  const groundShadow = useRef<Mesh>(null!);
+  const groundShadow = useRef<Group>(null!);
+  const batches = useContext(AvatarBatchContext);
+  const joints = useRef<Record<Part, Matrix4[]> | null>(null);
   const label = useRef<HTMLSpanElement>(null);
   const bubbleAnchor = useRef<HTMLDivElement>(null);
   const screenPosition = useRef(new Vector3());
@@ -118,6 +118,11 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.snack = player.snack ?? '';
       anim.labelledAt = t;
     }
+    // Drawn by the room's avatar batches (avatarBatches.tsx): hand over this frame's joints.
+    g.updateMatrixWorld(true);
+    joints.current ??= { body: [body.current.matrixWorld], arm: [leftArm.current.matrixWorld, rightArm.current.matrixWorld],
+      thigh: [leftFoot.current.matrixWorld, rightFoot.current.matrixWorld], calf: [leftKnee.current.matrixWorld, rightKnee.current.matrixWorld] };
+    writeAvatar(batches, player.id, hidden ? null : joints.current, hidden || seat ? null : groundShadow.current.matrixWorld);
     if (bubble && bubbleAnchor.current) {
       const projected = screenPosition.current.copy(g.position);
       projected.y += labelHeight;
@@ -131,30 +136,16 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       anchor.style.setProperty('--bubble-right-space', (size.width - x - 8).toFixed(1) + 'px');
     }
   });
-  // The supported team's kit on the Blender bear; the built-in bear in the shirt colour
-  // until the model loads or if it cannot be loaded.
-  const kit = teamKit(player.team, player.color);
-  const bear = useBearParts(kit);
-  const geometry = bear ?? avatarGeometry(kit.shirt);
-  const canvas = useThree(state => state.gl.domElement);
-  useEffect(() => { canvas.dataset.avatarModel = bear ? 'blender' : 'code'; }, [canvas, bear]);
+  // Joint groups only: the kit-coloured body, arms, thighs and calves (and the ground
+  // shadow) are drawn from their world matrices by the room's avatar batches.
   return <group ref={root} visible={!hidden} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
-    <mesh ref={groundShadow} visible={!seat} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}>
-      <circleGeometry args={[1, 16]} />
-      <meshBasicMaterial color="#101b2d" transparent opacity={0.43} depthWrite={false} />
-    </mesh>
+    <group ref={groundShadow} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}/>
     <group ref={body} rotation-y={initial.current.yaw}>
-      <mesh geometry={geometry.body} material={avatarMaterial} castShadow />
       <FanAccessories player={player}/>
       {([-1, 1] as const).map(side => <group key={side}>
-        <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}>
-          <mesh geometry={geometry.arm} material={avatarMaterial} castShadow />
-        </group>
+        <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}/>
         <group ref={side < 0 ? leftFoot : rightFoot} position={[side * 0.145, 0.47, 0]}>
-          <mesh geometry={geometry.thigh} material={avatarMaterial} castShadow />
-          <group ref={side < 0 ? leftKnee : rightKnee} position={[0, -0.205, 0]}>
-            <mesh geometry={geometry.calf} material={avatarMaterial} castShadow />
-          </group>
+          <group ref={side < 0 ? leftKnee : rightKnee} position={[0, -0.205, 0]}/>
         </group>
       </group>)}
     </group>
