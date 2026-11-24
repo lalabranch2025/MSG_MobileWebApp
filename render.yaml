@@ -1,0 +1,29 @@
+# Render Blueprint for the invitation-only staging server. See docs/DEPLOYMENT.md.
+# Rooms live in this one process's memory, so the service must stay a single instance.
+services:
+  - type: web
+    name: sportverse
+    runtime: docker
+    plan: free
+    # Closest Render region to Korea.
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    # Deploy a main commit only after the GitHub CI checks (test and build) pass.
+    autoDeployTrigger: checksPass
+    # Documentation and test-only commits do not rebuild the image or reset live rooms.
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - tests/**
+        - scripts/**
+        - .github/**
+        - "**/*.md"
+    envVars:
+      # The free instance has 0.1 CPU; refuse new rooms and guests past these counts.
+      - key: MAX_ROOMS
+        value: "12"
+      - key: MAX_PLAYERS
+        value: "30"

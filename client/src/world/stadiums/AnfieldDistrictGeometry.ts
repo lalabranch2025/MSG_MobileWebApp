@@ -71,7 +71,8 @@ export function buildAnfieldDistrict() {
     solid.box(x, 0.06, 45, 0.035, 0.012, 39.6, '#777f7e');
   }
   for (const side of [-1, 1]) {
-    solid.box(approach.x + side * 2.06, 0.055, 20, 0.16, 0.02, 13.8, c.stone);
+    // An enclosed approach is the tunnel floor; its kerbs would sit exactly on that surface.
+    if (!ANFIELD_DISTRICT.enclosedApproach) solid.box(approach.x + side * 2.06, 0.055, 20, 0.16, 0.02, 13.8, c.stone);
     solid.box(cx + side * 3.5, 0.06, 43.5, 0.12, 0.02, 35, c.stone);
   }
   const flat = (points: number[][], x: number, z: number, color: string, height = 0.075) => {

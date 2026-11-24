@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
 import { createDecorativeStands, getDecorativeRoofs } from './decorativeStands';
+import type { EntranceFacade } from './StadiumEntrance';
 
 export interface StadiumTheme {
   modern: boolean;
@@ -16,6 +17,8 @@ export interface StadiumTheme {
   club: string;
   stand: string;
   entrance: string;
+  /** Materials for the buildings that close the entrance end, where the layout has them. */
+  facade?: EntranceFacade;
 }
 
 // Static architectural parts share a vertex-colour material and one draw call.
@@ -222,10 +225,11 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   }
 
   const atmosphere = getStadiumAtmosphere(stadium.id);
-  const decorativeRoofs = atmosphere ? getDecorativeRoofs(stadium) : [];
+  const tiers = !!atmosphere?.visualStands.length;
+  const decorativeRoofs = tiers ? getDecorativeRoofs(stadium) : [];
   const farRoofY = decorativeRoofs.find(roof => roof.terraceId === 'far')?.y ?? (united ? 27 : theme.modern ? 35 : 23);
 
-  if (atmosphere) {
+  if (tiers) {
     // Keep the lower authored bowl intact. Only the visual tiers and their roofs
     // grow; near-side floors and roofs finish at z=22, leaving the city open.
     const addition = createDecorativeStands(stadium);
@@ -347,6 +351,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   if (!layout.walkBoundary) box(cx, -0.06, 0, 25, 0.2, 19, '#b7b2a5');
   box(t.x, 0, (t.frontZ + t.backZ) / 2, t.width, 0.13, t.backZ - t.frontZ, '#b3ada1');
   const wallX = (t.width - t.wall) / 2;
+  const gatePostColor = united ? '#aab0b3' : theme.modern ? '#dce4e7' : '#8e5345';
   for (const side of [-1, 1]) {
     const x = t.x + side * wallX, midZ = (t.frontZ + t.backZ) / 2;
     box(x, t.ceiling / 2, midZ, t.wall, t.ceiling, t.backZ - t.frontZ, theme.wall);
@@ -358,13 +363,25 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     }
     const gatePost = layout.gatePosts?.[side < 0 ? 0 : 1];
     box(gatePost?.x ?? x, 2.15, gatePost?.z ?? t.frontZ - 0.05, gatePost?.width ?? 0.48,
-      4.3, gatePost?.depth ?? 0.65, united ? '#aab0b3' : theme.modern ? '#dce4e7' : '#8e5345');
+      4.3, gatePost?.depth ?? 0.65, gatePostColor);
   }
   box(t.x, t.ceiling + 0.12, (t.frontZ + t.backZ) / 2, t.width + 0.4, 0.24, t.backZ - t.frontZ, theme.modern ? '#dce4e7' : '#5b626e');
   box(t.x, 4.45, t.frontZ, t.width + 0.5, 0.65, 0.4, theme.primary);
-  for (const fraction of [0.2, 0.5, 0.8]) {
-    const z = t.frontZ + (t.backZ - t.frontZ) * fraction;
-    box(t.x, t.ceiling - 0.03, z, 3.8, 0.04, 0.16, '#f6e9c9');
+  // The original short tunnel keeps its three strips; a longer one gets one about every 3 m.
+  const tunnelLength = t.backZ - t.frontZ, lightCount = Math.round(tunnelLength / 3);
+  const lights = tunnelLength > 10 ? Array.from({ length: lightCount }, (_, i) => (i + 0.5) / lightCount) : [0.2, 0.5, 0.8];
+  for (const fraction of lights) {
+    box(t.x, t.ceiling - 0.03, t.frontZ + tunnelLength * fraction, 3.8, 0.04, 0.16, '#f6e9c9');
+  }
+  if (layout.cityDistrict?.enclosedApproach) {
+    // The tunnel opens on to the square: a second gateway, and red roof edges that
+    // mark the covered entrance along its whole length from above.
+    box(t.x, 4.45, t.backZ, t.width + 0.5, 0.65, 0.4, theme.primary);
+    for (const side of [-1, 1]) {
+      box(t.x + side * (t.width / 2 + 0.2), t.ceiling + 0.12, (t.frontZ + t.backZ) / 2, 0.16, 0.42, tunnelLength, theme.primary);
+      // Flush with the inner wall face, so the square-side gateway narrows nothing.
+      box(t.x + side * (wallX + 0.07), 2.15, t.backZ - 0.22, 0.36, 4.3, 0.55, gatePostColor);
+    }
   }
 
   box(k.x, 1.03, k.z, k.width, 2.06, k.depth, theme.wall);

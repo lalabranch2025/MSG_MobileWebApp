@@ -20,6 +20,8 @@ import type { AtmospherePhase, AtmosphereQuality, StaffRole } from '../../../sha
 import StadiumAtmosphere from './atmosphere/StadiumAtmosphere';
 import { MatchdayPlaces } from './MatchdayPlaces';
 import type { Destination } from '../matchday/MatchdayHub';
+import { fanKitForStadium } from '../../../shared/matchday';
+import AdBoards from './stadiums/AdBoards';
 
 interface WorldProps {
   stadium: StadiumDefinition;
@@ -92,6 +94,12 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
         gl.domElement.dataset.crowdNear = String(crowd?.userData.nearCount ?? 0);
         gl.domElement.dataset.crowdFar = String(crowd?.userData.farCount ?? 0);
         gl.domElement.dataset.crowdReaction = String(crowd?.userData.reaction ?? 'ambient');
+        gl.domElement.dataset.crowdPopulated = String(crowd?.userData.populated ?? 0);
+        gl.domElement.dataset.crowdHeld = String(crowd?.userData.heldSeats ?? 0);
+        gl.domElement.dataset.crowdAway = String(crowd?.userData.awayFans ?? 0);
+        const crew = scene.getObjectByName('stadium-crew');
+        gl.domElement.dataset.crewCount = String(crew?.userData.crewCount ?? 0);
+        gl.domElement.dataset.crewVisible = String(crew?.userData.visibleCount ?? 0);
         const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
         // Keep the existing severe-slowdown threshold: reducing resolution at
         // 18.5 ms did not improve the measured 20-player workload.
@@ -104,6 +112,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     updateMovement(camera, delta);
   }, -2);
 
+  const kit = fanKitForStadium(stadium.id);
   return <>
     <CameraRig stadium={stadium} key={self?.id ?? 'preview'} pose={pose} joined={!!self} overview={overview} firstPerson={firstPerson}
       touchSensitivity={touchSensitivity} boardLookRequest={boardLookRequest}
@@ -116,12 +125,13 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} />
+    {stadium.layout.field && <AdBoards field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
     <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer}/>
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
-    {players.map(player => <Avatar layout={stadium.layout} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
+    {players.map(player => <Avatar layout={stadium.layout} kit={kit} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
       hidden={firstPerson && !overview && player.id === selfId}
       bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
   </>;

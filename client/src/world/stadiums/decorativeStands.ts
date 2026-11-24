@@ -43,7 +43,7 @@ function description(stadium: StadiumDefinition) {
       height: 0.65, yaw: terrace.yaw, localWidth: width, localDepth: roofDepth });
   }
   const field = stadium.layout.field;
-  if (config && field) for (const side of [-1, 1]) for (const end of ['far', 'near'] as const) {
+  if (config?.visualStands.length && field) for (const side of [-1, 1]) for (const end of ['far', 'near'] as const) {
     const sideId = side < 0 ? 'left' : 'right', endId = end === 'far' ? 'far' : 'near-left';
     const sideTerrace = stadium.layout.terraces!.find(t => t.id === sideId)!;
     const endTerrace = stadium.layout.terraces!.find(t => t.id === endId)!;
