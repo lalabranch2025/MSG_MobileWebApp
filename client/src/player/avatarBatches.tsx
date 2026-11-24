@@ -1,0 +1,119 @@
+import { useThree } from '@react-three/fiber';
+import { createContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { CircleGeometry, DynamicDrawUsage, type InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
+import type { Player } from '../../../shared/protocol';
+import { teamKit, type TeamKit } from '../../../shared/teamKits';
+import { avatarGeometry, avatarMaterial } from './avatarGeometry';
+import { bearParts, useBearFile, type AvatarParts } from './bearModel';
+
+/**
+ * Draws every avatar with a handful of instanced meshes: one batch per kit in the room
+ * (body, arm, thigh, calf) plus one batch of ground shadows. Avatar.tsx still poses its
+ * joint groups as before and writes their world matrices into its slots each frame, so
+ * draw calls no longer grow with the number of people in the room.
+ */
+export type Part = 'body' | 'arm' | 'thigh' | 'calf';
+const PARTS: readonly Part[] = ['body', 'arm', 'thigh', 'calf'];
+/** Instances per avatar for each part (two arms, two thighs, two calves). */
+export const PER_AVATAR: Record<Part, number> = { body: 1, arm: 2, thigh: 2, calf: 2 };
+
+export interface AvatarSlot { batch: string; index: number; shadow: number }
+export interface AvatarBatchRegistry { slots: Map<string, AvatarSlot>; batches: Map<string, Partial<Record<Part, InstancedMesh>>>; shadow?: InstancedMesh }
+
+export const AvatarBatchContext = createContext<AvatarBatchRegistry | null>(null);
+
+export function kitKey(kit: TeamKit) { return kit.clubId || 'neutral:' + kit.shirt; }
+
+/**
+ * Batches in first-appearance order and each player's slot within its batch; the shadow
+ * slot follows the player order. Pure, so the same room always gives the same layout.
+ */
+export function planAvatarBatches(players: readonly { id: string; batch: string }[]) {
+  const sizes = new Map<string, number>();
+  const slots = new Map<string, AvatarSlot>();
+  players.forEach((player, shadow) => {
+    const index = sizes.get(player.batch) ?? 0;
+    sizes.set(player.batch, index + 1);
+    slots.set(player.id, { batch: player.batch, index, shadow });
+  });
+  return { sizes, slots };
+}
+
+/** Room for growth without recreating meshes on every arrival. */
+export function batchCapacity(count: number) { return Math.max(4, 2 ** Math.ceil(Math.log2(Math.max(1, count)))); }
+
+const HIDDEN = new Matrix4().makeScale(0, 0, 0);
+const shadowGeometry = new CircleGeometry(1, 16);
+const shadowMaterial = new MeshBasicMaterial({ color: '#101b2d', transparent: true, opacity: 0.43, depthWrite: false });
+
+function prepare(mesh: InstancedMesh, count: number) {
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  // Avatars move every frame; their batch is never culled as a whole.
+  mesh.frustumCulled = false;
+  mesh.count = count;
+}
+
+function hideAll(mesh: InstancedMesh) {
+  for (let i = 0; i < mesh.instanceMatrix.count; i++) mesh.setMatrixAt(i, HIDDEN);
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+function KitBatch({ id, parts, size, registry }: { id: string; parts: AvatarParts; size: number; registry: AvatarBatchRegistry }) {
+  const refs = useRef<Partial<Record<Part, InstancedMesh>>>({});
+  const capacity = batchCapacity(size);
+  // Re-run when the meshes are recreated (capacity or model change) as well as on resize.
+  useLayoutEffect(() => {
+    for (const part of PARTS) prepare(refs.current[part]!, size * PER_AVATAR[part]);
+    registry.batches.set(id, refs.current);
+    return () => { if (registry.batches.get(id) === refs.current) registry.batches.delete(id); };
+  }, [id, size, capacity, parts, registry]);
+  return <>{PARTS.map(part => <instancedMesh key={part + capacity} name={'avatar-' + part}
+    ref={mesh => { if (mesh) { refs.current[part] = mesh; if (mesh.userData.capacity !== capacity) { mesh.userData.capacity = capacity; hideAll(mesh); } } }}
+    args={[parts[part], avatarMaterial, capacity * PER_AVATAR[part]]}/>)}</>;
+}
+
+export function AvatarBatches({ players, registry }: { players: readonly Player[]; registry: AvatarBatchRegistry }) {
+  const file = useBearFile();
+  const shadow = useRef<InstancedMesh>(null!);
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => { canvas.dataset.avatarModel = file ? 'blender' : 'code'; }, [canvas, file]);
+  const kits = useMemo(() => new Map(players.map(player => {
+    const kit = teamKit(player.team, player.color);
+    return [player.id, { key: (file ? 'bear:' : 'code:') + kitKey(kit), kit }];
+  })), [players, file]);
+  const plan = useMemo(() => planAvatarBatches(players.map(player => ({ id: player.id, batch: kits.get(player.id)!.key }))), [players, kits]);
+  const batches = [...plan.sizes].map(([key, size]) => {
+    const kit = [...kits.values()].find(entry => entry.key === key)!.kit;
+    return { key, size, parts: file ? bearParts(file, kit) : avatarGeometry(kit.shirt) };
+  });
+  const shadowCapacity = batchCapacity(players.length);
+  // Slots are swapped in before the next frame, so every avatar writes to its new place.
+  useLayoutEffect(() => {
+    registry.slots = plan.slots;
+    prepare(shadow.current, players.length);
+    registry.shadow = shadow.current;
+  }, [plan, players.length, shadowCapacity, registry]);
+  return <group name="avatar-batches">
+    {batches.map(batch => <KitBatch key={batch.key} id={batch.key} parts={batch.parts} size={batch.size} registry={registry}/>)}
+    <instancedMesh key={shadowCapacity} name="avatar-shadows" ref={mesh => { if (mesh && mesh.userData.capacity !== shadowCapacity) { mesh.userData.capacity = shadowCapacity; hideAll(mesh); } if (mesh) shadow.current = mesh; }}
+      args={[shadowGeometry, shadowMaterial, shadowCapacity]}/>
+  </group>;
+}
+
+/** Writes one avatar's joint matrices (or hidden ones) into its slots. */
+export function writeAvatar(registry: AvatarBatchRegistry | null, playerId: string, joints: Record<Part, readonly Matrix4[]> | null,
+  shadow: Matrix4 | null) {
+  const slot = registry?.slots.get(playerId);
+  if (!registry || !slot) return;
+  const meshes = registry.batches.get(slot.batch);
+  if (meshes) for (const part of PARTS) {
+    const mesh = meshes[part];
+    if (!mesh) continue;
+    for (let i = 0; i < PER_AVATAR[part]; i++) mesh.setMatrixAt(slot.index * PER_AVATAR[part] + i, joints?.[part][i] ?? HIDDEN);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  if (registry.shadow) {
+    registry.shadow.setMatrixAt(slot.shadow, shadow ?? HIDDEN);
+    registry.shadow.instanceMatrix.needsUpdate = true;
+  }
+}
