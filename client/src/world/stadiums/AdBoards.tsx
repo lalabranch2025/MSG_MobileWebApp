@@ -3,18 +3,36 @@ import { useEffect, useMemo, type RefObject } from 'react';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshBasicMaterial, Vector2, Vector3 } from 'three';
 import type { MatchDefinition } from '../../../../shared/match';
 import type { Player, Pose } from '../../../../shared/protocol';
-import type { StadiumField } from '../../../../shared/stadiums';
-import { AD_BOARD, adBoardModules, adFrame } from './adBoardLayout';
+import type { StadiumDefinition, StadiumField } from '../../../../shared/stadiums';
+import { AD_BOARD, adBoardModules, adFrame, upperBandModules, type BandModule } from './adBoardLayout';
 import { AD_CREATIVES, AD_TILE, adRowHeight, createAdAtlas } from './adCreatives';
+import { getUpperTierFascia } from './decorativeStands';
 
 const MAX_PEOPLE = 24;
 const HOUSING = new Color('#14181e');
 
-/** All modules in one mesh: an LED face in front of a dark housing (back, top and ends). */
-function buildBoards(field: StadiumField) {
+/**
+ * Every LED surface in one mesh: the pitch-side modules (an LED face in front of a dark
+ * housing) and the upper-tier ribbon panels (a face on the existing fascia housing).
+ * `adPass` marks the faces people walk through; the upper ribbon never opens.
+ */
+function buildBoards(field: StadiumField, bands: readonly BandModule[]) {
   const positions: number[] = [], colors: number[] = [], uvs: number[] = [], faces: number[] = [], lengths: number[] = [];
+  const passes: number[] = [];
   const { base, height, depth, tilt } = AD_BOARD;
   const up = Math.cos(tilt), lean = Math.sin(tilt);
+  for (const band of bands) {
+    const along = new Vector3(Math.cos(band.yaw), 0, -Math.sin(band.yaw));
+    const half = band.length / 2, origin = new Vector3(band.x, band.y, band.z);
+    const corner = (a: number, b: number) => origin.clone().addScaledVector(along, a).setY(band.y + b);
+    const corners = [corner(-half, 0), corner(half, 0), corner(half, band.height), corner(-half, band.height)];
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const index of [0, 1, 2, 0, 2, 3]) {
+      const p = corners[index];
+      positions.push(p.x, p.y, p.z); colors.push(1, 1, 1);
+      uvs.push(...uv[index]); faces.push(1); lengths.push(band.length); passes.push(0);
+    }
+  }
   for (const module of adBoardModules(field)) {
     const normal = new Vector3(Math.sin(module.yaw), 0, Math.cos(module.yaw));
     const along = new Vector3(Math.cos(module.yaw), 0, -Math.sin(module.yaw));
@@ -27,7 +45,7 @@ function buildBoards(field: StadiumField) {
         positions.push(p.x, p.y, p.z);
         const color = face ? [1, 1, 1] : [HOUSING.r, HOUSING.g, HOUSING.b];
         colors.push(...color);
-        uvs.push(...uv[index]); faces.push(face); lengths.push(module.length);
+        uvs.push(...uv[index]); faces.push(face); lengths.push(module.length); passes.push(1);
       }
     }
     const half = module.length / 2;
@@ -46,6 +64,7 @@ function buildBoards(field: StadiumField) {
   geometry.setAttribute('adUv', new BufferAttribute(new Float32Array(uvs), 2));
   geometry.setAttribute('adFace', new BufferAttribute(new Float32Array(faces), 1));
   geometry.setAttribute('adLength', new BufferAttribute(new Float32Array(lengths), 1));
+  geometry.setAttribute('adPass', new BufferAttribute(new Float32Array(passes), 1));
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -61,15 +80,15 @@ function createBoardMaterial(atlas: ReturnType<typeof createAdAtlas>) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec2 adUv; attribute float adFace; attribute float adLength;
-varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying vec3 vAdWorld;`)
+attribute vec2 adUv; attribute float adFace; attribute float adLength; attribute float adPass;
+varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying float vAdPass; varying vec3 vAdWorld;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vAdUv = adUv; vAdFace = adFace; vAdLength = adLength; vAdWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+vAdUv = adUv; vAdFace = adFace; vAdLength = adLength; vAdPass = adPass; vAdWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D adAtlas; uniform float adRows, adCurrent, adNext, adProgress;
 uniform vec2 adPeople[${MAX_PEOPLE}]; uniform int adPeopleCount;
-varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying vec3 vAdWorld;
+varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying float vAdPass; varying vec3 vAdWorld;
 float adBayer(vec2 pixel) {
   const float matrix[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
   ivec2 cell = ivec2(mod(pixel, 4.0));
@@ -79,10 +98,11 @@ vec3 adTile(float row, vec2 uv) {
   float fromTop = row * ${adRowHeight.toFixed(1)} + ${AD_TILE.pad.toFixed(1)} + (1.0 - uv.y) * ${AD_TILE.height.toFixed(1)};
   return texture(adAtlas, vec2(uv.x, 1.0 - fromTop / (adRows * ${adRowHeight.toFixed(1)}))).rgb;
 }`)
-      // People walk through the boards: a dithered gap opens around each of them.
+      // People walk through the pitch-side boards: a dithered gap opens around each of them.
+      // The upper ribbon is out of reach, so people on the stands below never cut it.
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 for (int i = 0; i < ${MAX_PEOPLE}; i++) {
-  if (i >= adPeopleCount) break;
+  if (i >= adPeopleCount || vAdPass < 0.5) break;
   float keep = smoothstep(0.34, 0.52, distance(vAdWorld.xz, adPeople[i]));
   if (keep < 1.0 && keep <= adBayer(gl_FragCoord.xy)) discard;
 }`)
@@ -103,11 +123,12 @@ if (vAdFace > 0.5) diffuseColor.rgb = led * dots * 1.08;`);
   return { material, uniforms };
 }
 
-export default function AdBoards({ field, match, video, players, selfId, pose, serverNow }: {
-  field: StadiumField; match: MatchDefinition; video: HTMLVideoElement | null;
+export default function AdBoards({ stadium, field, match, video, players, selfId, pose, serverNow }: {
+  stadium: StadiumDefinition; field: StadiumField; match: MatchDefinition; video: HTMLVideoElement | null;
   players: readonly Player[]; selfId: string | null; pose: RefObject<Pose>; serverNow: () => number;
 }) {
-  const geometry = useMemo(() => buildBoards(field), [field]);
+  const bands = useMemo(() => upperBandModules(getUpperTierFascia(stadium)), [stadium]);
+  const geometry = useMemo(() => buildBoards(field, bands), [field, bands]);
   const atlas = useMemo(() => createAdAtlas(match), [match]);
   const board = useMemo(() => createBoardMaterial(atlas), [atlas]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -128,5 +149,5 @@ export default function AdBoards({ field, match, video, players, selfId, pose, s
     uniforms.adPeopleCount.value = count;
   });
   return <mesh name="pitch-ad-boards" geometry={geometry} material={board.material} raycast={() => undefined}
-    userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true }}/>;
+    userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true, upperBandPanels: bands.length }}/>;
 }

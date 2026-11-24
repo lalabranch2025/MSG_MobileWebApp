@@ -3,9 +3,10 @@ import { getClub } from '../../../../shared/clubs';
 import type { MatchDefinition } from '../../../../shared/match';
 
 /**
- * Pitch-side LED creatives. Every brand here is invented for the demo; none is a real
- * advertiser. To try a partner's creative later, add an entry with `image` (a 1024×128 PNG
- * under client/public/ads/) — it replaces the drawn text once the image has loaded.
+ * LED creatives for the pitch-side boards and the upper-tier bands. Apart from the Coupang
+ * Play entries (this demo's host service, drawn as plain text — no official logo file), every
+ * brand is invented. To use a partner's real creative, add `image` (a 1024×128 PNG under
+ * client/public/ads/) — it replaces the drawn text once the image has loaded.
  */
 export interface AdCreative {
   id: string;
@@ -18,10 +19,12 @@ export interface AdCreative {
 }
 
 export const AD_CREATIVES: readonly AdCreative[] = [
+  { id: 'coupang-play', title: 'COUPANG PLAY', line: '함께 보는 프리미어리그', background: '#111318', accent: '#3d8bff' },
   { id: 'sportverse', title: 'SPORTVERSE', line: '함께 보면 더 뜨겁다', background: '#0c1b33', accent: '#3fd3e8' },
   { id: 'kickwave', title: 'KICKWAVE 5G', line: '경기장 어디서나 끊김 없이', background: '#2b1460', accent: '#b78cff' },
   { id: 'daily-roast', title: 'DAILY ROAST', line: '하프타임엔 따뜻한 한 잔', background: '#3a2216', accent: '#f0c98a' },
   { id: 'respect', title: 'RESPECT', line: '모두를 위한 경기장', background: '#f2f4f6', accent: '#1c2c5a', text: '#1c2c5a' },
+  { id: 'coupang-play-watch', title: '쿠팡플레이', line: '지금 친구와 같이 보기', background: '#f5f7fa', accent: '#1f6fe5', text: '#111318' },
   { id: 'tempo-run', title: 'TEMPO RUN', line: '달리는 모든 순간', background: '#0b0d0f', accent: '#7cf06a' },
   { id: 'matchday-pass', title: 'MATCHDAY PASS', line: '초대 링크 하나로 같이 관람', background: '#e8602c', accent: '#fff1d6' },
   { id: 'terrace-bank', title: 'TERRACE BANK', line: '팬과 함께하는 생활 금융', background: '#0d4a4f', accent: '#9fe3d6' },
@@ -39,7 +42,7 @@ function drawCreative(c: CanvasRenderingContext2D, creative: AdCreative, top: nu
   c.fillStyle = creative.accent; c.fillRect(0, 0, 18, height); c.fillRect(width - 18, 0, 18, height);
   c.fillStyle = creative.text ?? '#ffffff';
   c.textBaseline = 'middle'; c.textAlign = 'left';
-  c.font = '900 64px Arial, sans-serif';
+  c.font = '900 64px Arial, "Malgun Gothic", sans-serif';
   c.fillText(creative.title, 56, height / 2 + 2, 520);
   c.fillStyle = creative.accent; c.textAlign = 'right';
   c.font = '700 34px Arial, "Malgun Gothic", sans-serif';

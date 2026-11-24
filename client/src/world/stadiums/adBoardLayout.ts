@@ -1,4 +1,5 @@
 import type { StadiumField } from '../../../../shared/stadiums';
+import { terracePoint, type Terrace } from '../../../../shared/terraces';
 
 /**
  * Pitch-side LED boards, in real touchline order: photographers and ball kids (1.4–1.6 m),
@@ -36,6 +37,39 @@ export function adBoardModules(field: StadiumField): AdModule[] {
   run(cx - half - cornerClear, cx + half + cornerClear, field.farZ - offset, true, 0);
   run(cx - half - cornerClear, cx + half + cornerClear, field.nearZ + offset, true, Math.PI);
   return modules;
+}
+
+/**
+ * Upper-tier LED ribbon on the front of each decorative upper tier (Anfield, Old Trafford,
+ * Emirates; Tottenham keeps its single tier). Out of reach of walkers, so no pass-through gap.
+ * The LED face sits just proud of the fascia's pitch side, inside its dark housing.
+ */
+export const UPPER_BAND = {
+  /** LED face, relative to the tier's walkway level. */
+  bottom: -0.86, top: 0.06,
+  module: 7, gap: 0.06, endInset: 0.3,
+  /** Distance in front of the fascia face; seen from 30–80 m, so wider than the pitch boards' 5 mm. */
+  proud: 0.02,
+} as const;
+
+export interface FasciaSpan { terrace: Terrace; section: string; d: number; top: number; width: number; depth: number }
+
+/** A flat upper-band panel: centre of its bottom edge, facing direction and length. */
+export interface BandModule { x: number; y: number; z: number; yaw: number; length: number; height: number; section: string }
+
+export function upperBandModules(fascia: readonly FasciaSpan[]): BandModule[] {
+  const { bottom, top, module, gap, endInset, proud } = UPPER_BAND;
+  return fascia.flatMap(span => {
+    const length = span.width - endInset * 2, count = Math.max(1, Math.round(length / module));
+    const size = (length - (count - 1) * gap) / count, front = span.d - span.depth / 2 - proud;
+    return Array.from({ length: count }, (_, index) => {
+      const u = endInset - span.width / 2 + size / 2 + index * (size + gap);
+      const p = terracePoint(span.terrace, u, front);
+      // `yaw` turns the panel's +z face toward the pitch, which lies toward smaller d.
+      return { x: p.x, y: span.top + bottom, z: p.z, yaw: span.terrace.yaw + Math.PI, length: size,
+        height: top - bottom, section: span.section };
+    });
+  });
 }
 
 export const AD_SLOT_MS = 10_000, AD_ROLL_MS = 600, GOAL_HOLD_SECONDS = 8;
