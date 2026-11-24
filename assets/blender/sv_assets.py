@@ -79,12 +79,47 @@ class Solid:
 
     def build(self):
         mesh = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(mesh)
+        canonical = canonical_copy(self.bm)
         self.bm.free()
+        canonical.to_mesh(mesh)
+        canonical.free()
         mesh.color_attributes.active_color = mesh.color_attributes["Col"]
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         return obj
+
+
+def canonical_copy(source):
+    """Copy of `source` with faces in coordinate order, each starting at its smallest corner
+    (winding kept). bmesh operators such as convex_hull do not always return faces in the
+    same order, which made rebuilt GLBs differ now and then."""
+    def key(co):
+        return tuple(round(c, 6) for c in co)
+    colour = source.loops.layers.float_color.get("Col")
+    faces = []
+    for face in source.faces:
+        loops = list(face.loops)
+        start = min(range(len(loops)), key=lambda i: key(loops[i].vert.co))
+        loops = loops[start:] + loops[:start]
+        faces.append((tuple(key(loop.vert.co) for loop in loops),
+                      [(tuple(loop.vert.co), tuple(loop[colour]) if colour else None) for loop in loops], face.smooth))
+    faces.sort(key=lambda item: item[0])
+    out = bmesh.new()
+    layer = out.loops.layers.float_color.new("Col") if colour else None
+    verts = {}
+    for _, corners, smooth in faces:
+        made = []
+        for co, _ in corners:
+            vert = verts.get(key(co))
+            if vert is None:
+                vert = verts[key(co)] = out.verts.new(co)
+            made.append(vert)
+        new_face = out.faces.new(made)
+        new_face.smooth = smooth
+        if layer:
+            for loop, (_, rgba) in zip(new_face.loops, corners):
+                loop[layer] = rgba
+    return out
 
 
 def export_glb(path, objects, attributes=False):
