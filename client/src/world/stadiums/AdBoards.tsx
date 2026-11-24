@@ -1,0 +1,132 @@
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, type RefObject } from 'react';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshBasicMaterial, Vector2, Vector3 } from 'three';
+import type { MatchDefinition } from '../../../../shared/match';
+import type { Player, Pose } from '../../../../shared/protocol';
+import type { StadiumField } from '../../../../shared/stadiums';
+import { AD_BOARD, adBoardModules, adFrame } from './adBoardLayout';
+import { AD_CREATIVES, AD_TILE, adRowHeight, createAdAtlas } from './adCreatives';
+
+const MAX_PEOPLE = 24;
+const HOUSING = new Color('#14181e');
+
+/** All modules in one mesh: an LED face in front of a dark housing (back, top and ends). */
+function buildBoards(field: StadiumField) {
+  const positions: number[] = [], colors: number[] = [], uvs: number[] = [], faces: number[] = [], lengths: number[] = [];
+  const { base, height, depth, tilt } = AD_BOARD;
+  const up = Math.cos(tilt), lean = Math.sin(tilt);
+  for (const module of adBoardModules(field)) {
+    const normal = new Vector3(Math.sin(module.yaw), 0, Math.cos(module.yaw));
+    const along = new Vector3(Math.cos(module.yaw), 0, -Math.sin(module.yaw));
+    // a: along the board from its centre; b: up the leaning face; c: back into the housing.
+    const point = (a: number, b: number, c: number) => new Vector3(module.x, base, module.z)
+      .addScaledVector(along, a).addScaledVector(normal, -b * lean - c).setY(base + b * up);
+    function quad(corners: Vector3[], face: number, uv: number[][] = [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      for (const index of [0, 1, 2, 0, 2, 3]) {
+        const p = corners[index];
+        positions.push(p.x, p.y, p.z);
+        const color = face ? [1, 1, 1] : [HOUSING.r, HOUSING.g, HOUSING.b];
+        colors.push(...color);
+        uvs.push(...uv[index]); faces.push(face); lengths.push(module.length);
+      }
+    }
+    const half = module.length / 2;
+    const box = (a0: number, a1: number, b0: number, b1: number, c: number) =>
+      [point(a0, b0, c), point(a1, b0, c), point(a1, b1, c), point(a0, b1, c)];
+    quad(box(-half, half, 0, height, 0), 0);
+    // The LED face sits 5 mm proud of the housing front so the two never flicker.
+    quad(box(-half + 0.04, half - 0.04, 0.09, height - 0.05, -0.005), 1);
+    quad(box(-half, half, 0, height, depth), 0);
+    quad([point(-half, height, 0), point(half, height, 0), point(half, height, depth), point(-half, height, depth)], 0);
+    for (const end of [-half, half]) quad([point(end, 0, 0), point(end, 0, depth), point(end, height, depth), point(end, height, 0)], 0);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
+  geometry.setAttribute('adUv', new BufferAttribute(new Float32Array(uvs), 2));
+  geometry.setAttribute('adFace', new BufferAttribute(new Float32Array(faces), 1));
+  geometry.setAttribute('adLength', new BufferAttribute(new Float32Array(lengths), 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function createBoardMaterial(atlas: ReturnType<typeof createAdAtlas>) {
+  const uniforms = {
+    adAtlas: { value: atlas.texture }, adRows: { value: atlas.rows },
+    adCurrent: { value: 0 }, adNext: { value: 0 }, adProgress: { value: 1 },
+    adPeople: { value: Array.from({ length: MAX_PEOPLE }, () => new Vector2(1e5, 1e5)) }, adPeopleCount: { value: 0 },
+  };
+  const material = new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide });
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec2 adUv; attribute float adFace; attribute float adLength;
+varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying vec3 vAdWorld;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vAdUv = adUv; vAdFace = adFace; vAdLength = adLength; vAdWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform sampler2D adAtlas; uniform float adRows, adCurrent, adNext, adProgress;
+uniform vec2 adPeople[${MAX_PEOPLE}]; uniform int adPeopleCount;
+varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying vec3 vAdWorld;
+float adBayer(vec2 pixel) {
+  const float matrix[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  ivec2 cell = ivec2(mod(pixel, 4.0));
+  return (matrix[cell.x + cell.y * 4] + 0.5) / 16.0;
+}
+vec3 adTile(float row, vec2 uv) {
+  float fromTop = row * ${adRowHeight.toFixed(1)} + ${AD_TILE.pad.toFixed(1)} + (1.0 - uv.y) * ${AD_TILE.height.toFixed(1)};
+  return texture(adAtlas, vec2(uv.x, 1.0 - fromTop / (adRows * ${adRowHeight.toFixed(1)}))).rgb;
+}`)
+      // People walk through the boards: a dithered gap opens around each of them.
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+for (int i = 0; i < ${MAX_PEOPLE}; i++) {
+  if (i >= adPeopleCount) break;
+  float keep = smoothstep(0.34, 0.52, distance(vAdWorld.xz, adPeople[i]));
+  if (keep < 1.0 && keep <= adBayer(gl_FragCoord.xy)) discard;
+}`)
+      // Both rows and the dot grid are sampled outside any branch, so mipmap derivatives stay valid.
+      .replace('#include <color_fragment>', `#include <color_fragment>
+// The current advert slides down as the next one drops in from above.
+float shifted = vAdUv.y + adProgress;
+vec3 current = adTile(adCurrent, vec2(vAdUv.x, min(shifted, 1.0)));
+vec3 next = adTile(adNext, vec2(vAdUv.x, max(shifted - 1.0, 0.0)));
+vec3 led = mix(current, next, step(1.0, shifted));
+// A fine LED dot grid that fades out with distance, before it can shimmer.
+float columns = vAdUv.x * vAdLength * 36.0;
+vec2 cell = fract(vec2(columns, vAdUv.y * 26.0));
+float dots = mix(0.74 + 0.4 * smoothstep(0.5, 0.18, length(cell - 0.5)), 1.0, smoothstep(0.3, 0.9, fwidth(columns)));
+if (vAdFace > 0.5) diffuseColor.rgb = led * dots * 1.08;`);
+  };
+  material.customProgramCacheKey = () => 'sportverse-ad-boards';
+  return { material, uniforms };
+}
+
+export default function AdBoards({ field, match, video, players, selfId, pose, serverNow }: {
+  field: StadiumField; match: MatchDefinition; video: HTMLVideoElement | null;
+  players: readonly Player[]; selfId: string | null; pose: RefObject<Pose>; serverNow: () => number;
+}) {
+  const geometry = useMemo(() => buildBoards(field), [field]);
+  const atlas = useMemo(() => createAdAtlas(match), [match]);
+  const board = useMemo(() => createBoardMaterial(atlas), [atlas]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => () => { atlas.texture.dispose(); board.material.dispose(); }, [atlas, board]);
+  useFrame(() => {
+    const { uniforms } = board;
+    const playing = video && !video.paused && video.readyState >= 2;
+    const frame = adFrame(serverNow(), playing ? video.currentTime : null, match, AD_CREATIVES.length);
+    uniforms.adCurrent.value = frame.current; uniforms.adNext.value = frame.next; uniforms.adProgress.value = frame.progress;
+    // Your own avatar uses the predicted local pose; everyone else uses the latest server pose.
+    let count = 0;
+    const people = uniforms.adPeople.value;
+    if (selfId && pose.current) people[count++].set(pose.current.x, pose.current.z);
+    for (const player of players) {
+      if (count >= MAX_PEOPLE) break;
+      if (player.id !== selfId) people[count++].set(player.x, player.z);
+    }
+    uniforms.adPeopleCount.value = count;
+  });
+  return <mesh name="pitch-ad-boards" geometry={geometry} material={board.material} raycast={() => undefined}
+    userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true }}/>;
+}
