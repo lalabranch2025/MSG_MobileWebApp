@@ -55,7 +55,13 @@ export interface WatchRoom {
   phase?: MatchdayPhase;
   phaseChangedAt?: number;
   ritualAt?: number;
+  /** Paired rooms for going to the pub and back: a stadium room's pub, a pub room's stadium. */
+  pubRoomId?: string;
+  stadiumRoomId?: string;
 }
+
+/** Where a guest can move the party: the paired pub room, or back to the stadium room. */
+export type TravelTarget = 'pub' | 'stadium';
 
 export interface PublicRoomSummary extends WatchRoom {
   participantCount: number;
@@ -117,6 +123,8 @@ export interface ClientToServerEvents {
   dartsThrow: () => void;
   dartsLeave: () => void;
   scarfHang: (clubId: string) => void;
+  /** Move to the paired room, keeping the participant ID (see docs/VENUE-LINK.md). */
+  travel: (to: TravelTarget) => void;
   voiceSet: (enabled: boolean, ack: (accepted: boolean) => void) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;
 }
@@ -135,6 +143,8 @@ export interface ServerToClientEvents {
   tables: (orders: TableOrder[]) => void;
   /** The pub's rounds, quiz, darts and scarves, sent on join and whenever they change. */
   pub: (state: PubState) => void;
+  /** Someone in this room has gone to the paired room; the others may follow. */
+  travelled: (traveller: { participantId: string; nickname: string }, to: TravelTarget) => void;
   voicePeer: (peer: VoicePeer) => void;
   voicePeerLeft: (pairId: string) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;

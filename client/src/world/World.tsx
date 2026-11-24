@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { TableOrder } from '../../../shared/venueOrders';
 import type { PubState } from '../../../shared/pubGames';
-import { Component, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NoToneMapping } from 'three';
 import { type Seat } from '../../../shared/seats';
 import type { BallSnapshot, ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
@@ -22,6 +22,9 @@ import { MatchdayPlaces } from './MatchdayPlaces';
 import type { Destination } from '../matchday/MatchdayHub';
 import { fanKitForStadium } from '../../../shared/matchday';
 import AdBoards from './stadiums/AdBoards';
+
+// The pub's front in a stadium city square; loaded only for stadiums with a city.
+const PubFront = lazy(() => import('./venues/PubFront'));
 
 interface WorldProps {
   stadium: StadiumDefinition;
@@ -54,10 +57,11 @@ interface WorldProps {
   capture?: RefObject<(() => Promise<Blob | null>) | null>;
   tableOrders?: readonly TableOrder[];
   pubState?: PubState | null;
+  roomStartedAt?: number;
 }
 
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
-  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', ritualAt, onInteract, destination, capture, tableOrders, pubState }:
+  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', ritualAt, onInteract, destination, capture, tableOrders, pubState, roomStartedAt }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const { gl, scene, camera } = useThree();
@@ -124,10 +128,11 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
     <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
-    <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} />
+    <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} roomStartedAt={roomStartedAt} />
     {stadium.layout.field && <AdBoards field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
     <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer}/>
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
+    {stadium.layout.cityDistrict && <Suspense fallback={null}><PubFront pub={stadium.layout.cityDistrict.pubDoor}/></Suspense>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}

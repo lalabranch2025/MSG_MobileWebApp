@@ -4,27 +4,22 @@ import type { LoungeProps } from '../Lounge';
 import SeatInstances, { type SeatModel } from '../SeatInstances';
 import VenueShell, { HideInCutaway, type VenueColors } from './VenueShell';
 import WallScreens, { type ScreenPlacement } from './WallScreen';
+import SideMatchTV from './SideMatchTV';
+import { getMatch } from '../../../../shared/match';
+import { VENUE_MATCH_IDS } from '../../../../shared/venues';
 import VenueNpcs from './VenueNpcs';
 import PubActivities from './PubActivities';
 import { PUB_CUSTOMERS } from './customers';
 import { buildPubDecor, PUB_COLORS } from './PubGeometry';
 import { buildPubStreet } from './PubStreetGeometry';
+import { canvasTexture, FONT, hangingSign, signBoard } from './pubArt';
 import { PUB } from '../../../../shared/pub';
 import type { Seat } from '../../../../shared/seats';
 import { tableDepth, tableHeight, tableWidth, type VenueTable } from '../../../../shared/venues';
 
 const colors: VenueColors = { floor: '#4a1a1f', wall: '#2c4a3c', ceiling: PUB_COLORS.cream, trim: PUB_COLORS.woodDark, light: '#fff4dc' };
 const noPlayers: never[] = [];
-const FONT = 'Arial, "Malgun Gothic", sans-serif';
 
-function canvasTexture(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = height;
-  paint(canvas.getContext('2d')!);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace; texture.anisotropy = 4;
-  return texture;
-}
 
 // A deep red pub carpet with a gold diamond repeat.
 function carpet() {
@@ -71,30 +66,11 @@ function chalkboard(lines: readonly [string, number, string][], width = 512, hei
   });
 }
 
-function signBoard(text: string, { width = 1024, height = 128, background, color, size = 76 }: { width?: number; height?: number; background: string; color: string; size?: number }) {
-  return canvasTexture(width, height, c => {
-    c.fillStyle = background; c.fillRect(0, 0, width, height);
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `800 ${size}px Georgia, "Times New Roman", ${FONT}`; c.fillStyle = color; c.fillText(text, width / 2, height / 2 + 4, width - 40);
-  });
-}
 
-// The hanging sign: a corner flag on a green field with the name below.
-function hangingSign() {
-  return canvasTexture(256, 288, c => {
-    c.fillStyle = '#1f4a3a'; c.fillRect(0, 0, 256, 288);
-    c.strokeStyle = '#c9a045'; c.lineWidth = 10; c.strokeRect(5, 5, 246, 278);
-    c.fillStyle = '#e9dfc6'; c.fillRect(70, 40, 8, 150);
-    c.fillStyle = '#d9a82b'; c.beginPath(); c.moveTo(78, 42); c.lineTo(178, 72); c.lineTo(78, 102); c.closePath(); c.fill();
-    c.strokeStyle = '#e9dfc6'; c.lineWidth = 4; c.beginPath(); c.arc(78, 190, 60, -Math.PI / 2, 0); c.stroke();
-    c.fillStyle = '#c9a045'; c.textAlign = 'center'; c.font = `700 30px Georgia, ${FONT}`;
-    c.fillText('THE CORNER', 128, 228); c.fillText('FLAG', 128, 262);
-  });
-}
 
 const STYLE_MODEL: Record<NonNullable<VenueTable['style']>, SeatModel> = { chair: 'chair', stool: 'stool', bench: 'bench' };
 
-export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat, players, pubState }: LoungeProps) {
+export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat, players, pubState, serverNow, roomStartedAt }: LoungeProps) {
   const { layout } = stadium;
   const spec = layout.indoor ?? PUB;
   const { room, wall } = spec;
@@ -113,10 +89,11 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
   }, [decor, street, art]);
   const visibleScreens = useMemo<ScreenPlacement[]>(() => [
     { x: layout.board.x, y: layout.board.centerY, z: layout.board.z + 0.02, yaw: 0, width: layout.board.width, height: layout.board.height },
-    ...spec.sideScreens.filter(screen => screen.x < 0).map(screen => ({ ...screen })),
-  ], [layout.board, spec.sideScreens]);
-  // The TV over the fireplace hangs on the east wall, which hides in the cutaway.
-  const wallScreens = useMemo<ScreenPlacement[]>(() => spec.sideScreens.filter(screen => screen.x >= 0).map(screen => ({ ...screen })), [spec.sideScreens]);
+  ], [layout.board]);
+  // A weekend pub: the side TVs show two other demo matches, silent; the big screen keeps the room's.
+  const otherMatches = useMemo(() => VENUE_MATCH_IDS.filter(id => id !== match.id).slice(0, spec.sideScreens.length).map(id => getMatch(id)), [match.id, spec.sideScreens.length]);
+  const sideTVs = spec.sideScreens.map((screen, index) => otherMatches[index] && <SideMatchTV key={screen.x} screen={screen}
+    match={otherMatches[index]} startedAt={roomStartedAt} serverNow={serverNow}/>);
   const tableOf = useCallback((seat: Seat) => spec.tables.find(table => table.id === seat.tableId), [spec.tables]);
   // Seat models by table style; one instanced mesh each (instance order is the seat order within).
   const seatGroups = useMemo(() => (['chair', 'stool', 'bench'] as const).map(style => ({
@@ -168,7 +145,8 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
         <mesh name="pub-hanging-sign" position={[doorLeft - 0.9, 2.7, front + 0.75]} rotation-y={Math.PI / 2}>
           <planeGeometry args={[0.72, 0.81]}/><meshBasicMaterial map={art.hanging} toneMapped={false} side={DoubleSide}/>
         </mesh>
-        <WallScreens screens={wallScreens} video={video} inRoom={inRoom} title={stadium.name} subtitle={`${match.homeKo} vs ${match.awayKo}`}/>
+        {/* The TV over the fireplace hangs on the east wall, which hides in the cutaway. */}
+        {sideTVs.filter((_, index) => spec.sideScreens[index].x >= 0)}
       </HideInCutaway>
       {spec.tables.filter(table => table !== bar).map(table => {
         const width = tableWidth(table), depth = tableDepth(table), height = tableHeight(table);
@@ -193,6 +171,7 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
     {bar && <VenueNpcs seats={layout.seats} seatById={layout.seatById} players={players ?? noPlayers} tables={spec.tables}
       owner={{ x: bar.x - 1.45, z: bar.z, yaw: 0 }} customers={PUB_CUSTOMERS} ownerLabel="바텐더 · NPC" ownerStyle="waistcoat" food="pub"/>}
     <WallScreens screens={visibleScreens} video={video} inRoom={inRoom} title={stadium.name} subtitle={`${match.homeKo} vs ${match.awayKo}`}/>
+    {sideTVs.filter((_, index) => spec.sideScreens[index].x < 0)}
     {previewSeat && <mesh raycast={() => {}} position={[previewSeat.x, previewSeat.y + 0.018, previewSeat.z]} rotation-x={-Math.PI / 2} rotation-z={-previewSeat.yaw}>
       <ringGeometry args={[0.33, 0.39, 4, 1, Math.PI / 4]}/><meshBasicMaterial color="#b3f6fa" toneMapped={false}/>
     </mesh>}

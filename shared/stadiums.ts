@@ -256,7 +256,7 @@ function withCityDistrict(layout: StadiumLayout, district: CityDistrict, tower =
     worldLimits: { ...layout.worldLimits, maxZ: square.z + square.depth / 2 },
     insideGround: (x, z) => layout.insideGround(x, z) || insideCityDistrict(district, x, z),
     obstacles: [...layout.obstacles, ...tunnelWalls, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2],
-      ...[...district.buildings, ...district.barriers].map(solidObstacle)],
+      ...[...district.buildings, ...district.barriers, district.pubDoor].map(solidObstacle)],
   };
   return district.enclosedApproach ? withEntranceBuildings(joined, entranceBuildings(joined, tower)) : joined;
 }

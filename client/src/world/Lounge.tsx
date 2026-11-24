@@ -30,6 +30,8 @@ export interface LoungeProps {
   serverNow?: () => number;
   /** The pub's quiz, darts, rounds and scarves. */
   pubState?: PubState | null;
+  /** When the room's match started (server time), for screens that keep their own video in step. */
+  roomStartedAt?: number;
 }
 
 function Ready({ onReady }: { onReady?: () => void }) {

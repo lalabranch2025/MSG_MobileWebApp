@@ -7,7 +7,7 @@ import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
 import type { ChickenMenu, TableOrder } from '../../shared/venueOrders'
 import type { PubItem, PubState } from '../../shared/pubGames'
 import type {
-  BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
+  BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, TravelTarget, WatchRoom,
 } from '../../shared/protocol'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -71,6 +71,8 @@ export function useLounge() {
   const [tableOrders, setTableOrders] = useState<TableOrder[] | null>(null)
   // The pub's rounds, quiz, darts and scarves; null until the room's first state arrives.
   const [pubState, setPubState] = useState<PubState | null>(null)
+  // Someone from the party went to the paired room (pub or stadium); the guest may follow.
+  const [travelPrompt, setTravelPrompt] = useState<{ nickname: string; to: TravelTarget } | null>(null)
   const voice = useProximityVoice(socket, selfId, players, room?.id ?? null, getStadium(room?.stadiumId).layout)
 
   useEffect(() => {
@@ -154,6 +156,7 @@ export function useLounge() {
     connection.on('players', roster => { if (wanted.current) setPlayers(roster) })
     connection.on('tables', orders => { if (wanted.current) setTableOrders(orders) })
     connection.on('pub', state => { if (wanted.current) setPubState(state) })
+    connection.on('travelled', (traveller, to) => { if (wanted.current) setTravelPrompt({ nickname: traveller.nickname, to }) })
     connection.on('roomUpdated', updated => {
       if (wanted.current?.roomId === updated.id) setRoom(updated)
     })
@@ -165,6 +168,8 @@ export function useLounge() {
     connection.on('joined', (player, key, joinedRoom, serverTime) => {
       if (!wanted.current) return
       if (lastClockSample === -Infinity) clockOffset.current = serverTime - performance.now()
+      // A join into a different room is a move between paired rooms: drop the old room's state.
+      const moved = wanted.current.roomId !== undefined && wanted.current.roomId !== joinedRoom.id
       wanted.current = { nickname: player.nickname, resumeKey: key, roomId: joinedRoom.id }
       persistIntent(wanted.current)
       setRoomUrl(joinedRoom.id)
@@ -175,7 +180,16 @@ export function useLounge() {
       awaitingJoin.current = false
       setSelfId(player.id)
       setNickname(player.nickname)
-      setPlayers(others => [...others.filter(other => other.id !== player.id), player])
+      if (moved) {
+        ball.current = null
+        setPlayers([player])
+        setTableOrders(null)
+        setPubState(null)
+        setMessages([])
+        setTravelPrompt(null)
+        // The local pose jumps to the arrival point, as for any server correction.
+        setCorrection(previous => ({ x: player.x, z: player.z, yaw: player.yaw, sequence: (previous?.sequence ?? 0) + 1 }))
+      } else setPlayers(others => [...others.filter(other => other.id !== player.id), player])
       setJoining(false)
       setError('')
     })
@@ -325,6 +339,7 @@ export function useLounge() {
     dartsLeave: () => pubEmit(s => s.emit('dartsLeave')),
     scarfHang: (clubId: string) => pubEmit(s => s.emit('scarfHang', clubId)),
   }
+  function travel(to: TravelTarget) { if (socket.current?.connected && selfId) { setError(''); setTravelPrompt(null); socket.current.emit('travel', to) } }
   return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
 }

@@ -4,10 +4,11 @@ import { performance } from 'node:perf_hooks';
 import { Server } from 'socket.io';
 import { isWalkable, canStepBetween, groundHeight, MOVE_SPEED, SPRINT_SPEED } from '../../shared/movement.js';
 import { isSeatReachable } from '../../shared/seats.js';
-import { getStadium, STADIUM_BY_ID, type StadiumLayout } from '../../shared/stadiums.js';
+import { getStadium, STADIUM_BY_ID, type StadiumDefinition, type StadiumLayout } from '../../shared/stadiums.js';
+import { nearPubDoor } from '../../shared/cityDistrict.js';
 import {
   JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type JoinRequest, type Player,
-  type Pose, type ServerToClientEvents, type WatchRoom,
+  type Pose, type ServerToClientEvents, type TravelTarget, type WatchRoom,
 } from '../../shared/protocol.js';
 import { createHttpServer } from './http.js';
 import { createIceServers, RoomVoice } from './voice.js';
@@ -185,6 +186,25 @@ export function createLounge(options: LoungeOptions = {}) {
   }, 1000 / 60);
   physicsTimer.unref();
 
+  /** A new room for a stadium or venue; paired rooms copy the match clock of the room they came from. */
+  function createRoom(stadium: StadiumDefinition, info: WatchRoom): RoomState {
+    if (isMatchdayStadium(stadium.id) && !info.visibility) Object.assign(info, { visibility: 'private', mood: 'chat', phase: 'pre', phaseChangedAt: now() });
+    const created: RoomState = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers, player => voiceHeight(player, stadium.layout)), players: new Map(),
+      sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false,
+      football: stadium.layout.field ? new RoomFootball(stadium.layout, now()) : undefined,
+      ballSentAt: 0, ballRevision: -1, ballImportant: -1, orders: new Map(), emptyTables: new Map(),
+      pub: stadium.layout.indoor?.pubGames ? new PubGames(stadium.layout) : undefined };
+    rooms.set(info.id, created);
+    return created;
+  }
+  const liveRoom = (id: string | undefined) => {
+    const found = id ? rooms.get(id) : undefined;
+    return found && found.emptyUntil > now() ? found : undefined;
+  };
+  // The pub's match decides the stadium a party marches to; only stadiums with a city have the pub door.
+  const stadiumForMatch = (matchId: string) => [...STADIUM_BY_ID.values()]
+    .find(stadium => stadium.kind === 'stadium' && stadium.matchId === matchId && stadium.layout.cityDistrict);
+
   io.on('connection', socket => {
     const canJoin = withinRate(4, 3000);
     const canChat = withinRate(3, 1000);
@@ -198,6 +218,8 @@ export function createLounge(options: LoungeOptions = {}) {
     const canChangePhase = withinRate(4, 1000);
     const canOrder = withinRate(ORDER_RATE.count, ORDER_RATE.windowMs);
     const canPub = withinRate(10, 3000);
+    // A refused try (not at the door yet) and the real move fit in one window; a burst does not.
+    const canTravel = withinRate(3, 3000);
     let credit = maxCredit;
     let lastMove = performance.now();
     let lastAcceptedMove = lastMove;
@@ -280,12 +302,7 @@ export function createLounge(options: LoungeOptions = {}) {
         if (isMatchdayStadium(stadium.id)) Object.assign(info, {
           visibility: request.visibility ?? 'private', mood: request.mood ?? 'chat', phase: 'pre', phaseChangedAt: now(),
         });
-        room = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers, player => voiceHeight(player, stadium.layout)), players: new Map(),
-          sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false,
-          football: stadium.layout.field ? new RoomFootball(stadium.layout, now()) : undefined,
-          ballSentAt: 0, ballRevision: -1, ballImportant: -1, orders: new Map(), emptyTables: new Map(),
-          pub: stadium.layout.indoor?.pubGames ? new PubGames(stadium.layout) : undefined };
-        rooms.set(info.id, room);
+        room = createRoom(stadium, info);
       }
       const saved = request.resumeKey ? room.sessions.get(request.resumeKey) : undefined;
       const returning = saved && saved.restoreUntil > now() ? saved.player : undefined;
@@ -313,24 +330,90 @@ export function createLounge(options: LoungeOptions = {}) {
         });
         if (room.pub) player.carry = null;
       }
+      admit(room, player, returning && request.resumeKey ? request.resumeKey : randomUUID());
+      // A guest arriving by invitation after the party moved on is offered to follow it.
+      const paired = liveRoom(room.pub ? room.info.stadiumRoomId : room.info.pubRoomId);
+      const ahead = paired ? [...paired.players.values()][0] : undefined;
+      if (ahead) socket.emit('travelled', { participantId: ahead.participantId, nickname: ahead.nickname }, room.pub ? 'stadium' : 'pub');
+    });
+    // Seat the guest in `target` (a new admission, a resumed session or a move between paired rooms).
+    function admit(target: RoomState, player: Player, key: string) {
+      room = target;
       // Matchday rooms and the pub (its halftime quiz) remember who created the room.
-      if ((isMatchdayStadium(room.info.stadiumId) || room.pub) && !room.info.hostParticipantId) {
-        room.info.hostParticipantId = player.participantId;
+      if ((isMatchdayStadium(target.info.stadiumId) || target.pub) && !target.info.hostParticipantId) {
+        target.info.hostParticipantId = player.participantId;
       }
-      room.players.set(socket.id, player);
-      ownKey = returning && request.resumeKey ? request.resumeKey : randomUUID();
-      room.sessions.set(ownKey, { player, restoreUntil: Infinity });
-      room.emptyUntil = Infinity;
+      target.players.set(socket.id, player);
+      ownKey = key;
+      target.sessions.set(ownKey, { player, restoreUntil: Infinity });
+      target.emptyUntil = Infinity;
       credit = maxCredit;
       lastMove = performance.now();
       lastAcceptedMove = lastMove;
-      void socket.join(room.info.id);
-      socket.emit('joined', player, ownKey, room.info, now());
-      socket.emit('players', [...room.players.values()]);
-      if (room.football) socket.emit('ball', room.football.snapshot(room.info.id, now()));
-      if (room.layout.indoor?.tableOrders) socket.emit('tables', [...room.orders.values()]);
-      if (room.pub) socket.emit('pub', room.pub.state);
-      room.dirty = true;
+      void socket.join(target.info.id);
+      socket.emit('joined', player, ownKey, target.info, now());
+      socket.emit('players', [...target.players.values()]);
+      if (target.football) socket.emit('ball', target.football.snapshot(target.info.id, now()));
+      if (target.layout.indoor?.tableOrders) socket.emit('tables', [...target.orders.values()]);
+      if (target.pub) socket.emit('pub', target.pub.state);
+      target.dirty = true;
+    }
+    /**
+     * Go to the paired pub (from a stadium city's pub door) or march back to the stadium
+     * (from the pub's street). Once someone from the party is in the paired room, the rest
+     * may follow from wherever they are. The participant ID, name and colour carry over.
+     */
+    socket.on('travel', (to: TravelTarget) => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || (to !== 'pub' && to !== 'stadium') || !canTravel()) return;
+      const from = room;
+      const district = from.layout.cityDistrict;
+      const linked = liveRoom(to === 'pub' ? from.info.pubRoomId : from.info.stadiumRoomId);
+      const following = Boolean(linked?.players.size);
+      let destination: StadiumDefinition | undefined;
+      if (to === 'pub') {
+        if (!district) return;
+        if (!following && (player.seatId || !nearPubDoor(district, player.x, player.z))) {
+          notice('도시 광장의 The Corner Flag 문 앞에서 들어갈 수 있어요.'); return;
+        }
+        destination = STADIUM_BY_ID.get('corner-flag');
+      } else {
+        if (!from.pub) return;
+        const indoor = from.layout.indoor!;
+        const outside = player.z > indoor.room.maxZ + indoor.wall;
+        if (!following && (player.seatId || !outside)) { notice('펍 밖 거리로 나가서 경기장으로 행진할 수 있어요.'); return; }
+        destination = stadiumForMatch(from.info.matchId);
+      }
+      if (!destination) return;
+      let target = linked;
+      if (!target) {
+        if (options.maxRooms !== undefined && liveRoomCount() >= options.maxRooms) {
+          notice('지금은 새 관람방을 열 수 없어요. 잠시 후 다시 시도해 주세요.'); return;
+        }
+        // The paired room shows the same match from the same moment, with the same host.
+        target = createRoom(destination, { id: randomUUID(), stadiumId: destination.id, matchId: from.info.matchId,
+          startedAt: from.info.startedAt, hostParticipantId: from.info.hostParticipantId });
+      }
+      if (target.info.visibility === 'public' && target.players.size >= PUBLIC_ROOM_CAPACITY) {
+        notice('그 모임은 6명이 모두 모였어요.'); return;
+      }
+      if (to === 'pub') { from.info.pubRoomId = target.info.id; target.info.stadiumRoomId = from.info.id; }
+      else { from.info.stadiumRoomId = target.info.id; target.info.pubRoomId = from.info.id; }
+      // Arrive standing: inside the pub door, or in front of the city's pub door facing the square.
+      const slot = target.nextSlot++;
+      const door = target.layout.cityDistrict?.pubDoor.door;
+      const arrival = door
+        ? { x: door.x - Math.floor((slot % 8) / 4) * 0.8, z: door.z + ((slot % 4) - 1.5) * 0.8, yaw: door.yaw }
+        : { ...target.layout.spawnPosition(slot), yaw: Math.PI };
+      const moved: Player = { ...player, ...arrival, seatId: null, jumpAt: null, emote: null, emoteAt: 0,
+        carry: target.pub ? player.carry ?? null : undefined };
+      const traveller = { participantId: player.participantId, nickname: player.nickname };
+      leave(false);
+      standingPose = null;
+      io.to(from.info.id).emit('roomUpdated', from.info);
+      io.to(from.info.id).emit('travelled', traveller, to);
+      admit(target, moved, randomUUID());
+      io.to(target.info.id).emit('roomUpdated', target.info);
     });
     socket.on('leave', () => leave(false));
     socket.on('disconnect', () => leave(true));
