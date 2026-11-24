@@ -16,6 +16,9 @@ import type { Activity, Destination } from './matchday/MatchdayHub'
 import type { AtmosphereQuality, StaffRole } from '../../shared/stadiumAtmosphere'
 import { useCrowdAudio } from './matchday/useCrowdAudio'
 import { isMatchdayStadium } from '../../shared/matchday'
+import { TablePanel } from './venue/TablePanel'
+import { tableNotice } from './venue/tableOrders'
+import { useGoalToast } from './venue/useGoalToast'
 
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
@@ -69,6 +72,25 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const micLabel = speaking ? '근거리 음성 끄기' : voice.status === 'requesting' ? '마이크 연결 취소' : '근거리 음성 켜기'
   const self = lounge.players.find(p => p.id === lounge.selfId)
   const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined
+  // Venue tables: the bell panel, notices for this table's party and the goal toast.
+  const venueTable = stadium.kind === 'venue' && seat?.tableId ? stadium.layout.indoor?.tables.find(item => item.id === seat.tableId) : undefined
+  const [tableOpen, setTableOpen] = useState(false)
+  useEffect(() => { if (!venueTable) setTableOpen(false) }, [venueTable])
+  const [partyNotice, setPartyNotice] = useState('')
+  const previousOrders = useRef(lounge.tableOrders)
+  const partyTimer = useRef<number | undefined>(undefined)
+  // Only order changes announce; players and the seat are read as they are at that moment.
+  useEffect(() => {
+    const text = tableNotice(previousOrders.current, lounge.tableOrders, venueTable?.id, lounge.players, self?.participantId)
+    previousOrders.current = lounge.tableOrders
+    if (!text) return
+    setPartyNotice(text)
+    window.clearTimeout(partyTimer.current)
+    partyTimer.current = window.setTimeout(() => setPartyNotice(''), 4000)
+  }, [lounge.tableOrders])
+  useEffect(() => () => window.clearTimeout(partyTimer.current), [])
+  const tableOrdered = Boolean(venueTable && lounge.tableOrders?.some(order => order.tableId === venueTable.id))
+  const toasting = useGoalToast(video, match, tableOrdered)
   const [worldNotice, setWorldNotice] = useState('')
   useEffect(() => {
     setWorldNotice(lounge.error)
@@ -224,7 +246,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
             locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}
             atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} ritualAt={lounge.room?.ritualAt}
-            onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture}/>}
+            onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture} tableOrders={lounge.tableOrders ?? undefined}/>}
         </Suspense>
       </div>
       <video ref={setVideo} className="broadcast-video" playsInline preload="metadata" disablePictureInPicture
@@ -252,7 +274,12 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
           <kbd aria-hidden="true">E</kbd><span>{seat ? '일어서기' : '앉기'}{nearbySeat && <small>{nearbySeat.label.replace(' 응원석', '')}</small>}</span>
         </button>
         {seat && !overview && <button type="button" className="glass-button" onClick={() => setBoardLookRequest(n => n + 1)}>전광판 바라보기</button>}
+        {venueTable && <button type="button" className="glass-button" aria-expanded={tableOpen} onClick={() => setTableOpen(open => !open)}>주문</button>}
       </div>}
+      {joined && !watching && !chat && venueTable && tableOpen && <TablePanel lounge={lounge} table={venueTable} onClose={() => setTableOpen(false)}/>}
+      {joined && !watching && partyNotice && <span className="table-notice" role="status">{partyNotice}</span>}
+      {joined && toasting && <span className="goal-toast" role="status">골! 짠</span>}
+      {joined && !watching && !chat && !seat && stadium.kind === 'venue' && venueLabel === '카운터 앞' && <span className="venue-hint">주문은 테이블에 앉아 벨로 해 주세요</span>}
       {joined && !watching && !chat && worldNotice && <span className="world-notice" role="alert">{worldNotice}</span>}
       {active && (playback.blocked || playback.failed) && <div className="playback-prompt">
         {playback.failed && <span role="alert">경기 영상을 불러오지 못했어요.</span>}

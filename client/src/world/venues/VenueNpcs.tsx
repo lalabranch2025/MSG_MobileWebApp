@@ -24,21 +24,27 @@ function nameTag(text: string) {
  * They are scenery only: no raycasts, no player entries and no chair reservations.
  * Customers' chicken and cola sit on their tables and leave with them.
  */
-export default function VenueNpcs({ seats, seatById, players, tables, owner }: {
+export default function VenueNpcs({ seats, seatById, players, tables, owner, reservedTables, cheering = false }: {
   seats: readonly Seat[]; seatById: ReadonlyMap<string, Seat>; players: readonly Player[];
   tables: readonly { id: string; x: number; z: number }[]; owner: { x: number; z: number; yaw: number };
+  /** Tables with a fans' order; customers stay away while the food is there. */
+  reservedTables?: ReadonlySet<string>;
+  /** Customers raise their arms while the video shows the goal. */
+  cheering?: boolean;
 }) {
-  const geometries = useMemo(() => CUSTOMER_SHIRTS.map(shirt => createFanGeometry(true, shirt)), []);
+  // Both poses are built once; a goal only swaps which one each customer uses.
+  const poses = useMemo(() => [false, true].map(raised => CUSTOMER_SHIRTS.map(shirt => createFanGeometry(true, shirt, raised))), []);
+  const geometries = poses[cheering ? 1 : 0];
   const ownerGeometry = useMemo(() => createFanGeometry(false, '#efece4'), []);
   const material = useMemo(() => new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), []);
   const tag = useMemo(() => nameTag('사장님 · NPC'), []);
   useEffect(() => () => {
-    geometries.forEach(geometry => geometry.dispose()); ownerGeometry.dispose(); material.dispose(); tag.dispose();
-  }, [geometries, ownerGeometry, material, tag]);
+    poses.flat().forEach(geometry => geometry.dispose()); ownerGeometry.dispose(); material.dispose(); tag.dispose();
+  }, [poses, ownerGeometry, material, tag]);
   const spots = useMemo(() => customerSpots(seats, CHICKEN_SHOP_CUSTOMERS), [seats]);
-  const visible = useMemo(() => visibleCustomers(spots, players, seatById), [spots, players, seatById]);
+  const visible = useMemo(() => visibleCustomers(spots, players, seatById, 1.0, reservedTables), [spots, players, seatById, reservedTables]);
   const servedTables = useMemo(() => tables.filter(table => visible.some(spot => spot.tableId === table.id)), [tables, visible]);
-  return <group name="venue-npcs" userData={{ virtual: true, reservesSeats: false, customers: visible.length }}>
+  return <group name="venue-npcs" userData={{ virtual: true, reservesSeats: false, customers: visible.length, cheering }}>
     {visible.map(spot => {
       const seat = seatById.get(spot.seatId)!;
       return <mesh key={spot.seatId} name="venue-customer" geometry={geometries[CUSTOMER_SHIRTS.indexOf(spot.shirt as typeof CUSTOMER_SHIRTS[number])]}

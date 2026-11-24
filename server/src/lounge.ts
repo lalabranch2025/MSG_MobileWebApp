@@ -14,6 +14,7 @@ import { createIceServers, RoomVoice } from './voice.js';
 import { selectableMatchIds } from '../../shared/venues.js';
 import { voiceHeight } from '../../shared/voice.js';
 import { RoomFootball } from '../../shared/football.js';
+import { CHICKEN_MENUS, ORDER_RATE, ORDER_RETENTION_MS, type TableOrder } from '../../shared/venueOrders.js';
 import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
   ROOM_VISIBILITIES, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
 
@@ -80,6 +81,14 @@ interface RoomState {
   ballSentAt: number;
   ballRevision: number;
   ballImportant: number;
+  /** Venue table orders by table ID, and when each ordered table last became empty. */
+  orders: Map<string, TableOrder>;
+  emptyTables: Map<string, number>;
+}
+
+/** Players sitting at a venue table right now: the table's party. */
+function tableParty(room: RoomState, tableId: string) {
+  return [...room.players.values()].filter(player => player.seatId && room.layout.seatById.get(player.seatId)?.tableId === tableId);
 }
 
 function terraceSpawn(room: RoomState, slot: number) {
@@ -119,6 +128,15 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       for (const p of room.players.values()) {
         if (p.emote && time - p.emoteAt >= 3000) { p.emote = null; room.dirty = true; }
       }
+      // An ordered table keeps its food while anyone sits there, and for a while after it empties.
+      let ordersChanged = false;
+      for (const tableId of room.orders.keys()) {
+        if (tableParty(room, tableId).length) { room.emptyTables.delete(tableId); continue; }
+        const since = room.emptyTables.get(tableId);
+        if (since === undefined) room.emptyTables.set(tableId, time);
+        else if (time - since >= ORDER_RETENTION_MS) { room.orders.delete(tableId); room.emptyTables.delete(tableId); ordersChanged = true; }
+      }
+      if (ordersChanged) io.to(id).emit('tables', [...room.orders.values()]);
       if (room.dirty) {
         io.to(id).emit('players', [...room.players.values()]);
         room.dirty = false;
@@ -158,6 +176,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     const canSignal = withinRate(256, 1000);
     const canMatchday = withinRate(12, 3000);
     const canChangePhase = withinRate(4, 1000);
+    const canOrder = withinRate(ORDER_RATE.count, ORDER_RATE.windowMs);
     let credit = maxCredit;
     let lastMove = performance.now();
     let lastAcceptedMove = lastMove;
@@ -230,7 +249,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         room = { info, layout: stadium.layout, voice: new RoomVoice(io, iceServers, player => voiceHeight(player, stadium.layout)), players: new Map(),
           sessions: new Map(), nextSlot: 0, emptyUntil: Infinity, dirty: false,
           football: stadium.layout.field ? new RoomFootball(stadium.layout, now()) : undefined,
-          ballSentAt: 0, ballRevision: -1, ballImportant: -1 };
+          ballSentAt: 0, ballRevision: -1, ballImportant: -1, orders: new Map(), emptyTables: new Map() };
         rooms.set(info.id, room);
       }
       const saved = request.resumeKey ? room.sessions.get(request.resumeKey) : undefined;
@@ -272,6 +291,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       socket.emit('joined', player, ownKey, room.info, now());
       socket.emit('players', [...room.players.values()]);
       if (room.football) socket.emit('ball', room.football.snapshot(room.info.id, now()));
+      if (room.layout.indoor) socket.emit('tables', [...room.orders.values()]);
       room.dirty = true;
     });
     socket.on('leave', () => leave(false));
@@ -413,6 +433,39 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       if (room.info.ritualAt !== undefined && at - room.info.ritualAt < RITUAL_DURATION_MS) return;
       room.info.ritualAt = at;
       io.to(room.info.id).emit('roomUpdated', room.info);
+    });
+    // The table of the chair this guest sits on, for venue orders; undefined elsewhere.
+    const orderingTable = (player: Player) => {
+      if (!room?.layout.indoor) return undefined;
+      const tableId = player.seatId ? room.layout.seatById.get(player.seatId)?.tableId : undefined;
+      if (!tableId) notice('테이블 의자에 앉아 벨을 눌러 주문해 주세요.');
+      return tableId;
+    };
+    socket.on('tableOrder', menu => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !room.layout.indoor || !canOrder()) return;
+      const tableId = orderingTable(player);
+      if (!tableId) return;
+      if (!CHICKEN_MENUS.includes(menu)) { notice('메뉴판에서 다시 골라 주세요.'); return; }
+      const current = room.orders.get(tableId);
+      if (current?.menu === menu) return;
+      // A new menu replaces the table's order; mock delivery orders were for the old menu.
+      room.orders.set(tableId, { tableId, menu, orderedBy: player.participantId, orderedAt: now(), eats: [] });
+      room.emptyTables.delete(tableId);
+      io.to(room.info.id).emit('tables', [...room.orders.values()]);
+    });
+    socket.on('eatsOrder', () => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !room.layout.indoor || !canOrder()) return;
+      const tableId = orderingTable(player);
+      if (!tableId) return;
+      const order = room.orders.get(tableId);
+      if (!order) { notice('먼저 테이블 벨로 메뉴를 정해 주세요.'); return; }
+      if (order.eats.some(entry => entry.participantId === player.participantId)) { notice('이미 같은 메뉴를 시켰어요. (모의 주문)'); return; }
+      const chairs = room.layout.seats.filter(seat => seat.tableId === tableId).length;
+      if (order.eats.length >= chairs) return;
+      order.eats.push({ participantId: player.participantId, at: now() });
+      io.to(room.info.id).emit('tables', [...room.orders.values()]);
     });
     socket.on('matchdayPhase', phase => {
       const player = room?.players.get(socket.id);

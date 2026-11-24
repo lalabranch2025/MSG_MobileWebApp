@@ -4,6 +4,7 @@ import { useProximityVoice } from './useProximityVoice'
 import { getStadium } from '../../shared/stadiums'
 import { VENUE_MATCH_IDS } from '../../shared/venues'
 import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
+import type { ChickenMenu, TableOrder } from '../../shared/venueOrders'
 import type {
   BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
@@ -65,6 +66,8 @@ export function useLounge() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [error, setError] = useState('')
   const [correction, setCorrection] = useState<(Pose & { sequence: number }) | null>(null)
+  // Venue table orders; null until the room's first list arrives, so screens never announce old orders.
+  const [tableOrders, setTableOrders] = useState<TableOrder[] | null>(null)
   const voice = useProximityVoice(socket, selfId, players, room?.id ?? null, getStadium(room?.stadiumId).layout)
 
   useEffect(() => {
@@ -136,6 +139,7 @@ export function useLounge() {
       setStatus('offline')
       setSelfId(null)
       setPlayers([])
+      setTableOrders(null)
       setJoining(false)
       setCorrection(null)
       awaitingJoin.current = false
@@ -144,6 +148,7 @@ export function useLounge() {
     connection.on('connect_error', offline)
     connection.io.on('reconnect_attempt', () => setStatus('connecting'))
     connection.on('players', roster => { if (wanted.current) setPlayers(roster) })
+    connection.on('tables', orders => { if (wanted.current) setTableOrders(orders) })
     connection.on('roomUpdated', updated => {
       if (wanted.current?.roomId === updated.id) setRoom(updated)
     })
@@ -190,6 +195,7 @@ export function useLounge() {
       setSelfId(null)
       setNickname(null)
       setPlayers([])
+      setTableOrders(null)
       setMessages([])
       setJoining(false)
       setError('초대방이 만료되었거나 링크가 올바르지 않습니다. 새 방을 열어 주세요.')
@@ -247,6 +253,7 @@ export function useLounge() {
     setNickname(null)
     setJoining(false)
     setPlayers([])
+    setTableOrders(null)
     setMessages([])
     setError('')
     setCorrection(null)
@@ -297,6 +304,8 @@ export function useLounge() {
   function snackGive(target: string) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target) } }
   function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual') } }
   function setPhase(phase: MatchdayPhase) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase) } }
+  function tableOrder(menu: ChickenMenu) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('tableOrder', menu) } }
+  function eatsOrder() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('eatsOrder') } }
   return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder }
 }

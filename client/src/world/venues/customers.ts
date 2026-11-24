@@ -24,10 +24,11 @@ export function customerSpots(seats: readonly Seat[], plan: Readonly<Record<stri
 /**
  * A table where any real fan sits loses all its customers, so friends never share
  * a table with strangers; a standing fan beside a chair hides only that customer.
+ * A table with a fans' order (`reservedTables`) stays theirs while the food is there.
  */
 export function visibleCustomers(spots: readonly CustomerSpot[], players: readonly Player[],
-  seatById: ReadonlyMap<string, Seat>, clearance = 1.0): CustomerSpot[] {
-  const takenTables = new Set<string>();
+  seatById: ReadonlyMap<string, Seat>, clearance = 1.0, reservedTables: ReadonlySet<string> = new Set()): CustomerSpot[] {
+  const takenTables = new Set<string>(reservedTables);
   for (const player of players) {
     const tableId = player.seatId ? seatById.get(player.seatId)?.tableId : undefined;
     if (tableId) takenTables.add(tableId);

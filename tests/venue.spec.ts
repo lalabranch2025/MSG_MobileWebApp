@@ -193,6 +193,76 @@ test('치킨집: 열린 문으로 골목에 나가 간판을 보고 야장 테�
   expect(errors).toEqual([])
 })
 
+// Walk down the door aisle in first person and click the nearest free chair of a table.
+async function sitAtTable(page: Page, actor: ReturnType<Page['locator']>, tableId: string, taken: string[] = []) {
+  await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+  await walkToPoint(page, actor, { x: layout.indoor!.door.x, z: -2 })
+  const here = await actorPosition(actor)
+  const seat = layout.seats.filter(chair => chair.tableId === tableId && !taken.includes(chair.id))
+    .sort((a, b) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(b.x - here.x, b.z - here.z))[0]
+  await lookAt(page, { x: seat.x, y: seat.y + 0.2, z: seat.z })
+  const target = await chairOnScreen(page, seat)
+  await page.mouse.click(target.x, target.y)
+  await expect(actor).toHaveAttribute('data-seat-id', seat.id)
+  await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).click()
+  return seat
+}
+
+test('치킨집: 같은 테이블 일행이 벨로 주문하고 쿠팡이츠 모의 주문으로 오토바이가 출발하며 골 순간 짠을 한다', async ({ page, browser, baseURL }) => {
+  test.setTimeout(200_000)
+  const other = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+  const errors: string[] = []
+  try {
+    const friendPage = await other.newPage()
+    for (const tab of [page, friendPage]) tab.on('pageerror', error => errors.push(error.message))
+    const host = await enter(page, '치킨집팬')
+    const friend = await enter(friendPage, '같이먹기', page.url())
+    const first = await sitAtTable(page, host, 't5')
+    await sitAtTable(friendPage, friend, 't5', [first.id])
+    // Seated at a table, both get the bell; nobody standing has one.
+    await expect(page.getByRole('button', { name: '주문', exact: true })).toBeVisible()
+
+    // The host rings the bell for 양념; the friend at the same table is told and sees the same order.
+    await page.getByRole('button', { name: '주문', exact: true }).click()
+    const panel = page.getByRole('region', { name: '5번 테이블 주문' })
+    await expect(panel.getByTestId('table-order-status')).toHaveText('아직 주문 전이에요.')
+    await panel.getByRole('button', { name: /^양념/ }).click()
+    await expect(panel.getByTestId('table-order-status')).toHaveText('우리 테이블: 양념 · 내가 주문')
+    await expect(friendPage.locator('.table-notice')).toHaveText('치킨집팬님이 양념을 시켰어요')
+    await friendPage.getByRole('button', { name: '주문', exact: true }).click()
+    const friendPanel = friendPage.getByRole('region', { name: '5번 테이블 주문' })
+    await expect(friendPanel.getByTestId('table-order-status')).toHaveText('우리 테이블: 양념 · 치킨집팬님이 주문')
+    await expect(friendPanel.getByRole('button', { name: /^양념/ })).toHaveAttribute('aria-pressed', 'true')
+
+    // The friend mock-orders the same menu to home: the host sees it, and a scooter leaves the alley.
+    await friendPanel.getByRole('button', { name: '나도 양념 시키기 (모의)' }).click()
+    await expect(friendPanel.getByRole('button', { name: '같은 메뉴를 시켰어요' })).toBeDisabled()
+    await expect(page.locator('.table-notice')).toHaveText('같이먹기님이 쿠팡이츠로 같은 메뉴를 시켰어요 (모의)')
+    await expect(panel.getByRole('listitem').filter({ hasText: '같이먹기' })).toHaveAttribute('data-ordered', 'true')
+    await expect(panel.getByRole('listitem').filter({ hasText: '치킨집팬' })).toHaveAttribute('data-ordered', 'false')
+    await page.getByRole('button', { name: '주문 창 닫기' }).click()
+    await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
+    await expect(page.locator('canvas')).toHaveAttribute('data-camera-mode', 'overview')
+    await page.waitForTimeout(1800)
+    await screenshot(page, 'order-scooter-leaving.png')
+    // Look down at the table in first person: the 양념 box, bottles and two glasses.
+    await page.getByRole('button', { name: '카메라 시점 전환', exact: true }).click()
+    await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+    const t5 = layout.indoor!.tables.find(table => table.id === 't5')!
+    await lookAt(page, { x: t5.x, y: 0.75, z: t5.z })
+    await screenshot(page, 'order-table-food.png')
+
+    // When the demo video really reaches the goal, the ordered table toasts.
+    const toast = page.locator('.goal-toast')
+    await expect(toast).toHaveText('골! 짠', { timeout: 75_000 })
+    await expect(friendPage.locator('.goal-toast')).toHaveText('골! 짠')
+    await page.waitForTimeout(700)
+    await screenshot(page, 'order-goal-toast.png')
+    await expect(toast).toBeHidden({ timeout: 6_000 })
+    expect(errors).toEqual([])
+  } finally { await other.close() }
+})
+
 test('치킨집: 390px 화면에서 장소와 경기를 고르고 터치 스틱으로 메인 화면 앞까지 걷는다', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 })
   const errors: string[] = []

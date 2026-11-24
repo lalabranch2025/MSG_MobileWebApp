@@ -35,6 +35,12 @@ describe('chicken shop customers', () => {
     expect(visible).toHaveLength(4);
   });
 
+  it('keeps customers away from a table whose fans stood up but left their order', () => {
+    const visible = visibleCustomers(spots, [], layout.seatById, 1.0, new Set(['t4']));
+    expect(visible.some(spot => spot.tableId === 't4')).toBe(false);
+    expect(visible).toHaveLength(7 - CHICKEN_SHOP_CUSTOMERS.t4.length);
+  });
+
   it('hides only the customer beside a standing fan', () => {
     const target = layout.seatById.get(spots.find(spot => spot.tableId === 't6')!.seatId)!;
     const visible = visibleCustomers(spots, [player('a', target.x + 0.5, target.z + 0.5)], layout.seatById);

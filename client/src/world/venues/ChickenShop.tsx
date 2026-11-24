@@ -1,17 +1,48 @@
-import { useCallback, useEffect, useMemo } from 'react';
-import { CanvasTexture, DoubleSide, SRGBColorSpace } from 'three';
+import { useFrame } from '@react-three/fiber';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CanvasTexture, DoubleSide, Group, SRGBColorSpace } from 'three';
 import type { LoungeProps } from '../Lounge';
 import SeatInstances from '../SeatInstances';
 import VenueShell, { HideInCutaway, type VenueColors } from './VenueShell';
 import WallScreens, { type ScreenPlacement } from './WallScreen';
 import VenueNpcs from './VenueNpcs';
 import { buildChickenShopDecor, CHICKEN_SHOP_COLORS } from './ChickenShopGeometry';
-import { buildChickenAlley } from './ChickenAlleyGeometry';
+import { buildChickenAlley, buildScooter } from './ChickenAlleyGeometry';
+import TableFood from './TableFood';
 import { CHICKEN_SHOP } from '../../../../shared/chickenShop';
-import { TABLE_HEIGHT, tableWidth } from '../../../../shared/venues';
+import { TABLE_HEIGHT, tableWidth, type VenueFurniture } from '../../../../shared/venues';
+import { scooterDepartures, scooterPose, type TableOrder } from '../../../../shared/venueOrders';
 
 const colors: VenueColors = { floor: '#a99475', wall: CHICKEN_SHOP_COLORS.cream, ceiling: '#ece7dc', trim: CHICKEN_SHOP_COLORS.woodDark, light: '#fffaf0' };
 const noPlayers: never[] = [];
+const noOrders: readonly TableOrder[] = [];
+
+/**
+ * The alley's delivery scooters. Each mock Coupang Eats order sends the next one riding
+ * off along the lane (shared SCOOTER_RIDE, timed by the room clock); it is back later.
+ */
+function Scooters({ spots, orders, serverNow }: { spots: readonly VenueFurniture[]; orders: readonly TableOrder[]; serverNow?: () => number }) {
+  const model = useMemo(buildScooter, []);
+  useEffect(() => () => { model.solid.dispose(); model.glow.dispose(); }, [model]);
+  const departures = useMemo(() => scooterDepartures(orders, spots.length), [orders, spots.length]);
+  const groups = useRef<(Group | null)[]>([]);
+  useFrame(() => {
+    spots.forEach((spot, index) => {
+      const group = groups.current[index], at = departures[index];
+      if (!group) return;
+      const pose = scooterPose(spot, at === undefined || !serverNow ? -1 : (serverNow() - at) / 1000);
+      group.position.set(pose.x, 0, pose.z); group.rotation.y = pose.rotation; group.visible = pose.visible;
+      group.userData.riding = pose.riding;
+    });
+  });
+  return <group name="chicken-alley-scooters">
+    {spots.map((spot, index) => <group key={spot.id} name={`chicken-alley-${spot.id}`} position={[spot.x, 0, spot.z]}
+      ref={group => { groups.current[index] = group; }}>
+      <mesh geometry={model.solid}><meshStandardMaterial vertexColors roughness={0.7}/></mesh>
+      <mesh geometry={model.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+    </group>)}
+  </group>;
+}
 
 function canvasTexture(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -95,7 +126,7 @@ function signBoard(text: string, { width = 1024, height = 128, background, color
   });
 }
 
-export default function ChickenShop({ stadium, match, video, inRoom, onSit, previewSeat, players }: LoungeProps) {
+export default function ChickenShop({ stadium, match, video, inRoom, onSit, previewSeat, players, tableOrders, serverNow }: LoungeProps) {
   const { layout } = stadium;
   const spec = layout.indoor ?? CHICKEN_SHOP;
   const decor = useMemo(() => buildChickenShopDecor(spec), [spec]);
@@ -122,6 +153,11 @@ export default function ChickenShop({ stadium, match, video, inRoom, onSit, prev
   const counter = spec.furniture.find(item => item.id === 'counter')!;
   const part = (id: string) => spec.furniture.find(item => item.id === id);
   const store = part('store'), laundry = part('laundry'), pole = part('pole');
+  const scooters = useMemo(() => spec.furniture.filter(item => item.id.startsWith('bike-')), [spec.furniture]);
+  const orders = tableOrders ?? noOrders;
+  const reservedTables = useMemo(() => new Set(orders.map(order => order.tableId)), [orders]);
+  // Customer NPCs cheer with the fans' toast; the toast itself follows real video playback.
+  const [cheering, setCheering] = useState(false);
   const front = room.maxZ + spec.wall;
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, venue: true }}>
     {/* Warm interior light; the stadium sky lights stay for the shared scene. */}
@@ -195,7 +231,10 @@ export default function ChickenShop({ stadium, match, video, inRoom, onSit, prev
     </group>
     <SeatInstances seats={layout.seats} colorAt={seatColor} onSit={onSit} name="venue-seats"/>
     <VenueNpcs seats={layout.seats} seatById={layout.seatById} players={players ?? noPlayers} tables={spec.tables}
-      owner={{ x: counter.x - 0.15, z: counter.z + 0.6, yaw: -Math.PI / 2 }}/>
+      owner={{ x: counter.x - 0.15, z: counter.z + 0.6, yaw: -Math.PI / 2 }} reservedTables={reservedTables} cheering={cheering}/>
+    <TableFood tables={spec.tables} orders={orders} players={players ?? noPlayers} seatById={layout.seatById}
+      video={video} match={match} onToast={setCheering}/>
+    {alley && <Scooters spots={scooters} orders={orders} serverNow={serverNow}/>}
     <WallScreens screens={screens} video={video} inRoom={inRoom} title={stadium.name} subtitle={`${match.homeKo} vs ${match.awayKo}`}/>
     {previewSeat && <mesh raycast={() => {}} position={[previewSeat.x, previewSeat.y + 0.018, previewSeat.z]} rotation-x={-Math.PI / 2} rotation-z={-previewSeat.yaw}>
       <ringGeometry args={[0.33, 0.39, 4, 1, Math.PI / 4]}/><meshBasicMaterial color="#b3f6fa" toneMapped={false}/>

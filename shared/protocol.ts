@@ -1,5 +1,6 @@
 import type { VoicePeer, VoiceSignal } from './voice.js';
 import type { DemoAccess, Equipment, MatchdayMood, MatchdayPhase, RoomVisibility, Snack } from './matchday.js';
+import type { ChickenMenu, TableOrder } from './venueOrders.js';
 
 export const NICKNAME_MAX = 16;
 export const JUMP_DURATION_MS = 650;
@@ -100,6 +101,10 @@ export interface ClientToServerEvents {
   snackGive: (targetParticipantId: string) => void;
   ritual: () => void;
   matchdayPhase: (phase: MatchdayPhase) => void;
+  /** Venue rooms: order for the table of the chair you sit on. */
+  tableOrder: (menu: ChickenMenu) => void;
+  /** Venue rooms: mock-order your table's menu to your own address (no real order). */
+  eatsOrder: () => void;
   voiceSet: (enabled: boolean, ack: (accepted: boolean) => void) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;
 }
@@ -114,6 +119,8 @@ export interface ServerToClientEvents {
   corrected: (pose: Pose) => void;
   message: (message: ChatMessage) => void;
   notice: (text: string) => void;
+  /** Every table order in a venue room, sent on join and whenever one changes. */
+  tables: (orders: TableOrder[]) => void;
   voicePeer: (peer: VoicePeer) => void;
   voicePeerLeft: (pairId: string) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;

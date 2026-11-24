@@ -28,17 +28,23 @@ function facadeWindows(solid: Batch, glow: Batch, z: number, dir: 1 | -1, xs: re
   }));
 }
 
-function scooter(solid: Batch, glow: Batch, x: number, z: number) {
-  const c = ALLEY_COLORS;
-  solid.box(x, 0.45, z, 0.32, 0.35, 1.3, c.scooter);
-  solid.box(x, 0.72, z + 0.15, 0.3, 0.1, 0.55, '#1e1f22');
-  solid.box(x, 0.75, z - 0.55, 0.36, 0.6, 0.18, c.scooter);
-  solid.box(x, 1.06, z - 0.6, 0.62, 0.04, 0.04, c.iron);
-  glow.box(x, 0.86, z - 0.66, 0.14, 0.08, 0.02, '#fff3c4');
-  for (const end of [-1, 1]) solid.cylinder(x, 0.22, z + end * 0.62, 0.22, 0.1, c.tyre, 0, Math.PI / 2);
-  // Delivery top box: plain red with a white band, no brand.
-  solid.box(x, 1.0, z + 0.45, 0.48, 0.42, 0.45, c.delivery);
-  solid.box(x, 1.0, z + 0.45, 0.49, 0.06, 0.46, '#f2f0ea');
+/**
+ * One delivery scooter at the origin, nose toward +z (parked nose-out to the lane).
+ * It is a separate mesh because a mock delivery order sends it riding off (SCOOTER_RIDE).
+ */
+export function buildScooter() {
+  const solid = geometryBatch(), glow = geometryBatch(), c = ALLEY_COLORS;
+  solid.box(0, 0.45, 0, 0.32, 0.35, 1.3, c.scooter);
+  solid.box(0, 0.72, -0.15, 0.3, 0.1, 0.55, '#1e1f22');
+  solid.box(0, 0.75, 0.55, 0.36, 0.6, 0.18, c.scooter);
+  solid.box(0, 1.06, 0.6, 0.62, 0.04, 0.04, c.iron);
+  glow.box(0, 0.86, 0.66, 0.14, 0.08, 0.02, '#fff3c4');
+  glow.box(0, 0.62, -0.66, 0.12, 0.05, 0.02, '#e0332b');
+  for (const end of [-1, 1]) solid.cylinder(0, 0.22, end * 0.62, 0.22, 0.1, c.tyre, 0, Math.PI / 2);
+  // Delivery top box behind the seat: plain red with a white band, no brand.
+  solid.box(0, 1.0, -0.45, 0.48, 0.42, 0.45, c.delivery);
+  solid.box(0, 1.0, -0.45, 0.49, 0.06, 0.46, '#f2f0ea');
+  return { solid: solid.finish(), glow: glow.finish() };
 }
 
 /**
@@ -61,7 +67,6 @@ export function buildChickenAlley(spec: IndoorSpec) {
   solid.box(0, 0.004, area.maxZ - 0.3, area.maxX - area.minX, 0.004, 0.1, c.line);
   solid.cylinder(3.5, 0.005, 3.8, 0.35, 0.01, c.iron);
 
-  for (const id of ['bike-1', 'bike-2']) { const bike = part(id); scooter(solid, glow, bike.x, bike.z); }
 
   // Utility pole with a crossarm, transformer, street lamp and sagging wires.
   const pole = part('pole');

@@ -30,9 +30,10 @@ export const CHICKEN_SHOP: IndoorSpec = {
     { id: 'counter', label: '카운터', x: 6.8, z: -5.75, width: 2, depth: 5.5, height: 1.05 },
     { id: 'fridge', label: '음료 냉장고', x: 7.25, z: -9.35, width: 1.1, depth: 0.8, height: 2.0 },
     { id: 'aircon', label: '스탠드 에어컨', x: 7.55, z: -0.5, width: 0.5, depth: 0.45, height: 1.85 },
-    // Alley: delivery scooters parked along the shop front, a utility pole and the dead-end wall.
-    { id: 'bike-1', label: '배달 오토바이', x: 6.4, z: 4.4, width: 0.7, depth: 1.9, height: 1.25 },
-    { id: 'bike-2', label: '배달 오토바이', x: 7.6, z: 4.4, width: 0.7, depth: 1.9, height: 1.25 },
+    // Alley: delivery scooters parked nose-out toward the lane, 1.5 m apart so either can
+    // pull away (see SCOOTER_RIDE), a utility pole and the dead-end wall.
+    { id: 'bike-1', label: '배달 오토바이', x: 6.25, z: 4.4, width: 0.7, depth: 1.8, height: 1.25 },
+    { id: 'bike-2', label: '배달 오토바이', x: 7.75, z: 4.4, width: 0.7, depth: 1.8, height: 1.25 },
     { id: 'pole', label: '전봇대', x: 10.6, z: 5.6, width: 0.4, depth: 0.4, height: 9 },
     { id: 'end-wall', label: '막다른 담', x: 12.35, z: 3.2, width: 0.3, depth: 6, height: 2.2 },
     { id: 'parked-car', label: '주차된 차', x: -12.9, z: 3.2, width: 1.8, depth: 4.2, height: 1.5 },
