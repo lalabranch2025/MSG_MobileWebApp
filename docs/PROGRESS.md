@@ -386,3 +386,17 @@ Windows·Node 24.18.0·npm 11.16.0에서 TypeScript·운영 빌드와 Vitest **1
 빌드한 서버를 `MAX_ROOMS=1`, `MAX_PLAYERS=2`로 로컬 4339번 포트에 띄우고 내장 브라우저의 두 탭에서 확인했다. 첫 탭이 바로 관람으로 방을 만든 뒤 두 번째 탭에서 새 방을 열면 닉네임 칸 아래에 새 방을 열 수 없다는 안내가 나오고, 입장 버튼은 다시 누를 수 있는 상태로 돌아왔다. 콘솔 오류는 없었다. `/health`와 경기 MP4 응답의 `X-Robots-Tag`, 페이지의 robots 메타도 확인했다.
 
 실제 Render 가입·배포, Render에서의 Docker 빌드, 공개 HTTPS 두 기기 검사는 하지 않았다(미검증). Dockerfile은 바꾸지 않았고 이번에는 Docker 이미지를 다시 빌드하지 않았다. 기본 설정의 브라우저 흐름은 바뀌지 않아 Playwright 전체 실행은 생략했다(미검증).
+
+## 2026-11-24 · Render 무료 스테이징 첫 배포
+
+Render GitHub 앱을 `Dooogyou/sportverse` 저장소 하나로 제한해 설치하고, 저장소의 `render.yaml`로 Blueprint를 만들어 첫 계획을 승인했다. 서비스 `sportverse-e4qx`(무료·싱가포르·Docker·인스턴스 1개)가 생성됐고, `bf055b1` 커밋의 첫 배포가 약 1분 20초 만에 `live`가 됐다. Render의 BuildKit이 Dockerfile의 문법 지시와 캐시 마운트를 그대로 처리했다. 주소는 `https://sportverse-e4qx.onrender.com`이다.
+
+공개 HTTPS 주소에서 확인한 내용:
+
+- `/health`가 `{"status":"ok"}`, `/api/public-rooms`가 200을 반환했다. HTML은 `Cache-Control: no-cache`, 모든 응답에 `X-Robots-Tag: noindex, nofollow`가 붙는다. 앞단은 Cloudflare다.
+- 첫 JS 번들은 Brotli로 369kB → 122kB 전송됐다. 안필드 MP4는 Range 요청에 206과 전체 6,127,429바이트를 응답했다.
+- 로컬 PC의 Socket.IO 클라이언트 두 개가 WebSocket으로 0.4초 안에 연결해 같은 안필드 방에 입장하고, 한쪽 채팅이 다른 쪽에 도착했다.
+- 내장 브라우저(데스크톱 Chromium) 두 탭에서 바로 관람으로 방을 만들고 초대 링크로 두 번째 참가자가 입장했다. 양쪽 참가자 목록과 3D 이름표에 두 닉네임이 보였고, 경기 영상이 재생됐으며 콘솔 오류는 없었다.
+- 두 사람 입장 직후 Render 지표는 메모리 약 46~52MB(한도 512MB), CPU 약 0.009(한도 0.15)였다. 같은 시간대 서버 앱 로그에 오류·경고는 없었다.
+
+실제 Android·iPhone 실기기, 서로 다른 네트워크 간 음성(TURN), 15분 휴면 뒤 기상 시간, 서버 재시작 후 만료 안내는 아직 확인하지 않았다(미검증). `MAX_ROOMS`·`MAX_PLAYERS`(12/30)는 측정 전 임시값이다.
