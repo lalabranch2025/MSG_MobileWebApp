@@ -509,7 +509,7 @@ Render GitHub 앱을 `Dooogyou/sportverse` 저장소 하나로 제한해 설치�
 
 ## 2026-11-24 · 관중 4단계: 직원·관중 Blender 부품
 
-`feature/blender-npc-parts`에서 경기장 직원 30명, 가까운 관중 관절 부품, 원경 관중을 Blender 부품으로 바꿨다. 모양·색·예산은 [모형 작업 흐름](ASSET-PIPELINE.md#경기일-사람들직원관중)에 있다. 남은 결정 3가지(원경 구역 위치, 기업석 정장 관람객, 휴대폰 촬영 반응)는 사용자 결정에 따라 그대로 두었다.
+`feature/blender-npc-parts`에서 경기장 직원 30명, 가까운 관중 관절 부품, 원경 관중을 Blender 부품으로 바꿨다. 모양·색·예산은 [모형 작업 흐름](ASSET-PIPELINE.md#경기일-사람들직원관중)에 있다. 남은 결정 3가지(원정 구역 위치, 기업석 정장 관람객, 휴대폰 촬영 반응)는 사용자 결정에 따라 그대로 두었다.
 
 Windows·Node 24.18.0·Blender 5.2.4 LTS에서 확인했다.
 
