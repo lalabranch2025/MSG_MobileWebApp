@@ -12,6 +12,8 @@ export function createHttpServer(roomInfo?: (id: string) => WatchRoom | undefine
     ? sirv(assets, { etag: true }) : undefined;
   return createServer((request, response) => {
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    // The demo is shared by invitation only; keep every page, video and API response out of search results.
+    response.setHeader('X-Robots-Tag', 'noindex, nofollow');
     const healthy = request.url === '/health' && (request.method === 'GET' || request.method === 'HEAD');
     if (healthy) {
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

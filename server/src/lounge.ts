@@ -6,7 +6,7 @@ import { isWalkable, canStepBetween, groundHeight, MOVE_SPEED, SPRINT_SPEED } fr
 import { isSeatReachable } from '../../shared/seats.js';
 import { getStadium, STADIUM_BY_ID, type StadiumLayout } from '../../shared/stadiums.js';
 import {
-  JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,
+  JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type JoinRequest, type Player,
   type Pose, type ServerToClientEvents, type WatchRoom,
 } from '../../shared/protocol.js';
 import { createHttpServer } from './http.js';
@@ -89,10 +89,26 @@ function terraceSpawn(room: RoomState, slot: number) {
     ?? positions[slot % positions.length];
 }
 
-export function createLounge(options: { clientOrigins?: string[]; now?: () => number } = {}) {
+export interface LoungeOptions {
+  clientOrigins?: string[];
+  now?: () => number;
+  /** Hosted single-instance limits. Leaving them unset keeps local development unlimited. */
+  maxRooms?: number;
+  maxPlayers?: number;
+}
+
+export function createLounge(options: LoungeOptions = {}) {
   const iceServers = createIceServers();
   const rooms = new Map<string, RoomState>();
   const now = options.now ?? Date.now;
+  const liveRoomCount = () => [...rooms.values()].filter(room => room.emptyUntil > now()).length;
+  const playerCount = () => [...rooms.values()].reduce((total, room) => total + room.players.size, 0);
+  // Replacing a still-connected session swaps one avatar for another, so it never adds a guest.
+  const replacesLiveSession = (request: JoinRequest) => {
+    const target = request.roomId === undefined ? undefined : rooms.get(request.roomId);
+    const saved = target && request.resumeKey ? target.sessions.get(request.resumeKey) : undefined;
+    return saved !== undefined && target!.players.has(saved.player.id);
+  };
   const http = createHttpServer(id => {
     const room = rooms.get(id);
     return room && room.emptyUntil > now() ? room.info : undefined;
@@ -200,6 +216,11 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       }
       const current = room?.players.get(socket.id);
       if (current && ownKey && room) { socket.emit('joined', current, ownKey, room.info, now()); return; }
+      // Checked before any room exists, so a refused guest never leaves an empty room behind.
+      if (options.maxPlayers !== undefined && playerCount() >= options.maxPlayers && !replacesLiveSession(request)) {
+        socket.emit('notice', '지금은 접속 인원이 가득 찼어요. 잠시 후 다시 입장해 주세요.');
+        return;
+      }
       if (request.roomId !== undefined) {
         const invited = rooms.get(request.roomId);
         if (!invited || invited.emptyUntil <= now()) { socket.emit('roomExpired'); return; }
@@ -212,6 +233,11 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         const stadium = getStadium(request.stadiumId);
         if (request.visibility === 'public' && !isMatchdayStadium(stadium.id)) {
           socket.emit('notice', '공개 모임은 안필드와 올드 트래퍼드에서 이용할 수 있어요.');
+          return;
+        }
+        // Empty rooms still count during their five-minute retention, which bounds memory too.
+        if (options.maxRooms !== undefined && liveRoomCount() >= options.maxRooms) {
+          socket.emit('notice', '지금은 새 관람방을 열 수 없어요. 받은 초대 링크로 입장하거나 잠시 후 다시 시도해 주세요.');
           return;
         }
         const info: WatchRoom = { id: randomUUID(), stadiumId: stadium.id, matchId: stadium.matchId, startedAt: now() };
