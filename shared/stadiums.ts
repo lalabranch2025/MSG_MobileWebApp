@@ -12,6 +12,7 @@ import { LONDON_DISTRICT } from './londonDistrict.js';
 import { insideCityDistrict, type CityDistrict } from './cityDistrict.js';
 import type { IndoorSpec, VenueOverview } from './venues.js';
 import { CHICKEN_SHOP_LAYOUT } from './chickenShop.js';
+import { PUB_LAYOUT } from './pub.js';
 import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace, type TerraceStyle } from './terraces.js';
 
 type Footprint = { x: number; z: number; width: number; depth: number };
@@ -218,6 +219,9 @@ export const STADIUMS: readonly StadiumDefinition[] = [
   // Venues have no pitch; the footprint records the room so stadium-only code never reads a zero size.
   { id: 'chicken-shop', kind: 'venue', name: '새벽치킨', tagline: '서울 골목 치킨집 · 집관 장소', matchId: 'anfield-demo',
     pitch: { length: 10, width: 16 }, layout: CHICKEN_SHOP_LAYOUT },
+  // Working name; check for an identical real pub before any public use.
+  { id: 'corner-flag', kind: 'venue', name: 'The Corner Flag', tagline: '런던 동네 펍 · 집관 장소', matchId: 'emirates-demo',
+    pitch: { length: 12, width: 18 }, layout: PUB_LAYOUT },
 ];
 
 export const STADIUM_BY_ID = new Map(STADIUMS.map(stadium => [stadium.id, stadium]));

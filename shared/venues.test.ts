@@ -40,7 +40,7 @@ describe('indoor venue registry', () => {
   it('keeps the four club stadiums as the playable stadium list and lists the chicken shop separately', () => {
     expect(PLAYABLE_STADIUMS.map(stadium => stadium.id)).toEqual(['anfield', 'tottenham', 'old-trafford', 'emirates']);
     expect(PLAYABLE_STADIUMS.every(stadium => stadium.kind === 'stadium' && stadium.clubId)).toBe(true);
-    expect(VENUES.map(stadium => stadium.id)).toEqual(['chicken-shop']);
+    expect(VENUES.map(stadium => stadium.id)).toEqual(['chicken-shop', 'corner-flag']);
     expect(STADIUM_BY_ID.get('chicken-shop')).toBe(venue);
     expect(venue).toMatchObject({ kind: 'venue', name: '새벽치킨' });
     expect(venue.clubId).toBeUndefined();

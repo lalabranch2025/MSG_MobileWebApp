@@ -73,7 +73,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const self = lounge.players.find(p => p.id === lounge.selfId)
   const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined
   // Venue tables: the bell panel, notices for this table's party and the goal toast.
-  const venueTable = stadium.kind === 'venue' && seat?.tableId ? stadium.layout.indoor?.tables.find(item => item.id === seat.tableId) : undefined
+  const venueTable = stadium.layout.indoor?.tableOrders && seat?.tableId ? stadium.layout.indoor.tables.find(item => item.id === seat.tableId) : undefined
   const [tableOpen, setTableOpen] = useState(false)
   useEffect(() => { if (!venueTable) setTableOpen(false) }, [venueTable])
   const [partyNotice, setPartyNotice] = useState('')
@@ -279,7 +279,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
       {joined && !watching && !chat && venueTable && tableOpen && <TablePanel lounge={lounge} table={venueTable} onClose={() => setTableOpen(false)}/>}
       {joined && !watching && partyNotice && <span className="table-notice" role="status">{partyNotice}</span>}
       {joined && toasting && <span className="goal-toast" role="status">골! 짠</span>}
-      {joined && !watching && !chat && !seat && stadium.kind === 'venue' && venueLabel === '카운터 앞' && <span className="venue-hint">주문은 테이블에 앉아 벨로 해 주세요</span>}
+      {joined && !watching && !chat && !seat && stadium.layout.indoor?.tableOrders && venueLabel === '카운터 앞' && <span className="venue-hint">주문은 테이블에 앉아 벨로 해 주세요</span>}
       {joined && !watching && !chat && worldNotice && <span className="world-notice" role="alert">{worldNotice}</span>}
       {active && (playback.blocked || playback.failed) && <div className="playback-prompt">
         {playback.failed && <span role="alert">경기 영상을 불러오지 못했어요.</span>}

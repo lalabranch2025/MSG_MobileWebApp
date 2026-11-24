@@ -10,8 +10,28 @@ import type { StadiumDefinition, StadiumLayout } from './stadiums.js';
  */
 export interface VenueRect { minX: number; maxX: number; minZ: number; maxZ: number }
 export interface VenueFurniture { id: string; label: string; x: number; z: number; width: number; depth: number; height: number }
-/** Indoor chairs turn toward the main screen; outdoor talk tables keep chairs facing the table. */
-export interface VenueTable { id: string; label: string; x: number; z: number; seats: 2 | 4 | 6; facing?: 'screen' | 'table' }
+/** A chair relative to its table's centre. Without `yaw` it faces the table centre. */
+export interface VenueChair { x: number; z: number; yaw?: number }
+/**
+ * Indoor chairs turn toward the main screen; outdoor talk tables keep chairs facing the table.
+ * Bars, booths and high tables give their own `chairs`, heights and blocking `footprint`.
+ */
+export interface VenueTable {
+  id: string; label: string; x: number; z: number; seats: 2 | 4 | 6; facing?: 'screen' | 'table';
+  /** Chairs replacing the two default rows; `seats` then only names the table size. */
+  chairs?: readonly VenueChair[];
+  /** Table-top height (default 0.75) and size (default the width for `seats` × 0.8). */
+  height?: number;
+  top?: { width: number; depth: number };
+  /** Seat cushion height; stools sit higher than chairs (default 0.48). */
+  seatY?: number;
+  /** The blocking area of the table and its chairs (default: top + 0.4 wide, 2.2 deep). */
+  footprint?: { width: number; depth: number };
+  /** How the scene draws its seats. */
+  style?: 'chair' | 'stool' | 'bench';
+  /** Bar stools mingle: they are not one closed conversation group like a table. */
+  mingle?: boolean;
+}
 /**
  * Open ground outside the south door, such as the chicken shop's alley. The venue sits in
  * a building `buildingHeight` tall; the camera stays out of its upper floors.
@@ -36,6 +56,8 @@ export interface IndoorSpec {
   defaultLabel: string;
   /** Chase-camera arm as a share of the stadium arm; small rooms need a shorter one. */
   cameraArm?: number;
+  /** Seated guests can order food for their table (the chicken shop's bell). */
+  tableOrders?: boolean;
   /**
    * Whether people can walk through the door. The camera never passes through the
    * doorway, so a chase camera stays on the avatar's side of the wall.
@@ -64,23 +86,32 @@ const SEAT_Y = 0.48;
 const CHAIR_X: Record<VenueTable['seats'], readonly number[]> = { 2: [0], 4: [-0.45, 0.45], 6: [-0.9, 0, 0.9] };
 
 export function tableWidth(table: VenueTable) {
-  return table.seats === 2 ? 0.7 : table.seats === 4 ? 1.2 : 2.1;
+  return table.top?.width ?? (table.seats === 2 ? 0.7 : table.seats === 4 ? 1.2 : 2.1);
 }
+export function tableDepth(table: VenueTable) { return table.top?.depth ?? 0.8; }
+export function tableHeight(table: VenueTable) { return table.height ?? TABLE_HEIGHT; }
 
 /** The table and its chairs block walking as one footprint, so nobody is wedged between chairs. */
 export function tableFootprint(table: VenueTable) {
-  return { x: table.x, z: table.z, width: tableWidth(table) + 0.4, depth: CHAIR_Z * 2 + 0.7 };
+  return { x: table.x, z: table.z, width: table.footprint?.width ?? tableWidth(table) + 0.4,
+    depth: table.footprint?.depth ?? CHAIR_Z * 2 + 0.7 };
 }
 
 function tableSeats(table: VenueTable, screen: { x: number; z: number }): Seat[] {
+  const y = table.seatY ?? SEAT_Y;
+  const seat = (index: number, x: number, z: number, yaw: number) => ({ id: `venue-${table.id}-${index}`,
+    label: `${table.label} ${index + 1}번 자리`, tableId: table.id, x, z, y, floorY: 0, yaw });
+  if (table.chairs) return table.chairs.map((chair, index) => {
+    const x = table.x + chair.x, z = table.z + chair.z;
+    return seat(index, x, z, chair.yaw ?? Math.atan2(-chair.x, -chair.z));
+  });
   return [-1, 1].flatMap(side => CHAIR_X[table.seats].map(offset => ({ side, offset })))
     .map(({ side, offset }, index) => {
       const x = table.x + offset, z = table.z + side * CHAIR_Z;
       // Chairs are turned toward the main screen, as fans do in a sports bar;
       // outdoor talk tables keep each chair facing across the table.
       const yaw = table.facing === 'table' ? (side < 0 ? 0 : Math.PI) : Math.atan2(screen.x - x, screen.z - z);
-      return { id: `venue-${table.id}-${index}`, label: `${table.label} ${index + 1}번 자리`, tableId: table.id,
-        x, z, y: SEAT_Y, floorY: 0, yaw };
+      return seat(index, x, z, yaw);
     });
 }
 

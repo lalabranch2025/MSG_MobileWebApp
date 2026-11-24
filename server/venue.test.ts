@@ -118,14 +118,16 @@ describe('chicken shop table orders', () => {
     await vi.waitFor(() => expect(back.state.tables).toEqual([]));
   });
 
-  it('ignores orders in stadium rooms', async () => {
-    const fan = await enter('경기장팬', { stadiumId: 'anfield' });
-    const seat = nearestAvailableSeat(fan.self.x, fan.self.z, new Set(), getStadium('anfield').layout.seats)!;
-    await sit(fan, seat.id);
-    fan.socket.emit('tableOrder', 'fried');
-    fan.socket.emit('eatsOrder');
-    await new Promise(resolve => setTimeout(resolve, 300));
-    expect(fan.state.tableEvents).toBe(0);
-    expect(fan.state.notices).toEqual([]);
+  it('ignores orders in stadium rooms and at the pub, which has no table bell', async () => {
+    for (const stadiumId of ['anfield', 'corner-flag']) {
+      const fan = await enter('주문없는곳', { stadiumId });
+      const seat = nearestAvailableSeat(fan.self.x, fan.self.z, new Set(), getStadium(stadiumId).layout.seats)!;
+      await sit(fan, seat.id);
+      fan.socket.emit('tableOrder', 'fried');
+      fan.socket.emit('eatsOrder');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(fan.state.tableEvents, stadiumId).toBe(0);
+      expect(fan.state.notices, stadiumId).toEqual([]);
+    }
   });
 });

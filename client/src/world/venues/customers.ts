@@ -10,6 +10,8 @@ export interface CustomerSpot { seatId: string; tableId: string; shirt: string }
  * direct-entry area, so newcomers find empty tables first.
  */
 export const CHICKEN_SHOP_CUSTOMERS: Readonly<Record<string, readonly number[]>> = { t3: [0, 1, 3], t4: [0, 2], t6: [1, 3] };
+/** Pub regulars: two in the north booth facing each other, two at the high table. */
+export const PUB_CUSTOMERS: Readonly<Record<string, readonly number[]>> = { b1: [0, 2], high: [1, 3] };
 export const CUSTOMER_SHIRTS = ['#3f5f8a', '#c46a2f', '#5c7d4a', '#8a3b52', '#d9d4c7', '#2f3a48'] as const;
 
 export function customerSpots(seats: readonly Seat[], plan: Readonly<Record<string, readonly number[]>>): CustomerSpot[] {

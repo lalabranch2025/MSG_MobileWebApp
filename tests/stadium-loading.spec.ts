@@ -5,6 +5,7 @@ for (const stadium of [
   { id: 'old-trafford', name: '맨유', module: 'OldTrafford' },
   { id: 'emirates', name: '아스널', module: 'Emirates' },
   { id: 'chicken-shop', name: '치킨집', module: 'ChickenShop' },
+  { id: 'corner-flag', name: '펍', module: 'Pub' },
 ]) test(`${stadium.name} 초대와 새로고침에서는 해당 구장의 장면만 불러온다`, async ({ page: host, browser, baseURL }) => {
   await host.goto('/')
   await host.locator(`input[name="stadium"][value="${stadium.id}"]`).check()
@@ -33,7 +34,7 @@ for (const stadium of [
     async function checkLoadedStadium() {
       const loaded = await friend.evaluate(() => performance.getEntriesByType('resource')
         .map(entry => new URL(entry.name).pathname)
-        .filter(url => new RegExp('/(Anfield|Tottenham|OldTrafford|Emirates|ChickenShop|LegacyLounge)-[^/]+[.]js$').test(url)))
+        .filter(url => new RegExp('/(Anfield|Tottenham|OldTrafford|Emirates|ChickenShop|Pub|LegacyLounge)-[^/]+[.]js$').test(url)))
       expect(loaded.filter(url => url.includes('/' + stadium.module + '-'))).toHaveLength(1)
       expect(loaded.filter(url => !url.includes('/' + stadium.module + '-'))).toHaveLength(0)
     }

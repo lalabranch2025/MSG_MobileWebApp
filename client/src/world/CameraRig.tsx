@@ -12,7 +12,7 @@ import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
 import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
 import { FAN_TABLE } from '../../../shared/matchdayPlaces';
-import { TABLE_HEIGHT, tableWidth } from '../../../shared/venues';
+import { tableDepth, tableHeight, tableWidth } from '../../../shared/venues';
 
 const armLength = Math.hypot(4.1, 0.73);
 const defaultElevation = Math.atan2(0.73, 4.1);
@@ -59,7 +59,7 @@ function indoorObstacles(layout: StadiumLayout) {
     ...(layout.indoor!.outdoor ? [block(left, ceilingY, room.maxZ, right, layout.indoor!.outdoor.buildingHeight, room.maxZ + wall)] : []),
     new Box3(new Vector3(left, ceilingY - pad, room.minZ - wall), new Vector3(right, ceilingY + 0.5, room.maxZ + wall)),
     ...furniture.map(item => obstacle(item.x, item.z, item.width, item.depth, item.height)),
-    ...tables.map(table => obstacle(table.x, table.z, tableWidth(table), 0.8, TABLE_HEIGHT, 0.06)),
+    ...tables.map(table => obstacle(table.x, table.z, tableWidth(table), tableDepth(table), tableHeight(table), 0.06)),
     obstacle(board.x, board.z, board.width + 0.25, 0.55, board.centerY + board.height / 2),
   ];
 }

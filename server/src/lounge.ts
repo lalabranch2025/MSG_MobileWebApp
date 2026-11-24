@@ -291,7 +291,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
       socket.emit('joined', player, ownKey, room.info, now());
       socket.emit('players', [...room.players.values()]);
       if (room.football) socket.emit('ball', room.football.snapshot(room.info.id, now()));
-      if (room.layout.indoor) socket.emit('tables', [...room.orders.values()]);
+      if (room.layout.indoor?.tableOrders) socket.emit('tables', [...room.orders.values()]);
       room.dirty = true;
     });
     socket.on('leave', () => leave(false));
@@ -443,7 +443,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     };
     socket.on('tableOrder', menu => {
       const player = room?.players.get(socket.id);
-      if (!room || !player || !room.layout.indoor || !canOrder()) return;
+      if (!room || !player || !room.layout.indoor?.tableOrders || !canOrder()) return;
       const tableId = orderingTable(player);
       if (!tableId) return;
       if (!CHICKEN_MENUS.includes(menu)) { notice('메뉴판에서 다시 골라 주세요.'); return; }
@@ -456,7 +456,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     });
     socket.on('eatsOrder', () => {
       const player = room?.players.get(socket.id);
-      if (!room || !player || !room.layout.indoor || !canOrder()) return;
+      if (!room || !player || !room.layout.indoor?.tableOrders || !canOrder()) return;
       const tableId = orderingTable(player);
       if (!tableId) return;
       const order = room.orders.get(tableId);

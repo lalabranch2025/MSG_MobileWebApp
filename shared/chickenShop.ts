@@ -51,6 +51,7 @@ export const CHICKEN_SHOP: IndoorSpec = {
   directArea: { minX: -3.6, maxX: -2.4, minZ: -8, maxZ: -4 },
   defaultLabel: '치킨집 홀',
   cameraArm: 0.65,
+  tableOrders: true,
   // The door opens onto a 6 m alley in front of the shop.
   doorOpen: true,
   outdoor: { area: { minX: -12, maxX: 12, minZ: 0.2, maxZ: 6.2 }, label: '새벽치킨 앞 골목', buildingHeight: 9 },

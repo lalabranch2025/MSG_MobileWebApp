@@ -88,7 +88,7 @@ test('치킨집: 로비에서 고른 경기를 초대한 친구와 벽 화면으
     // already have started the default stadium's preview before the place was picked, so check the friend.
     const loaded = await friend.evaluate(() => performance.getEntriesByType('resource')
       .map(entry => new URL(entry.name).pathname)
-      .filter(url => /\/(Anfield|Tottenham|OldTrafford|Emirates|ChickenShop|LegacyLounge)-[^/]+[.]js$/.test(url)))
+      .filter(url => /\/(Anfield|Tottenham|OldTrafford|Emirates|ChickenShop|Pub|LegacyLounge)-[^/]+[.]js$/.test(url)))
     expect(loaded.filter(url => url.includes('/ChickenShop-'))).toHaveLength(1)
     expect(loaded.filter(url => !url.includes('/ChickenShop-'))).toHaveLength(0)
 
