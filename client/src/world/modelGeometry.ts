@@ -41,8 +41,8 @@ export function loadModelGeometry(url: string, meshName: string) {
   return loadModelGeometries(url, [meshName]).then(meshes => meshes[meshName]);
 }
 
-// Attributes kept from model files; colour drops alpha, _region tags kit regions.
-const KEPT = [['position', 3], ['normal', 3], ['color', 3], ['_region', 1]] as const;
+// Attributes kept from model files; colour drops alpha, _region tags kit regions, _slot crowd colour slots.
+const KEPT = [['position', 3], ['normal', 3], ['color', 3], ['_region', 1], ['_slot', 1]] as const;
 
 function bake(source: BufferGeometry, matrix: Matrix4) {
   const geometry = new BufferGeometry();

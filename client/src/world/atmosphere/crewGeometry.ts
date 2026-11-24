@@ -2,13 +2,15 @@ import { BufferAttribute, Color, Euler, Matrix4, Quaternion, SphereGeometry, Vec
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CrewRole } from '../../../../shared/stadiumCrew';
 import { colouredBox } from './npcGeometry';
+import { peoplePart, type PeopleFile } from './peopleModel';
 
 /**
  * Rig contract for the matchday crew. Each body part is a rigid mesh whose origin
  * is its joint, so a pose is a handful of joint angles and every part stays an
  * InstancedMesh. A later Blender model keeps these part names and pivots
  * (torso origin at the hips, arm at the shoulder, thigh at the hip, shin at the
- * knee) and replaces only the geometry.
+ * knee) and replaces only the geometry. Each factory takes the Blender people file
+ * (peopleModel.ts) when it has loaded and falls back to the code model.
  */
 export const CREW_RIG = {
   hipY: 0.745,
@@ -93,23 +95,27 @@ const LOOK: Readonly<Record<CrewRole, { sleeve: string; torso: Part[] }>> = {
   ] },
 };
 
-export function createCrewTorso(role: CrewRole) {
+export function createCrewTorso(role: CrewRole, file?: PeopleFile | null) {
+  if (file) return peoplePart(file, `crew_torso_${role}`);
   return build([...LOOK[role].torso, { at: [0, 0.675, 0.01], size: [0.27, 0.29, 0.25], color: SKIN }]);
 }
 
 /** One arm, hanging from the shoulder; the left and right arms share it. */
-export function createCrewArm(role: CrewRole) {
+export function createCrewArm(role: CrewRole, file?: PeopleFile | null) {
+  if (file) return peoplePart(file, `crew_arm_${role}`);
   return build([
     { at: [0, -0.215, 0], size: [0.12, 0.43, 0.14], color: LOOK[role].sleeve },
     { at: [0, -0.43, 0.005], size: [0.115, 0.12, 0.13], color: SKIN },
   ]);
 }
 
-export function createCrewThigh() {
+export function createCrewThigh(file?: PeopleFile | null) {
+  if (file) return peoplePart(file, 'crew_thigh');
   return build([{ at: [0, -0.17, 0], size: [0.17, 0.34, 0.2], color: TROUSERS }]);
 }
 
-export function createCrewShin() {
+export function createCrewShin(file?: PeopleFile | null) {
+  if (file) return peoplePart(file, 'crew_shin');
   return build([
     { at: [0, -0.165, 0], size: [0.165, 0.33, 0.19], color: TROUSERS },
     { at: [0, -0.34, 0.035], size: [0.19, 0.13, 0.3], color: SHOE },
@@ -124,7 +130,8 @@ for (const [i, x] of [-0.17, 0, 0.17].entries()) for (const z of [0.28, 0.43]) {
 }
 
 /** Props are authored in the frame they follow: torso for hand-held items, tripod pivot for the broadcast camera. */
-export function createCrewProp(prop: CrewProp) {
+export function createCrewProp(prop: CrewProp, file?: PeopleFile | null) {
+  if (file) return peoplePart(file, `crew_prop_${prop}`);
   if (prop === 'camera') return build([
     { at: [0, 0.63, 0.4], size: [0.17, 0.13, 0.11], color: '#17191c' },
     { at: [0, 0.62, 0.6], size: [0.1, 0.1, 0.32], color: '#e6e2d8' },

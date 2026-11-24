@@ -4,10 +4,11 @@ import { CREW_RIG } from './crewGeometry';
 import type { FanLook } from './crowdOutfits';
 import { blendPose, nextIdle, poseGroup, poseReaction, reactionDelay, seatedPose, targetPose,
   type FanPose, type Group as PoseGroup, type Idle, type Reaction } from './crowdPoses';
-import { createRigPartGeometry, PAIRED, RIG_ATTACHMENT, RIG_PART_KEYS, RIG_PARTS, type RigPartKey } from './crowdRigParts';
+import { createRigPartGeometry, PAIRED, RIG_PART_KEYS, RIG_PARTS, rigPartsFor, type RigPartKey } from './crowdRigParts';
 import { addFadeAttribute, addPaletteAttributes } from './ditherFade';
 import type { MatchReaction } from './matchReaction';
 import { noNpcRaycast } from './npcGeometry';
+import type { PeopleFile } from './peopleModel';
 import type { CrowdSlot } from './npcVisibility';
 
 interface PartMesh {
@@ -44,10 +45,10 @@ export class NearCrowdRig {
     a: new Matrix4(), b: new Matrix4(), q: new Quaternion(), v: new Vector3(), s: new Vector3(), up: new Vector3(0, 1, 0),
   };
 
-  constructor(material: Material, capacity: number) {
+  constructor(material: Material, capacity: number, file?: PeopleFile | null) {
     this.group.name = 'near-crowd-rig';
     for (const key of RIG_PART_KEYS) {
-      const size = Math.max(1, capacity * (PAIRED.has(key) ? 2 : 1)), geometry = createRigPartGeometry(key);
+      const size = Math.max(1, capacity * (PAIRED.has(key) ? 2 : 1)), geometry = createRigPartGeometry(key, file);
       const fade = addFadeAttribute(geometry, size), palette = addPaletteAttributes(geometry, size);
       const mesh = new InstancedMesh(geometry, material, size);
       mesh.count = 0; mesh.frustumCulled = false; mesh.raycast = noNpcRaycast; mesh.name = `crowd-rig-${key}`;
@@ -65,10 +66,7 @@ export class NearCrowdRig {
         index, point, look, group: poseGroup(look), reaction: poseReaction(look, seed), seed, side: seed < 0.5 ? -1 : 1,
         delay: reactionDelay(point.id, distance), pose: seatedPose(), idle: 'watch', idleUntil: 0, episode: Math.floor(seed * 997), instances: [],
       };
-      const keys: RigPartKey[] = ['torso', 'head', 'arm', 'thigh', 'shin', 'phone', 'cup',
-        ...look.attachments.flatMap(key => RIG_ATTACHMENT[key] ?? [])];
-      if (look.outfit === 'scarf') keys.push(celebration === 'flag' ? 'pennant' : 'heldScarf');
-      for (const key of keys) {
+      for (const key of rigPartsFor(look, celebration)) {
         const part = this.parts.get(key)!;
         for (const side of PAIRED.has(key) ? [0, 1] as const : [1] as const) {
           const instance = part.count++, colours = look.palette, [a, b, c] = part.palette;

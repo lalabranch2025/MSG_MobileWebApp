@@ -38,3 +38,22 @@ test('의자 모형을 받지 못해도 기본 의자로 앉는다', async ({ pa
   await expect(page.locator('canvas')).toHaveAttribute('data-seat-model', 'code')
   await sit(page)
 })
+
+// Matchday people (crew and crowd) from assets/blender/people replace the code figures once loaded.
+test('경기장 직원과 관중이 Blender 부품으로 바뀌고, 받지 못하면 코드 모형으로 남는다', async ({ browser, baseURL }) => {
+  for (const blocked of [false, true]) {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+    const page = await context.newPage()
+    try {
+      if (blocked) await page.route('**/models/people/matchday.glb', route => route.abort())
+      await enter(page, blocked ? '코드팬' : '부품팬')
+      const canvas = page.locator('canvas')
+      await expect(canvas).toHaveAttribute('data-people-model', blocked ? 'code' : 'blender')
+      await expect.poll(async () => Number(await canvas.getAttribute('data-crew-count'))).toBeGreaterThan(0)
+      await expect.poll(async () => Number(await canvas.getAttribute('data-crowd-near'))).toBeGreaterThan(0)
+      await expect.poll(async () => Number(await canvas.getAttribute('data-crowd-far'))).toBeGreaterThan(500)
+    } finally {
+      await context.close()
+    }
+  }
+})

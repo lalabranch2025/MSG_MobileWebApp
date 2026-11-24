@@ -11,6 +11,7 @@ Blender로 만든 모형을 웹으로 옮기는 규칙이다. 모형은 Blender 
 | `assets/blender/assets.json` | 모형 목록. 스크립트, 출력 파일, 메시 이름, 삼각형·용량 예산 |
 | `assets/blender/sv_assets.py` | 공용 도구. 좌표 변환, 볼록 부품으로 메시 만들기, 정점 색, GLB 내보내기, 보고서, 배치 밑그림 |
 | `assets/blender/props/*.py` | 소품별 생성 스크립트. 첫 소품은 `seat.py` |
+| `assets/blender/people/matchday_people.py` | 경기장 직원·가까운 관중 관절 부품·원경 관중 |
 | `assets/blender/tools/layout_preview.py` | 배치 밑그림을 위에서 렌더링하고 `.blend`로 저장 |
 | `scripts/build-assets.mjs` | Blender를 화면 없이 실행하고, 압축·예산 검사 후 `client/public/models/`에 쓴다 |
 | `scripts/export-layout.mjs` | 구장 배치를 JSON으로 내보내 Blender가 같은 좌표에서 작업하게 한다 |
@@ -105,6 +106,24 @@ npm run export:layout -- anfield
 npm run export:kits
 & $env:BLENDER_PATH --background --factory-startup --python assets/blender/avatars/bear.py -- --kits .cache/kits.json --teams liverpool,tottenham,manchester-united,arsenal --outdir .cache/bear
 ```
+
+## 경기일 사람들(직원·관중)
+
+관중 4단계다. 코드로 만든 상자 사람을 Blender 부품으로 바꿨다. 원본은 `assets/blender/people/matchday_people.py`이고, `npm run build:assets -- people`이 `client/public/models/people/matchday.glb`(38개 메시, 2,874삼각형, 약 134kB)를 만든다.
+
+- **관절 계약은 그대로다.** 모든 부품은 코드 모형과 같은 관절 원점에 놓인다. 몸통은 엉덩이(서 있을 때 바닥 위 0.745m), 머리는 목(엉덩이 위 0.49m), 팔은 어깨(좌우 0.29m, 엉덩이 위 0.425m), 허벅지는 엉덩이(좌우 0.12m), 정강이는 무릎(엉덩이 아래 0.34m)이다. 소품은 따라가는 틀(몸통, 삼각대 회전축)에 둔다. 그래서 `crewPose.ts`, `crowdPoses.ts`, 배치·흐려짐 코드는 바뀌지 않았다.
+- **모양**: 고리(링)를 위아래로 이어 만든 둥근 덩어리다. 스크립트가 꼭짓점을 직접 만들어서 다시 빌드해도 바이트가 같다(`--check`). 몸통은 허리가 좁고 어깨가 비스듬하며, 엉덩이 덩어리가 허벅지 사이를 메운다. 허벅지 끝은 무릎 아래까지 둥글게 내려가 무릎을 굽혀도 틈이 생기지 않는다. 신발은 앞코가 길다. 측면은 부드러운 음영이고, 50° 넘게 꺾이는 모서리만 각지게 둔다.
+- **색**: 직원 부품은 실제 정점 색을 쓴다(역할별 조끼·띠·앞치마·운동복 줄·헤드셋·모자). 관중 부품(`crowd_*`, `fan_far_*`)은 `_SLOT` 속성에 `crowdOutfits.ts`의 색 슬롯 번호(-1은 고정 색)를 적고, 정점 색의 회색 값에 그 슬롯의 명암(`crowdShade`)을 넣는다. 웹에서 `peopleModel.ts`가 이것을 `crowdSlot`·`crowdShade`로 바꾸므로 팬마다 다른 12가지 색은 지금처럼 인스턴스 속성에서 온다. 재질은 웹 쪽의 Lambert 흐려짐 재질 하나다.
+- **예산**: 가까운 관중은 숨김 소품(휴대폰·컵·들어 올린 목도리)까지 포함해 가장 많이 껴입은 팬도 600삼각형 이하(지금 4개 구장 최대 586), 원경 관중은 쉬는 자세 40 이하(38), 응원 자세 96 이하, 직원 한 명은 1,500 이하다.
+- **불러오기**: `usePeopleFile()`이 구장에 들어갈 때 파일을 한 번 받는다. 받기 전이나 실패하면 지금의 코드 모형을 그대로 쓰고, 받으면 직원·근거리 관중·원경 관중 메시를 Blender 부품으로 바꾼다. 캔버스의 `data-people-model`이 `blender`/`code`를 알려 준다.
+
+| 메시 | 대체하는 코드 |
+| --- | --- |
+| `crew_torso_<역할>`, `crew_arm_<역할>`, `crew_thigh`, `crew_shin`, `crew_prop_<소품>` | `crewGeometry.ts`의 `createCrew*` |
+| `crowd_<부위>` (몸통·머리·팔·허벅지·정강이와 패딩·후드·코트·정장·목도리·모자 4종·휴대폰·컵·목도리·깃발) | `crowdRigParts.ts`의 `RIG_PARTS` |
+| `fan_far_rest`, `fan_far_cheer_scarf`, `fan_far_cheer_flag` | `createFanGeometry(true, …, distant)` |
+
+`client/src/world/atmosphere/peopleModel.test.ts`가 커밋된 GLB를 읽어 모든 메시가 있는지, 각 부품이 코드 모형과 같은 관절 틀 안(각 면 6cm 이내, 엉덩이·목·무릎 덮개는 아래로 조금 더)에 있는지, 색 슬롯 값, 위 예산을 검사한다. 원경 모자(`farHat`)와 장식 상층의 정지 관중은 바꾸지 않았다.
 
 ## 새 모형을 추가할 때
 

@@ -11,6 +11,7 @@ import { addFadeAttribute, createFadeMaterial, stepFade } from './ditherFade';
 import { readMatchReaction } from './matchReaction';
 import { blocksView, holdCrew, nearestPerson, type Placed } from './npcVisibility';
 import { noNpcRaycast } from './npcGeometry';
+import { usePeopleFile } from './peopleModel';
 import { createPlaybackReactionState } from './playbackReaction';
 
 interface Props {
@@ -50,12 +51,14 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
     [role, members.filter(member => member.role === role).length])) as Record<CrewRole, number>, [members]);
 
   const material = useMemo(() => createFadeMaterial(), []);
+  // Code models until the Blender people file arrives (or for good if it fails).
+  const people = usePeopleFile();
   const geometry = useMemo(() => ({
-    torso: Object.fromEntries(CREW_ROLES.map(role => [role, createCrewTorso(role)])) as Record<CrewRole, ReturnType<typeof createCrewTorso>>,
-    arm: Object.fromEntries(CREW_ROLES.map(role => [role, createCrewArm(role)])) as Record<CrewRole, ReturnType<typeof createCrewArm>>,
-    thigh: createCrewThigh(), shin: createCrewShin(),
-    prop: Object.fromEntries(PROPS.map(prop => [prop, createCrewProp(prop)])) as Record<CrewProp, ReturnType<typeof createCrewProp>>,
-  }), []);
+    torso: Object.fromEntries(CREW_ROLES.map(role => [role, createCrewTorso(role, people)])) as Record<CrewRole, ReturnType<typeof createCrewTorso>>,
+    arm: Object.fromEntries(CREW_ROLES.map(role => [role, createCrewArm(role, people)])) as Record<CrewRole, ReturnType<typeof createCrewArm>>,
+    thigh: createCrewThigh(people), shin: createCrewShin(people),
+    prop: Object.fromEntries(PROPS.map(prop => [prop, createCrewProp(prop, people)])) as Record<CrewProp, ReturnType<typeof createCrewProp>>,
+  }), [people]);
   // Each mesh owns its geometry, so each also owns its per-instance fade values.
   const fades = useMemo(() => ({
     torso: Object.fromEntries(CREW_ROLES.map(role => [role, addFadeAttribute(geometry.torso[role], counts[role])])) as Record<CrewRole, InstancedBufferAttribute>,
@@ -98,7 +101,9 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-  }, [members]);
+    // Swapping to the Blender parts makes new meshes; upload their fades on the next frame.
+    tick.current.fadesDirty = true;
+  }, [members, geometry]);
   useEffect(() => { reactionState.current = createPlaybackReactionState(); }, [video]);
 
   const tick = useRef({ elapsed: 1, fadesDirty: true });
