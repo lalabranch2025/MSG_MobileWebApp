@@ -114,6 +114,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
       label.current.dataset.equipment = player.equipment ?? '';
       label.current.dataset.snack = player.snack ?? '';
+      label.current.dataset.carry = player.carry ?? '';
       anim.labelledAt = t;
     }
     if (bubble && bubbleAnchor.current) {

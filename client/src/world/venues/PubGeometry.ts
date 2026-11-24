@@ -1,4 +1,5 @@
 import { getClub } from '../../../../shared/clubs';
+import { PUB_BEAM_Z } from '../../../../shared/pub';
 import type { IndoorSpec, VenueFurniture } from '../../../../shared/venues';
 import { geometryBatch } from './batch';
 
@@ -56,7 +57,7 @@ export function buildPubDecor(spec: IndoorSpec) {
   }
 
   // Ceiling beams across the room with scarves hanging from them; brass pendant lamps.
-  for (let z = room.minZ + 1.5, i = 0; z < room.maxZ; z += 2.4, i++) {
+  for (const [i, z] of PUB_BEAM_Z.entries()) {
     cutSolid.box(cx, ceilingY - 0.12, z, width, 0.24, 0.3, c.woodDark);
     for (let x = room.minX + 1.4 + (i % 2) * 1.6, j = 0; x < room.maxX - 1; x += 3.4, j++) {
       // One short hanging tail (four bands) with a pale fringe, kept above the screen's sight line.

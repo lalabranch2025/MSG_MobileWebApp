@@ -5,6 +5,7 @@ import type { Seat } from '../../../shared/seats';
 import type { StadiumDefinition } from '../../../shared/stadiums';
 import type { Player } from '../../../shared/protocol';
 import type { TableOrder } from '../../../shared/venueOrders';
+import type { PubState } from '../../../shared/pubGames';
 
 const LegacyLounge = lazy(() => import('./LegacyLounge'));
 const Anfield = lazy(() => import('./stadiums/Anfield'));
@@ -27,6 +28,8 @@ export interface LoungeProps {
   /** Venue table orders and the room clock, for food on tables and departing scooters. */
   tableOrders?: readonly TableOrder[];
   serverNow?: () => number;
+  /** The pub's quiz, darts, rounds and scarves. */
+  pubState?: PubState | null;
 }
 
 function Ready({ onReady }: { onReady?: () => void }) {

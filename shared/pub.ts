@@ -8,6 +8,14 @@ import { venueLayout, type IndoorSpec, type VenueChair, type VenueFurniture, typ
  * Taps and the bar are fixtures only; nothing alcoholic is shown or served (decision A).
  */
 const room = { minX: -9, maxX: 9, minZ: -12, maxZ: 0 };
+/** Ceiling beams across the room, north to south. */
+export const PUB_BEAM_Z = [0, 1, 2, 3, 4].map(index => room.minZ + 1.5 + index * 2.4);
+export const PUB_CEILING_Y = 3.4;
+/**
+ * Where fans hang their scarves: the north face of every beam but the one nearest the
+ * screen (it would cover the picture's top), five along each.
+ */
+export const PUB_SCARF_SLOTS = PUB_BEAM_Z.slice(1).flatMap(z => [-6.6, -3.3, 0, 3.3, 6.6].map(x => ({ x, z: z - 0.16 })));
 
 // Booths against the west wall: a bench on each side, two people per bench, facing each other.
 function booth(id: string, label: string, z: number): VenueTable {
@@ -39,7 +47,7 @@ const tables: VenueTable[] = [
 export const PUB: IndoorSpec = {
   room,
   wall: 0.2,
-  ceilingY: 3.4,
+  ceilingY: PUB_CEILING_Y,
   door: { x: 0, width: 1.8, height: 2.4 },
   // 16:9 under the beams; the fireplace and the west wall carry two smaller TVs.
   screen: { x: 0, width: 4.98, height: 2.8, centerY: 1.9 },
@@ -72,6 +80,7 @@ export const PUB: IndoorSpec = {
   directArea: { minX: -3, maxX: 3, minZ: -11, maxZ: -10.2 },
   defaultLabel: '펍 홀',
   cameraArm: 0.75,
+  pubGames: true,
   doorOpen: true,
   outdoor: { area: { minX: -9.5, maxX: 9.5, minZ: 0.2, maxZ: 5.2 }, label: '펍 앞 거리', buildingHeight: 8 },
 };

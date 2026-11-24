@@ -5,6 +5,7 @@ import { getStadium } from '../../shared/stadiums'
 import { VENUE_MATCH_IDS } from '../../shared/venues'
 import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
 import type { ChickenMenu, TableOrder } from '../../shared/venueOrders'
+import type { PubItem, PubState } from '../../shared/pubGames'
 import type {
   BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
 } from '../../shared/protocol'
@@ -68,6 +69,8 @@ export function useLounge() {
   const [correction, setCorrection] = useState<(Pose & { sequence: number }) | null>(null)
   // Venue table orders; null until the room's first list arrives, so screens never announce old orders.
   const [tableOrders, setTableOrders] = useState<TableOrder[] | null>(null)
+  // The pub's rounds, quiz, darts and scarves; null until the room's first state arrives.
+  const [pubState, setPubState] = useState<PubState | null>(null)
   const voice = useProximityVoice(socket, selfId, players, room?.id ?? null, getStadium(room?.stadiumId).layout)
 
   useEffect(() => {
@@ -140,6 +143,7 @@ export function useLounge() {
       setSelfId(null)
       setPlayers([])
       setTableOrders(null)
+      setPubState(null)
       setJoining(false)
       setCorrection(null)
       awaitingJoin.current = false
@@ -149,6 +153,7 @@ export function useLounge() {
     connection.io.on('reconnect_attempt', () => setStatus('connecting'))
     connection.on('players', roster => { if (wanted.current) setPlayers(roster) })
     connection.on('tables', orders => { if (wanted.current) setTableOrders(orders) })
+    connection.on('pub', state => { if (wanted.current) setPubState(state) })
     connection.on('roomUpdated', updated => {
       if (wanted.current?.roomId === updated.id) setRoom(updated)
     })
@@ -196,6 +201,7 @@ export function useLounge() {
       setNickname(null)
       setPlayers([])
       setTableOrders(null)
+      setPubState(null)
       setMessages([])
       setJoining(false)
       setError('초대방이 만료되었거나 링크가 올바르지 않습니다. 새 방을 열어 주세요.')
@@ -254,6 +260,7 @@ export function useLounge() {
     setJoining(false)
     setPlayers([])
     setTableOrders(null)
+    setPubState(null)
     setMessages([])
     setError('')
     setCorrection(null)
@@ -306,6 +313,18 @@ export function useLounge() {
   function setPhase(phase: MatchdayPhase) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase) } }
   function tableOrder(menu: ChickenMenu) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('tableOrder', menu) } }
   function eatsOrder() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('eatsOrder') } }
+  // Pub activities; the server checks the guest's place and replies with the shared state or a notice.
+  const pubEmit = (send: (s: LoungeSocket) => void) => { if (socket.current?.connected && selfId) { setError(''); send(socket.current) } }
+  const pub = {
+    barOrder: (item: PubItem) => pubEmit(s => s.emit('barOrder', item)),
+    buyRound: (item: PubItem) => pubEmit(s => s.emit('buyRound', item)),
+    quizStart: () => pubEmit(s => s.emit('quizStart')),
+    quizAnswer: (question: number, choice: number) => pubEmit(s => s.emit('quizAnswer', question, choice)),
+    dartsJoin: () => pubEmit(s => s.emit('dartsJoin')),
+    dartsThrow: () => pubEmit(s => s.emit('dartsThrow')),
+    dartsLeave: () => pubEmit(s => s.emit('dartsLeave')),
+    scarfHang: (clubId: string) => pubEmit(s => s.emit('scarfHang', clubId)),
+  }
   return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub }
 }

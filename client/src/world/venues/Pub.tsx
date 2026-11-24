@@ -5,6 +5,7 @@ import SeatInstances, { type SeatModel } from '../SeatInstances';
 import VenueShell, { HideInCutaway, type VenueColors } from './VenueShell';
 import WallScreens, { type ScreenPlacement } from './WallScreen';
 import VenueNpcs from './VenueNpcs';
+import PubActivities from './PubActivities';
 import { PUB_CUSTOMERS } from './customers';
 import { buildPubDecor, PUB_COLORS } from './PubGeometry';
 import { buildPubStreet } from './PubStreetGeometry';
@@ -93,7 +94,7 @@ function hangingSign() {
 
 const STYLE_MODEL: Record<NonNullable<VenueTable['style']>, SeatModel> = { chair: 'chair', stool: 'stool', bench: 'bench' };
 
-export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat, players }: LoungeProps) {
+export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat, players, pubState }: LoungeProps) {
   const { layout } = stadium;
   const spec = layout.indoor ?? PUB;
   const { room, wall } = spec;
@@ -102,8 +103,6 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
   const street = useMemo(() => buildPubStreet(spec), [spec]);
   const art = useMemo(() => ({
     carpet: carpet(), darts: dartboard(), hanging: hangingSign(),
-    board: chalkboard([['THE CORNER FLAG', 40, '#f4e9c8'], ['영국 펍에서도 못 보는', 34, '#ffffff'], ['토요일 3시 경기,', 34, '#ffffff'],
-      ['여기선 생중계', 40, '#ffd36e'], ['쿠팡플레이 시연 · 실제 중계 아님', 22, '#b9c9c0']]),
     aBoard: chalkboard([['LIVE', 64, '#ffd36e'], ['FOOTBALL', 56, '#ffffff'], ['TODAY', 56, '#ffffff'], ['오늘 경기 생중계', 34, '#b9e3c8']], 256, 384),
     fascia: signBoard('THE CORNER FLAG', { background: '#1f4a3a', color: '#d9b45a', size: 84 }),
     shop: signBoard('CORNER SHOP', { width: 768, background: '#1f2f4a', color: '#f4f6f8', size: 72 }),
@@ -161,9 +160,8 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
         {lane && <mesh name="pub-dartboard" position={[room.maxX - 0.09, 1.73, lane.z]} rotation-y={-Math.PI / 2}>
           <circleGeometry args={[0.23, 40]}/><meshStandardMaterial map={art.darts} roughness={0.9}/>
         </mesh>}
-        <mesh name="pub-chalkboard" position={[room.maxX - 0.05, 1.7, -4.4]} rotation-y={-Math.PI / 2}>
-          <planeGeometry args={[1.5, 1.125]}/><meshBasicMaterial map={art.board} toneMapped={false}/>
-        </mesh>
+        {/* The quiz board, darts and fans' scarves follow the room's shared pub state. */}
+        <PubActivities spec={spec} state={pubState} players={players ?? noPlayers}/>
         <mesh name="pub-fascia" position={[0, 3.15, front + 0.085]}>
           <planeGeometry args={[7.5, 0.5]}/><meshBasicMaterial map={art.fascia} toneMapped={false}/>
         </mesh>

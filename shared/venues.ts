@@ -58,6 +58,8 @@ export interface IndoorSpec {
   cameraArm?: number;
   /** Seated guests can order food for their table (the chicken shop's bell). */
   tableOrders?: boolean;
+  /** Bar orders, rounds, the halftime quiz, darts and scarves (the pub; see pubGames.ts). */
+  pubGames?: boolean;
   /**
    * Whether people can walk through the door. The camera never passes through the
    * doorway, so a chase camera stays on the avatar's side of the wall.

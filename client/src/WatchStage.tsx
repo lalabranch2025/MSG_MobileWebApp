@@ -19,6 +19,8 @@ import { isMatchdayStadium } from '../../shared/matchday'
 import { TablePanel } from './venue/TablePanel'
 import { tableNotice } from './venue/tableOrders'
 import { useGoalToast } from './venue/useGoalToast'
+import { PubPanel } from './venue/PubPanel'
+import { pubNotice } from './venue/pubNotices'
 
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
@@ -89,6 +91,19 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     partyTimer.current = window.setTimeout(() => setPartyNotice(''), 4000)
   }, [lounge.tableOrders])
   useEffect(() => () => window.clearTimeout(partyTimer.current), [])
+  // The pub: one panel for the bar, rounds, quiz, darts and scarves; its notices share the party slot.
+  const pubGames = Boolean(stadium.layout.indoor?.pubGames)
+  const [pubOpen, setPubOpen] = useState(false)
+  useEffect(() => { if (!joined || !pubGames) setPubOpen(false) }, [joined, pubGames])
+  const previousPub = useRef(lounge.pubState)
+  useEffect(() => {
+    const text = pubNotice(previousPub.current, lounge.pubState, lounge.players, self?.participantId)
+    previousPub.current = lounge.pubState
+    if (!text) return
+    setPartyNotice(text)
+    window.clearTimeout(partyTimer.current)
+    partyTimer.current = window.setTimeout(() => setPartyNotice(''), 4000)
+  }, [lounge.pubState])
   const tableOrdered = Boolean(venueTable && lounge.tableOrders?.some(order => order.tableId === venueTable.id))
   const toasting = useGoalToast(video, match, tableOrdered)
   const [worldNotice, setWorldNotice] = useState('')
@@ -246,7 +261,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
             locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}
             atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} ritualAt={lounge.room?.ritualAt}
-            onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture} tableOrders={lounge.tableOrders ?? undefined}/>}
+            onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture} tableOrders={lounge.tableOrders ?? undefined} pubState={lounge.pubState}/>}
         </Suspense>
       </div>
       <video ref={setVideo} className="broadcast-video" playsInline preload="metadata" disablePictureInPicture
@@ -268,15 +283,17 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
         </div>
       </div>
       {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && !activityOpen && <TouchMovement input={input} sprint={sprint} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
-      {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat) && <div className="seat-action">
-        <button className="glass-button" type="button" aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'}
+      {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat || pubGames) && <div className="seat-action">
+        {(nearbySeat || seat) && <button className="glass-button" type="button" aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'}
           aria-description={seat?.label ?? nearbySeat?.label} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>
           <kbd aria-hidden="true">E</kbd><span>{seat ? '일어서기' : '앉기'}{nearbySeat && <small>{nearbySeat.label.replace(' 응원석', '')}</small>}</span>
-        </button>
+        </button>}
+        {pubGames && <button type="button" className="glass-button" aria-expanded={pubOpen} onClick={() => setPubOpen(open => !open)}>펍</button>}
         {seat && !overview && <button type="button" className="glass-button" onClick={() => setBoardLookRequest(n => n + 1)}>전광판 바라보기</button>}
         {venueTable && <button type="button" className="glass-button" aria-expanded={tableOpen} onClick={() => setTableOpen(open => !open)}>주문</button>}
       </div>}
       {joined && !watching && !chat && venueTable && tableOpen && <TablePanel lounge={lounge} table={venueTable} onClose={() => setTableOpen(false)}/>}
+      {joined && !watching && !chat && pubGames && pubOpen && <PubPanel lounge={lounge} onClose={() => setPubOpen(false)}/>}
       {joined && !watching && partyNotice && <span className="table-notice" role="status">{partyNotice}</span>}
       {joined && toasting && <span className="goal-toast" role="status">골! 짠</span>}
       {joined && !watching && !chat && !seat && stadium.layout.indoor?.tableOrders && venueLabel === '카운터 앞' && <span className="venue-hint">주문은 테이블에 앉아 벨로 해 주세요</span>}
