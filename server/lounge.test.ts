@@ -158,6 +158,33 @@ describe('real lounge sockets', () => {
     expect((await accepted).stadiumId).toBe('tottenham');
   });
 
+  it('applies hosted room and guest limits without blocking an invited friend or a live resume', async () => {
+    await lounge.close();
+    lounge = createLounge({ clientOrigins: ['https://club.example'], now: () => Date.now() + elapsed, maxRooms: 1, maxPlayers: 2 });
+    await new Promise<void>((resolve) => lounge.http.listen(0, '127.0.0.1', resolve));
+    address = 'http://127.0.0.1:' + (lounge.http.address() as AddressInfo).port;
+
+    async function refused(request: JoinRequest) {
+      const socket = makeClient();
+      const joined = vi.fn();
+      socket.on('joined', joined);
+      const notice = new Promise<string>(resolve => socket.once('notice', resolve));
+      socket.connect();
+      socket.emit('join', request);
+      const text = await notice;
+      expect(joined).not.toHaveBeenCalled();
+      return text;
+    }
+
+    const host = await enter('방장', undefined, { stadiumId: 'anfield', direct: true });
+    expect(await refused({ nickname: '새방', stadiumId: 'tottenham', direct: true })).toContain('새 관람방');
+    const friend = await enter('친구', host.watch.id, { direct: true });
+    expect(await refused({ nickname: '세번째', roomId: host.watch.id, direct: true })).toContain('가득');
+    const resumed = await enter('친구', host.watch.id, { direct: true, resumeKey: friend.key });
+    expect(resumed.self.participantId).toBe(friend.self.participantId);
+    await vi.waitFor(() => expect(host.room.players.map(p => p.id).sort()).toEqual([host.self.id, resumed.self.id].sort()));
+  });
+
   it('uses the selected stadium seats and restores its room after disconnect', async () => {
     const host = await enter('좌석확인', undefined, { stadiumId: 'anfield', direct: true });
     const friend = await enter('옆자리', host.watch.id, { direct: true });
@@ -454,6 +481,7 @@ describe('real lounge sockets', () => {
   it('serves health and sends no private roster to a spectator', async () => {
     const health = await fetch(address + '/health');
     expect(health.status).toBe(200);
+    expect(health.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(await health.json()).toMatchObject({ status: 'ok' });
     const alice = await enter('초록');
     const observer = makeClient('https://club.example');
