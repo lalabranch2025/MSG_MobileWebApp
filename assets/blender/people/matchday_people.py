@@ -141,7 +141,7 @@ class Part:
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata([sv.to_blender(v) for v in self.verts], [], self.faces)
         mesh.polygons.foreach_set("use_smooth", self.smooth)
-        mesh.set_sharp_from_angle(angle=math.radians(50))
+        mesh.set_sharp_from_angle(angle=math.radians(65))
         colour = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
         values = []
         for polygon, rgb in zip(mesh.polygons, self.colours):
@@ -166,7 +166,7 @@ def body_torso(part, shirt, trousers, accent, slots=None):
     part.loft([(-0.07, 0.17, 0.105), (0.05, 0.185, 0.115)], trousers, s.get("trousers", FIXED), n=6,
               bottom=False, top=False)
     # Chest: waist, ribs, shoulders and a sloped top up to the neck (0.49 m).
-    part.loft([(0.0, 0.178, 0.112), (0.25, 0.205, 0.124), (0.42, 0.212, 0.124), (0.49, 0.135, 0.094)],
+    part.loft([(0.0, 0.178, 0.112), (0.25, 0.205, 0.124), (0.415, 0.222, 0.124), (0.49, 0.135, 0.094)],
               shirt, s.get("shirt", FIXED), power=2.8, bottom=False)
     # Kit trim: a yoke from the shoulders up round the neck, where the code model had its chest band.
     part.loft([(0.44, 0.196, 0.121, 0, 0.002), (0.505, 0.1, 0.08, 0, 0.004)], accent, s.get("accent", FIXED),
@@ -179,19 +179,20 @@ def body_head(part, skin, hair, offset=0.0, slots=None, hair_shape="short"):
     part.loft([(-0.03, 0.058, 0.052, 0, 0.005), (0.07, 0.055, 0.05, 0, 0.008)], skin, s.get("skin", FIXED), n=6,
               bottom=False, top=False, transform=lift)
     # Skull: chin, cheeks and crown inside the old 0.27 x 0.29 x 0.25 head box (y 0.045-0.335).
-    part.loft([(0.045, 0.092, 0.09, 0, 0.022), (0.2, 0.135, 0.125, 0, 0.01), (0.335, 0.098, 0.094, 0, -0.005)],
-              skin, s.get("skin", FIXED), power=2.3, transform=lift)
-    part.loft([(0.145, 0.019, 0.016, 0, 0.138), (0.205, 0.013, 0.006, 0, 0.132)], skin, s.get("skin", FIXED), n=4,
-              top=False, shade=0.92, transform=lift)
+    part.loft([(0.045, 0.088, 0.084, 0, 0.026), (0.155, 0.13, 0.122, 0, 0.014), (0.27, 0.133, 0.124, 0, 0.002),
+               (0.335, 0.1, 0.095, 0, -0.005)], skin, s.get("skin", FIXED), power=2.3, top=hair_shape == "none",
+              transform=lift)
+    part.loft([(0.14, 0.019, 0.016, 0, 0.135), (0.19, 0.015, 0.004, 0, 0.131)], skin, s.get("skin", FIXED), n=4,
+              top=False, shade=0.93, transform=lift)
     if hair_shape == "short":
         # Hair cap over the crown and down the back of the head; hats sit above 0.31 m.
-        part.loft([(0.16, 0.138, 0.098, 0, -0.047), (0.285, 0.143, 0.133, 0, -0.012), (0.372, 0.096, 0.09, 0, -0.01)],
-                  hair, s.get("hair", FIXED), bottom=False, transform=lift)
+        part.loft([(0.16, 0.137, 0.098, 0, -0.047), (0.28, 0.142, 0.133, 0, -0.01), (0.345, 0.122, 0.114, 0, -0.012),
+                   (0.376, 0.07, 0.066, 0, -0.012)], hair, s.get("hair", FIXED), bottom=False, transform=lift)
 
 
 def body_arm(part, sleeve, skin, slots=None):
     s = slots or {}
-    part.loft([(-0.38, 0.05, 0.056), (0.0, 0.064, 0.072), (0.045, 0.05, 0.056)],
+    part.loft([(-0.38, 0.05, 0.056), (0.0, 0.064, 0.072), (0.035, 0.05, 0.056)],
               sleeve, s.get("sleeve", FIXED), n=6, bottom=False)
     part.loft([(-0.37, 0.046, 0.052, 0, 0.005), (-0.492, 0.04, 0.047, 0, 0.011)],
               skin, s.get("skin", FIXED), n=6, top=False)
@@ -231,9 +232,9 @@ p = Part("crowd_shin", True); body_shin(p, None, None, FAN); emit(p)
 
 p = Part("crowd_puffer", True)
 # Quilted shell: two inset rings crease the two seams without extra pieces.
-p.loft([(-0.01, 0.238, 0.182), (0.155, 0.226, 0.172), (0.365, 0.232, 0.176), (0.53, 0.15, 0.13)],
-       None, SLOT["shirt"], bottom=False)
-p.loft([(0.47, 0.168, 0.146), (0.56, 0.152, 0.13)], None, SLOT["shirt"], bottom=False, top=False, shade=0.85)
+# The shell rises into a stand-up collar round the neck.
+p.loft([(-0.01, 0.238, 0.182), (0.155, 0.226, 0.172), (0.365, 0.232, 0.176), (0.5, 0.17, 0.146), (0.56, 0.152, 0.13)],
+       None, SLOT["shirt"], bottom=False, top=False)
 p.box((0, 0.25, 0.186), (0.08, 0.44, 0.012), None, SLOT["accent"], bottom=False, top=False)
 emit(p)
 
@@ -285,9 +286,8 @@ p.box((0, -0.5, 0.07), (0.075, 0.15, 0.02), "#17191d")
 emit(p)
 
 p = Part("crowd_cup", True)
-p.loft([(-0.535, 0.038, 0.038, 0, 0.08), (-0.41, 0.045, 0.045, 0, 0.08)], "#f2efe6", FIXED, n=6, power=2.0, top=False)
-p.loft([(-0.41, 0.047, 0.047, 0, 0.08), (-0.395, 0.045, 0.045, 0, 0.08)], None, SLOT["club"], n=6, power=2.0,
-       bottom=False)
+p.loft([(-0.535, 0.036, 0.036, 0, 0.08), (-0.41, 0.043, 0.043, 0, 0.08)], "#f2efe6", FIXED, n=4, top=False)
+p.loft([(-0.41, 0.045, 0.045, 0, 0.08), (-0.395, 0.043, 0.043, 0, 0.08)], None, SLOT["club"], n=4, bottom=False)
 emit(p)
 
 p = Part("crowd_heldScarf", True)
