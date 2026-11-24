@@ -284,10 +284,11 @@ export function useLounge() {
     if (!room && !joining && !invitedRoom()) setSelectedStadiumId(id)
   }
   function equip(equipment: Equipment | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('equip', equipment) } }
+  function setTeam(clubId: string | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('team', clubId) } }
   function snackTake(snack: Snack) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack) } }
   function snackGive(target: string) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target) } }
   function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual') } }
   function setPhase(phase: MatchdayPhase) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase) } }
   return { status, room, stadium, selectStadium, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, snackTake, snackGive, ritual, setPhase }
 }

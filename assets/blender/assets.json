@@ -1,0 +1,24 @@
+{
+  "seat": {
+    "script": "props/seat.py",
+    "output": "client/public/models/props/seat.glb",
+    "meshes": [
+      "prop_seat"
+    ],
+    "maxTriangles": 48,
+    "maxBytes": 6000
+  },
+  "bear": {
+    "script": "avatars/bear.py",
+    "output": "client/public/models/avatars/bear.glb",
+    "meshes": [
+      "bear_body",
+      "bear_polo",
+      "bear_arm",
+      "bear_thigh",
+      "bear_calf"
+    ],
+    "maxTriangles": 4200,
+    "maxBytes": 400000
+  }
+}

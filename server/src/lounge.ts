@@ -5,6 +5,7 @@ import { Server } from 'socket.io';
 import { isWalkable, canStepBetween, groundHeight, MOVE_SPEED, SPRINT_SPEED } from '../../shared/movement.js';
 import { isSeatReachable } from '../../shared/seats.js';
 import { getStadium, STADIUM_BY_ID, type StadiumLayout } from '../../shared/stadiums.js';
+import { getMatch } from '../../shared/match.js';
 import {
   JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type Player,
   type Pose, type ServerToClientEvents, type WatchRoom,
@@ -17,6 +18,12 @@ import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RIT
   ROOM_VISIBILITIES, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
 
 const jerseys = ['#2a9778', '#e17458', '#507cac', '#b98740', '#966bb2', '#358d99'];
+
+/** Clubs a guest can support in a room: the home and away sides of its match. */
+function roomTeams(info: WatchRoom) {
+  const match = getMatch(info.matchId);
+  return [match.homeClubId, match.awayClubId];
+}
 const maxCredit = MOVE_SPEED * 0.45;
 
 // Keep each window bounded, including when a guest submits invalid input repeatedly.
@@ -165,6 +172,7 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
     // This legal, server-validated pose also becomes the restore position after disconnect.
     let standingPose: Pose | null = null;
     const canClock = withinRate(8, 1000);
+    const canChangeTeam = withinRate(4, 2000);
     const notice = (message: string) => { if (canNotify()) socket.emit('notice', message); };
     const leave = (canRestore: boolean) => {
       if (!room || !ownKey) return;
@@ -243,8 +251,10 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         const start = request.direct === true ? terraceSpawn(room, slot) : room.layout.spawnPosition(slot);
         const yaw = request.direct && room.info.stadiumId !== 'north-end'
           ? Math.atan2(room.layout.board.x - start.x, room.layout.board.z - start.z) : Math.PI;
+        // New guests support the home side until they choose; the slot colour remains for
+        // the participant list and for guests who choose no team.
         player = { id: socket.id, participantId: randomUUID(), nickname, ...start, yaw, jumpAt: null, seatId: null,
-          color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0 };
+          color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0, team: roomTeams(room.info)[0] };
         if (isMatchdayStadium(room.info.stadiumId)) Object.assign(player, {
           equipment: null, snack: null, access: request.access ?? 'sports-pass',
         });
@@ -367,6 +377,15 @@ export function createLounge(options: { clientOrigins?: string[]; now?: () => nu
         notice('이 구장의 팀 소품에서 다시 선택해 주세요.'); return;
       }
       player.equipment = equipment;
+      room.dirty = true;
+    });
+    socket.on('team', clubId => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !canChangeTeam()) return;
+      if (clubId !== null && !roomTeams(room.info).includes(clubId)) {
+        notice('이 경기의 두 팀 중에서 응원 팀을 골라 주세요.'); return;
+      }
+      player.team = clubId;
       room.dirty = true;
     });
     socket.on('snackTake', snack => {
