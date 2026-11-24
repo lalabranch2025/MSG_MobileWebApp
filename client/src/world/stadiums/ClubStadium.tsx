@@ -1,11 +1,12 @@
-import type { ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
-  BoxGeometry, CanvasTexture, Color, DoubleSide, InstancedMesh, Matrix4,
+  BoxGeometry, BufferAttribute, CanvasTexture, Color, DoubleSide, InstancedMesh, Matrix4,
   Quaternion, SRGBColorSpace, Vector3, VideoTexture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { LoungeProps } from '../Lounge';
+import { useModelGeometry } from '../modelGeometry';
 import { buildStadium, type StadiumTheme } from './geometry';
 import type { Seat } from '../../../../shared/seats';
 import ClubPlaza from './ClubPlaza';
@@ -70,16 +71,25 @@ function clockFace() {
   return texture;
 }
 
+/** Blender-built chair (assets/blender/props/seat.py); origin at the seat point, facing +Z. */
+const SEAT_MODEL = '/models/props/seat.glb';
+
 function BowlSeats({ seats, theme, onSit }: { seats: readonly Seat[]; theme: StadiumTheme; onSit?: (id: string) => void }) {
   const mesh = useRef<InstancedMesh>(null!);
-  const geometry = useMemo(() => {
+  // Built-in chair, shown until the model loads and kept if it fails. White vertex colours
+  // keep the instance colour unchanged, matching the model's material setup.
+  const fallback = useMemo(() => {
     const cushion = new BoxGeometry(0.62, 0.09, 0.46).translate(0, -0.025, 0);
     const back = new BoxGeometry(0.62, 0.46, 0.075).translate(0, 0.23, -0.20);
     const support = new BoxGeometry(0.08, 0.42, 0.08).translate(0, -0.26, 0);
     const merged = mergeGeometries([cushion, back, support])!;
     cushion.dispose(); back.dispose(); support.dispose();
+    merged.setAttribute('color', new BufferAttribute(new Float32Array(merged.getAttribute('position').count * 3).fill(1), 3));
     return merged;
   }, []);
+  const { geometry, source } = useModelGeometry(SEAT_MODEL, 'prop_seat', fallback);
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => { canvas.dataset.seatModel = source; }, [canvas, source]);
   useLayoutEffect(() => {
     const matrix = new Matrix4(), rotation = new Quaternion(), axis = new Vector3(0, 1, 0);
     const position = new Vector3(), scale = new Vector3(1, 1, 1), color = new Color();
@@ -99,8 +109,10 @@ function BowlSeats({ seats, theme, onSit }: { seats: readonly Seat[]; theme: Sta
     mesh.current.instanceMatrix.needsUpdate = true;
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
     mesh.current.computeBoundingSphere();
-  }, [seats, theme]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+    // A new geometry recreates the InstancedMesh, so its matrices and colours are set again.
+  }, [seats, theme, geometry]);
+  // The loaded model is cached and shared between stadiums; only the fallback is owned here.
+  useEffect(() => () => fallback.dispose(), [fallback]);
   function pickChair(event: ThreeEvent<MouseEvent>) {
     if (!onSit || event.delta >= 3 || event.button !== 0 || event.instanceId === undefined
       || event.intersections[0]?.object !== event.object) return;
@@ -109,7 +121,7 @@ function BowlSeats({ seats, theme, onSit }: { seats: readonly Seat[]; theme: Sta
   }
   // The instance index is the shared seat index, so a clicked chair has the same identity on every client.
   return <instancedMesh name="stadium-seats" ref={mesh} args={[geometry, undefined, seats.length]} onClick={onSit ? pickChair : undefined}>
-    <meshStandardMaterial roughness={0.88}/>
+    <meshStandardMaterial roughness={0.88} vertexColors/>
   </instancedMesh>;
 }
 
