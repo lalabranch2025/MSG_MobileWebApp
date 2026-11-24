@@ -54,10 +54,11 @@ interface WorldProps {
   capture?: RefObject<(() => Promise<Blob | null>) | null>;
 }
 
-// Scene light balance. The environment adds direction-dependent ambient light
-// (walls, stair risers and undersides read apart); the hemisphere keeps the night
-// tint. Screens, signage and unlit city blocks use toneMapped={false}.
-const LIGHTING = { environment: 0.22, hemisphere: 0.48, key: 1.4, fill: 0.42 };
+// Scene light balance. The environment adds direction-dependent ambient light to
+// MeshStandardMaterial (walls, stair risers and undersides read apart); the crowd and crew
+// use MeshLambertMaterial, which ignores scene.environment, so the hemisphere stays close
+// to its earlier 1.04 for them. Screens, signage and unlit city blocks use toneMapped={false}.
+const LIGHTING = { environment: 0.15, hemisphere: 1.0, key: 1.4, fill: 0.42 };
 
 /** Neutral studio lighting rendered once per canvas on the GPU; no image download. */
 function SceneEnvironment() {
