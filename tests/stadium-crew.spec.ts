@@ -3,6 +3,8 @@ import { getStadium } from '../shared/stadiums'
 import { getStadiumAtmosphere } from '../shared/stadiumAtmosphere'
 import { populateCrowd, type CrowdSlot } from '../client/src/world/atmosphere/npcVisibility'
 import { crowdDensity } from '../client/src/world/atmosphere/crowdOutfits'
+import { CREW_LINES } from '../client/src/world/atmosphere/crewSpeech'
+import { createStadiumCrew } from '../shared/stadiumCrew'
 import { chairOnScreen, lookAt, walkToPoint } from './world-helpers'
 
 const anfield = getStadium('anfield')
@@ -73,3 +75,30 @@ test('토트넘에도 경기장 직원과 기존 좌석의 관중이 배치된�
   await expect.poll(canvasNumber(page, 'crew-visible')).toBeGreaterThan(20)
   await expect.poll(canvasNumber(page, 'crowd-populated')).toBeGreaterThan(1000)
 })
+
+test('스튜어드 가까이 가면 내 화면에만 짧은 말풍선이 뜨고, 조용한 관람에서는 뜨지 않는다', async ({ page }) => {
+  // The near-left steward stays in the saver profile and stands by the direct-entry arrival.
+  const steward = createStadiumCrew(anfield.layout).stations.find(station => station.id === 'steward-near-left')!
+  expect(steward.low).toBe(true)
+  // Stewards watch the stands; their after-match facing points at the pitch. Stand 2.3 m that way:
+  // inside the 3 m speaking range, outside the 1.5 m fade.
+  const spot = { x: steward.x + Math.sin(steward.postYaw) * 2.3, z: steward.z + Math.cos(steward.postYaw) * 2.3 }
+  await directEntry(page, '인사팬')
+  await page.locator('canvas').scrollIntoViewIfNeeded()
+  const bubble = page.locator('[data-crew-speech="steward"]')
+  await expect(bubble).toHaveCount(0)
+  await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+  await walkToPoint(page, page.locator('[data-self="true"]'), spot, true)
+  await expect(bubble).toHaveCount(1)
+  // Like players' bubbles, it shows only while the speaker is in front of the camera.
+  await lookAt(page, { x: steward.x, y: 1.6, z: steward.z })
+  await expect(bubble).toBeVisible()
+  const lines = Object.values(CREW_LINES.steward).flat()
+  expect(lines).toContain((await bubble.textContent())?.trim())
+  // The bubble ends after four seconds; quiet viewing keeps every crew member silent.
+  await expect(bubble).toHaveCount(0, { timeout: 8_000 })
+  await page.getByLabel('조용한 관람').check()
+  await page.waitForTimeout(1500)
+  await expect(page.locator('[data-crew-speech]')).toHaveCount(0)
+})
+

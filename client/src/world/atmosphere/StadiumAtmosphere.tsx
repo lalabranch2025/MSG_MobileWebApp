@@ -53,6 +53,7 @@ export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
       quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer}/>}
     {config && <Crowd {...props} low={low}/>}
     {crew && <StadiumCrew stadium={props.stadium} players={props.players} selfId={props.selfId} video={props.video}
-      phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow}/>}
+      phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow}
+      labelLayer={props.labelLayer}/>}
   </group>;
 }
