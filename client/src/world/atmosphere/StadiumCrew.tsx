@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei/web/Html.js';
 import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
@@ -7,6 +8,8 @@ import { atmosphereHash, type AtmospherePhase } from '../../../../shared/stadium
 import { CREW_ROLES, createStadiumCrew, vendorPoint, type CrewRole } from '../../../../shared/stadiumCrew';
 import { CREW_RIG, ROLE_PROP, createCrewArm, createCrewProp, createCrewShin, createCrewThigh, createCrewTorso, type CrewProp } from './crewGeometry';
 import { crewPose } from './crewPose';
+import { CREW_SPEECH, createCrewSpeechState, isSpeakingRole, stepCrewSpeech, turnToward, type SpeechCandidate } from './crewSpeech';
+import '../../player/chatBubble.css';
 import { addFadeAttribute, createFadeMaterial, stepFade } from './ditherFade';
 import { readMatchReaction } from './matchReaction';
 import { blocksView, holdCrew, nearestPerson, type Placed } from './npcVisibility';
@@ -17,6 +20,7 @@ import { createPlaybackReactionState } from './playbackReaction';
 interface Props {
   stadium: StadiumDefinition; players: readonly Player[]; selfId: string | null; video: HTMLVideoElement | null;
   phase: AtmospherePhase; low: boolean; quiet: boolean; ritualAt?: number; serverNow?: () => number;
+  labelLayer?: RefObject<HTMLDivElement>;
 }
 
 interface Member {
@@ -26,12 +30,14 @@ interface Member {
   x: number; z: number; yaw: number; postYaw: number;
   vendor?: { index: number; depth: number; direction: 1 | -1; pauseUntil: number; walked: number; serving: number };
   fade: number; held: boolean; blocking: boolean;
+  /** Body yaw on screen; turns smoothly toward the viewer while speaking and back afterwards. */
+  facing?: number;
 }
 
 const PROPS: readonly CrewProp[] = ['camera', 'tripod', 'ball', 'tray'];
 const VENDOR_SPEED = { live: 0.5, other: 0.72 } as const;
 
-export default function StadiumCrew({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow }: Props) {
+export default function StadiumCrew({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow, labelLayer }: Props) {
   const layout = stadium.layout;
   const plan = useMemo(() => createStadiumCrew(layout), [layout]);
   const members = useMemo(() => {
@@ -83,6 +89,10 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
   const info = useMemo<Record<string, unknown>>(() => ({ virtual: true, participant: false, reservesSeats: false }), []);
   info.crewCount = members.filter(member => !low || member.low).length; info.roles = counts;
   const reactionState = useRef(createPlaybackReactionState());
+  // One greeting bubble at a time from a nearby steward or vendor (this screen only).
+  const speech = useMemo(createCrewSpeechState, []);
+  const [bubble, setBubble] = useState<{ text: string; role: CrewRole; id: string } | null>(null);
+  const bubbleAnchor = useRef<Group>(null);
   const scratch = useMemo(() => ({
     root: new Matrix4(), pelvis: new Matrix4(), torso: new Matrix4(), joint: new Matrix4(), limb: new Matrix4(),
     child: new Matrix4(), rotation: new Matrix4(), quaternion: new Quaternion(), position: new Vector3(), scale: new Vector3(),
@@ -125,6 +135,7 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
     s.camera.copy(camera.position);
     const terraces = layout.terraces ?? [];
     let visible = 0;
+    const candidates: SpeechCandidate[] = [];
     for (const [index, member] of members.entries()) {
       const active = !low || member.low;
       let x = member.x, z = member.z, yaw = phase === 'post' ? member.postYaw : member.yaw;
@@ -132,7 +143,8 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
       const vendor = member.vendor;
       if (vendor) {
         const route = plan.vendors[vendor.index];
-        if (time >= vendor.pauseUntil && !quiet && active) {
+        // A vendor stops on the stairs while greeting someone.
+        if (time >= vendor.pauseUntil && !quiet && active && index !== speech.speaker) {
           const speed = phase === 'live' ? VENDOR_SPEED.live : VENDOR_SPEED.other;
           const nextDepth = Math.min(route.to, Math.max(route.from, vendor.depth + vendor.direction * speed * delta));
           const ahead = vendorPoint(route, terraces, nextDepth + vendor.direction * 0.6);
@@ -155,6 +167,11 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
         const point = vendorPoint(route, terraces, vendor.depth);
         x = point.x; z = point.z; yaw = vendor.direction > 0 ? point.upYaw : point.downYaw;
       }
+      // The speaker turns to face the viewer, then back to its post.
+      const speaking = index === speech.speaker && self;
+      const wanted = speaking ? Math.atan2(self.x - x, self.z - z) : yaw;
+      member.facing = member.facing === undefined ? wanted : turnToward(member.facing, wanted, CREW_SPEECH.turnSpeed * delta);
+      yaw = member.facing;
       const ground = layout.groundHeight?.(x, z) ?? 0;
       const pose = crewPose({ role: member.role, phase, reaction, quiet, time, seed: member.seed,
         walked: vendor?.walked, walking, serving: vendor?.serving });
@@ -165,6 +182,11 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
       const fade = stepFade(member.fade, active && !member.held && !member.blocking ? 1 : 0, delta);
       if (fade !== member.fade) { member.fade = fade; tick.current.fadesDirty = true; }
       if (member.fade > 0) visible++;
+      if (self && active && isSpeakingRole(member.role)) {
+        candidates.push({ index, role: member.role, distance: Math.hypot(self.x - x, self.z - z), fade: member.fade });
+        // Above the hat, like a player's speech bubble.
+        if (index === speech.speaker) bubbleAnchor.current?.position.set(x, ground + (CREW_RIG.hipY - pose.drop + 1.15) * member.scale, z);
+      }
 
       // Root → pelvis → torso/arms, pelvis → thighs → shins. Every part is one instance.
       s.quaternion.setFromAxisAngle(s.up, yaw);
@@ -203,6 +225,10 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
       if (tick.current.fadesDirty) mesh.geometry.getAttribute('instanceFade').needsUpdate = true;
     }
     tick.current.fadesDirty = false;
+    if (stepCrewSpeech(speech, candidates, time, { quiet, phase, idOf: index => members[index].id })) {
+      const speaker = members[speech.speaker];
+      setBubble(speaker ? { text: speech.text, role: speaker.role, id: speaker.id } : null);
+    }
     root.current.userData.visibleCount = visible;
     root.current.userData.reaction = reaction;
   });
@@ -219,5 +245,14 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
     {instanced('shin', 'crew-shin', geometry.shin, members.length * 2, mesh => { if (mesh) shinMesh.current = mesh; })}
     {PROPS.map(prop => instanced(`prop-${prop}`, `crew-prop-${prop}`, geometry.prop[prop],
       members.filter(member => ROLE_PROP[member.role] === prop).length, mesh => { propMeshes.current[prop] = mesh; }))}
+    <group ref={bubbleAnchor} name="crew-speech-anchor">
+      {bubble && labelLayer && <Html portal={labelLayer} center zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
+        <div className="avatar-label-anchor">
+          <div className="avatar-speech" data-crew-speech={bubble.role} data-crew-id={bubble.id}>
+            <span className="avatar-speech-text">{bubble.text}</span>
+          </div>
+        </div>
+      </Html>}
+    </group>
   </group>;
 }
