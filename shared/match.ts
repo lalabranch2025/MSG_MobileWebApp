@@ -14,6 +14,8 @@ export interface MatchDefinition {
   awayClubId: string
   stadiumId: string
   demo: boolean
+  /** Optional YouTube clip for the hanging jumbotron; the MP4 above stays the match clock. */
+  youtubeId?: string
 }
 
 export const MATCH: MatchDefinition = {
