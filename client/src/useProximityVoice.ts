@@ -4,6 +4,7 @@ import type { ClientToServerEvents, Player, ServerToClientEvents } from '../../s
 import { voiceGain, voiceHeight, type VoicePeer, type VoiceSignal } from '../../shared/voice'
 import type { StadiumLayout } from '../../shared/stadiums'
 import { VoiceLink } from './voice/VoiceLink'
+import { track } from './analytics'
 
 type LoungeSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 type Status = 'off' | 'requesting' | 'on'
@@ -68,6 +69,7 @@ export function useProximityVoice(
 
     function stop(reason = '') {
       ++attempt
+      if (phase === 'on') track('voice_off')
       phase = 'off'
       for (const link of links.values()) link.close()
       links.clear()
@@ -122,6 +124,7 @@ export function useProximityVoice(
           if (ackError || !accepted) { stop('음성 연결을 시작하지 못했습니다. 다시 켜 주세요.'); return }
           phase = 'on'
           setStatus(phase)
+          track('voice_on')
         })
       } catch (cause) {
         if (attempt === current) stop(microphoneError(cause))
