@@ -321,6 +321,7 @@ export function useLounge() {
     if (!room && !joining && !invitedRoom() && (VENUE_MATCH_IDS as readonly string[]).includes(id)) setSelectedMatchId(id)
   }
   function equip(equipment: Equipment | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('equip', equipment) } }
+  function setTeam(clubId: string | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('team', clubId) } }
   function snackTake(snack: Snack) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack) } }
   function snackGive(target: string) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target) } }
   function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual') } }
@@ -341,5 +342,5 @@ export function useLounge() {
   }
   function travel(to: TravelTarget) { if (socket.current?.connected && selfId) { setError(''); setTravelPrompt(null); socket.current.emit('travel', to) } }
   return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
 }

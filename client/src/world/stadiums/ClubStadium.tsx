@@ -1,7 +1,12 @@
-import { useEffect, useMemo } from 'react';
-import { CanvasTexture, DoubleSide, SRGBColorSpace, VideoTexture } from 'three';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  BoxGeometry, BufferAttribute, CanvasTexture, Color, DoubleSide, InstancedMesh, Matrix4,
+  Quaternion, SRGBColorSpace, Vector3, VideoTexture,
+} from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { LoungeProps } from '../Lounge';
-import SeatInstances from '../SeatInstances';
+import { useModelGeometry } from '../modelGeometry';
 import { buildStadium, type StadiumTheme } from './geometry';
 import type { Seat } from '../../../../shared/seats';
 import ClubPlaza from './ClubPlaza';
@@ -66,24 +71,63 @@ function clockFace() {
   return texture;
 }
 
-// A white chair mosaic adds the club's lettering without altering seat identity or position.
-// The far terrace's local columns run right-to-left when viewed from the pitch.
-function bowlColors(seats: readonly Seat[], theme: StadiumTheme) {
-  const united = theme.variant === 'old-trafford';
-  const farColumns = united ? Math.max(...seats.filter(seat => seat.terraceId === 'far').map(seat => seat.column ?? 0)) + 1 : 0;
-  const wordStart = Math.floor((farColumns - unitedSeatWord[0].length) / 2);
-  return (seat: Seat) => {
-    const wordColumn = farColumns - 1 - (seat.column ?? 0) - wordStart;
-    const wordPixel = united && seat.terraceId === 'far' && unitedSeatWord[10 - (seat.row ?? 0)]?.[wordColumn] === '1';
-    const secondary = united ? wordPixel : (seat.row ?? 0) % 9 === 0;
-    return secondary ? theme.secondary : theme.primary;
-  };
+/** Blender-built chair (assets/blender/props/seat.py); origin at the seat point, facing +Z. */
+const SEAT_MODEL = '/models/props/seat.glb';
+
+function BowlSeats({ seats, theme, onSit }: { seats: readonly Seat[]; theme: StadiumTheme; onSit?: (id: string) => void }) {
+  const mesh = useRef<InstancedMesh>(null!);
+  // Built-in chair, shown until the model loads and kept if it fails. White vertex colours
+  // keep the instance colour unchanged, matching the model's material setup.
+  const fallback = useMemo(() => {
+    const cushion = new BoxGeometry(0.62, 0.09, 0.46).translate(0, -0.025, 0);
+    const back = new BoxGeometry(0.62, 0.46, 0.075).translate(0, 0.23, -0.20);
+    const support = new BoxGeometry(0.08, 0.42, 0.08).translate(0, -0.26, 0);
+    const merged = mergeGeometries([cushion, back, support])!;
+    cushion.dispose(); back.dispose(); support.dispose();
+    merged.setAttribute('color', new BufferAttribute(new Float32Array(merged.getAttribute('position').count * 3).fill(1), 3));
+    return merged;
+  }, []);
+  const { geometry, source } = useModelGeometry(SEAT_MODEL, 'prop_seat', fallback);
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => { canvas.dataset.seatModel = source; }, [canvas, source]);
+  useLayoutEffect(() => {
+    const matrix = new Matrix4(), rotation = new Quaternion(), axis = new Vector3(0, 1, 0);
+    const position = new Vector3(), scale = new Vector3(1, 1, 1), color = new Color();
+    const united = theme.variant === 'old-trafford';
+    const farColumns = united ? Math.max(...seats.filter(seat => seat.terraceId === 'far').map(seat => seat.column ?? 0)) + 1 : 0;
+    const wordStart = Math.floor((farColumns - unitedSeatWord[0].length) / 2);
+    for (const [index, seat] of seats.entries()) {
+      matrix.compose(position.set(seat.x, seat.y, seat.z), rotation.setFromAxisAngle(axis, seat.yaw), scale);
+      mesh.current.setMatrixAt(index, matrix);
+      // A white chair mosaic adds the club's lettering without altering seat identity or position.
+      // The far terrace's local columns run right-to-left when viewed from the pitch.
+      const wordColumn = farColumns - 1 - (seat.column ?? 0) - wordStart;
+      const wordPixel = united && seat.terraceId === 'far' && unitedSeatWord[10 - (seat.row ?? 0)]?.[wordColumn] === '1';
+      const secondary = united ? wordPixel : (seat.row ?? 0) % 9 === 0;
+      mesh.current.setColorAt(index, color.set(secondary ? theme.secondary : theme.primary));
+    }
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+    // A new geometry recreates the InstancedMesh, so its matrices and colours are set again.
+  }, [seats, theme, geometry]);
+  // The loaded model is cached and shared between stadiums; only the fallback is owned here.
+  useEffect(() => () => fallback.dispose(), [fallback]);
+  function pickChair(event: ThreeEvent<MouseEvent>) {
+    if (!onSit || event.delta >= 3 || event.button !== 0 || event.instanceId === undefined
+      || event.intersections[0]?.object !== event.object) return;
+    const seat = seats[event.instanceId];
+    if (seat) { event.stopPropagation(); onSit(seat.id); }
+  }
+  // The instance index is the shared seat index, so a clicked chair has the same identity on every client.
+  return <instancedMesh name="stadium-seats" ref={mesh} args={[geometry, undefined, seats.length]} onClick={onSit ? pickChair : undefined}>
+    <meshStandardMaterial roughness={0.88} vertexColors/>
+  </instancedMesh>;
 }
 
 export default function ClubStadium({ stadium, match, video, inRoom, onSit, previewSeat, theme }: LoungeProps & { theme: StadiumTheme }) {
   const { layout } = stadium;
   const structure = useMemo(() => buildStadium(stadium, theme), [stadium, theme]);
-  const seatColor = useMemo(() => bowlColors(layout.seats, theme), [layout.seats, theme]);
   const textures = useMemo(() => ({
     club: lettering(theme.club, theme.primary, '#ffffff'),
     stand: lettering(theme.stand, theme.primary, '#ffffff'),
@@ -106,7 +150,7 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     <mesh geometry={structure.geometry} onClick={onSit ? event => event.stopPropagation() : undefined}>
       <meshStandardMaterial vertexColors roughness={0.94} flatShading side={DoubleSide}/>
     </mesh>
-    <SeatInstances seats={layout.seats} colorAt={seatColor} onSit={onSit}/>
+    <BowlSeats seats={layout.seats} theme={theme} onSit={onSit}/>
     <ClubPlaza stadium={stadium} theme={theme}/>
     {layout.entranceBuildings && theme.facade && <StadiumEntrance layout={layout} facade={theme.facade}/>}
     <HangingScoreboard stadium={stadium} match={match} theme={theme} video={video}

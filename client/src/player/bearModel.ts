@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react';
+import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { KIT_REGIONS, type TeamKit } from '../../../shared/teamKits';
+import { loadModelGeometries } from '../world/modelGeometry';
+
+/**
+ * The Blender bear (assets/blender/avatars/bear.py) painted in a team kit. Parts stay in
+ * their joint's space so Avatar.tsx poses them exactly like the built-in bear: body from
+ * the floor, arm from the shoulder pivot, thigh from the hip, calf from the knee.
+ */
+export const BEAR_MODEL = '/models/avatars/bear.glb';
+const MESHES = ['bear_body', 'bear_polo', 'bear_arm', 'bear_thigh', 'bear_calf'] as const;
+
+export interface AvatarParts { body: BufferGeometry; arm: BufferGeometry; thigh: BufferGeometry; calf: BufferGeometry }
+export type BearFile = Record<(typeof MESHES)[number], BufferGeometry>;
+
+/** Copy of `source` whose tagged vertices take the kit colour of their region. */
+export function paintRegions(source: BufferGeometry, kit: TeamKit) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', source.getAttribute('position'));
+  geometry.setAttribute('normal', source.getAttribute('normal'));
+  if (source.index) geometry.setIndex(source.index);
+  const region = source.getAttribute('_region');
+  const base = source.getAttribute('color');
+  const colours = KIT_REGIONS.map(name => new Color(kit[name]));
+  const values = new Float32Array(region.count * 3);
+  for (let i = 0; i < region.count; i++) {
+    const index = Math.round(region.getX(i)) - 1;
+    const colour = colours[index];
+    values[i * 3] = colour ? colour.r : base.getX(i);
+    values[i * 3 + 1] = colour ? colour.g : base.getY(i);
+    values[i * 3 + 2] = colour ? colour.b : base.getZ(i);
+  }
+  geometry.setAttribute('color', new BufferAttribute(values, 3));
+  geometry.boundingSphere = source.boundingSphere;
+  return geometry;
+}
+
+// Painted parts per kit; a room holds a handful of kits, so they are kept for reuse.
+const painted = new Map<string, AvatarParts>();
+
+export function bearParts(file: BearFile, kit: TeamKit): AvatarParts {
+  const key = kit.clubId || 'neutral:' + kit.shirt;
+  let parts = painted.get(key);
+  if (!parts) {
+    const body = paintRegions(file.bear_body, kit);
+    parts = {
+      body: kit.collarStyle === 'polo' ? mergeGeometries([body, paintRegions(file.bear_polo, kit)])! : body,
+      arm: paintRegions(file.bear_arm, kit),
+      thigh: paintRegions(file.bear_thigh, kit),
+      calf: paintRegions(file.bear_calf, kit),
+    };
+    painted.set(key, parts);
+  }
+  return parts;
+}
+
+let loaded: BearFile | null = null;
+
+/** The bear model file once loaded; null before that or if it fails (keep the built-in bear). */
+export function useBearFile(): BearFile | null {
+  const [file, setFile] = useState<BearFile | null>(loaded);
+  useEffect(() => {
+    if (file) return;
+    let live = true;
+    loadModelGeometries(BEAR_MODEL, MESHES).then(meshes => {
+      loaded = meshes as BearFile;
+      if (live) setFile(loaded);
+    }, error => console.warn('[model] keeping built-in bear:', error));
+    return () => { live = false; };
+  }, [file]);
+  return file;
+}

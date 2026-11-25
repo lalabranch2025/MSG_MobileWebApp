@@ -1,12 +1,12 @@
 import { Html } from '@react-three/drei/web/Html.js';
 import { useFrame } from '@react-three/fiber';
-import { memo, useRef, type RefObject } from 'react';
-import { Group, MathUtils, Mesh, Vector3 } from 'three';
+import { memo, useContext, useRef, type RefObject } from 'react';
+import { Group, MathUtils, type Matrix4, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { type Seat } from '../../../shared/seats';
 import type { StadiumLayout } from '../../../shared/stadiums';
 import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
-import { avatarGeometry, avatarMaterial } from './avatarGeometry';
+import { AvatarBatchContext, writeAvatar, type Part } from './avatarBatches';
 import './chatBubble.css';
 import { FanAccessories } from './FanAccessories';
 import type { FanKit } from '../../../shared/matchday';
@@ -17,15 +17,15 @@ const eyeOffset = 1.462;
 
 // Position changes still project through Html's frame loop. Only label content
 // changes need to update its separate React DOM root.
-const AvatarLabel = memo(function AvatarLabel({ playerId, participantId, nickname, expression, seatId, self, hidden,
+const AvatarLabel = memo(function AvatarLabel({ playerId, participantId, nickname, expression, seatId, team, self, hidden,
   bubble, labelLayer, label, bubbleAnchor }: {
-  playerId: string; participantId: string; nickname: string; expression: Player['emote']; seatId?: string; self: boolean; hidden: boolean;
+  playerId: string; participantId: string; nickname: string; expression: Player['emote']; seatId?: string; team: string; self: boolean; hidden: boolean;
   bubble?: ChatMessage; labelLayer: RefObject<HTMLDivElement>;
   label: RefObject<HTMLSpanElement | null>; bubbleAnchor: RefObject<HTMLDivElement | null>;
 }) {
   return <Html portal={labelLayer} center position={[0, labelHeight, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
     <div ref={bubbleAnchor} className="avatar-label-anchor" hidden={hidden}>
-      <span ref={label} data-player-id={playerId} data-participant-id={participantId} data-self={self} data-emote={expression ?? ''} data-seat-id={seatId}
+      <span ref={label} data-player-id={playerId} data-participant-id={participantId} data-self={self} data-emote={expression ?? ''} data-seat-id={seatId} data-team={team}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
           background: self ? '#163b34ed' : '#fffaf0ee', color: self ? '#fffbee' : '#25463e',
           padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
@@ -63,7 +63,9 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
   const rightFoot = useRef<Group>(null!);
   const leftKnee = useRef<Group>(null!);
   const rightKnee = useRef<Group>(null!);
-  const groundShadow = useRef<Mesh>(null!);
+  const groundShadow = useRef<Group>(null!);
+  const batches = useContext(AvatarBatchContext);
+  const joints = useRef<Record<Part, Matrix4[]> | null>(null);
   const label = useRef<HTMLSpanElement>(null);
   const bubbleAnchor = useRef<HTMLDivElement>(null);
   const screenPosition = useRef(new Vector3());
@@ -118,6 +120,11 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.carry = player.carry ?? '';
       anim.labelledAt = t;
     }
+    // Drawn by the room's avatar batches (avatarBatches.tsx): hand over this frame's joints.
+    g.updateMatrixWorld(true);
+    joints.current ??= { body: [body.current.matrixWorld], arm: [leftArm.current.matrixWorld, rightArm.current.matrixWorld],
+      thigh: [leftFoot.current.matrixWorld, rightFoot.current.matrixWorld], calf: [leftKnee.current.matrixWorld, rightKnee.current.matrixWorld] };
+    writeAvatar(batches, player.id, hidden ? null : joints.current, hidden || seat ? null : groundShadow.current.matrixWorld);
     if (bubble && bubbleAnchor.current) {
       const projected = screenPosition.current.copy(g.position);
       projected.y += labelHeight;
@@ -131,28 +138,20 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       anchor.style.setProperty('--bubble-right-space', (size.width - x - 8).toFixed(1) + 'px');
     }
   });
-  const geometry = avatarGeometry(player.color);
+  // Joint groups only: the kit-coloured body, arms, thighs and calves (and the ground
+  // shadow) are drawn from their world matrices by the room's avatar batches.
   return <group ref={root} visible={!hidden} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
-    <mesh ref={groundShadow} visible={!seat} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}>
-      <circleGeometry args={[1, 16]} />
-      <meshBasicMaterial color="#101b2d" transparent opacity={0.43} depthWrite={false} />
-    </mesh>
+    <group ref={groundShadow} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}/>
     <group ref={body} rotation-y={initial.current.yaw}>
-      <mesh geometry={geometry.body} material={avatarMaterial} castShadow />
       <FanAccessories player={player} kit={kit}/>
       {([-1, 1] as const).map(side => <group key={side}>
-        <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}>
-          <mesh geometry={geometry.arm} material={avatarMaterial} castShadow />
-        </group>
+        <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}/>
         <group ref={side < 0 ? leftFoot : rightFoot} position={[side * 0.145, 0.47, 0]}>
-          <mesh geometry={geometry.thigh} material={avatarMaterial} castShadow />
-          <group ref={side < 0 ? leftKnee : rightKnee} position={[0, -0.205, 0]}>
-            <mesh geometry={geometry.calf} material={avatarMaterial} castShadow />
-          </group>
+          <group ref={side < 0 ? leftKnee : rightKnee} position={[0, -0.205, 0]}/>
         </group>
       </group>)}
     </group>
-    <AvatarLabel playerId={player.id} participantId={player.participantId} nickname={player.nickname} expression={expression} seatId={seat?.id}
+    <AvatarLabel playerId={player.id} participantId={player.participantId} nickname={player.nickname} expression={expression} seatId={seat?.id} team={player.team ?? ''}
       self={!!localPose} hidden={hidden} bubble={bubble} labelLayer={labelLayer} label={label} bubbleAnchor={bubbleAnchor}/>
   </group>;
 }

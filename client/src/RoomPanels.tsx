@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CHAT_MAX, NICKNAME_MAX } from '../../shared/protocol'
 import { getMatch, scoreAt, type MatchDefinition } from '../../shared/match'
+import { teamKit } from '../../shared/teamKits'
 import { getClub } from '../../shared/clubs'
 import { getStadium, PLAYABLE_STADIUMS, VENUES, type StadiumDefinition } from '../../shared/stadiums'
 import { VENUE_MATCH_IDS } from '../../shared/venues'
@@ -121,10 +122,27 @@ export function RoomCard({ lounge, onLocate }: { lounge: Lounge; onLocate?: (pla
         </button>
       </li>
     })}</ul>
+    {lounge.room && <TeamPicker lounge={lounge} match={getMatch(lounge.room.matchId)}/>}
     <button className="primary-button" type="button" aria-label="초대 링크 복사" onClick={copyLink}><Icon name={copy === 'done' ? 'check' : 'link'} size={17}/>{copy === 'done' ? '링크를 복사했어요' : '초대 링크 복사'}</button>
     {copy === 'manual' && <label className="copy-field">아래 링크를 복사해 주세요<input value={link} readOnly ref={linkField} onClick={e => e.currentTarget.select()}/></label>}
     <button className="leave-button" type="button" aria-label="나가기" onClick={lounge.leave}><Icon name="exit" size={15}/> 관람방 나가기</button>
   </section>
+}
+
+/** Supported team for this match; the bear wears its kit and everyone in the room sees it. */
+function TeamPicker({ lounge, match }: { lounge: Lounge; match: MatchDefinition }) {
+  const self = lounge.players.find(p => p.id === lounge.selfId)
+  const current = self?.team ?? null
+  const options: [string | null, string][] = [[match.homeClubId, match.homeKo], [match.awayClubId, match.awayKo], [null, '팀 없음']]
+  return <fieldset className="team-picker" disabled={lounge.status !== 'online' || !self}>
+    <legend>응원 팀 · 곰이 이 팀 유니폼을 입어요</legend>
+    {options.map(([clubId, name]) => {
+      const kit = teamKit(clubId, self?.color ?? '#507cac')
+      return <button key={clubId ?? 'none'} type="button" aria-pressed={current === clubId} onClick={() => lounge.setTeam(clubId)}>
+        <i aria-hidden="true" style={{ background: kit.shirt, borderColor: kit.sleeves === kit.shirt ? kit.collar : kit.sleeves }}/>{name}
+      </button>
+    })}
+  </fieldset>
 }
 
 function MuteButton({ label, name = label, color, muted, toggle }: {

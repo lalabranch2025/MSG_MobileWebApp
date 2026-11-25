@@ -92,6 +92,10 @@ Windows의 Docker Desktop/Engine 29.9.2에서 `sportverse:local`을 Linux/amd64 
 3. 첫 빌드가 끝나면 `https://<서비스 이름>.onrender.com/health`가 `{"status":"ok"}`인지 확인합니다. 이름이 이미 쓰였으면 Render가 뒤에 문자를 붙이므로 대시보드에 표시된 주소를 씁니다.
 4. 아래 [공개 전 확인](#공개-전-확인) 순서로 두 기기 입장·재시작 후 만료 안내를 점검하고 결과를 [진행표](PROGRESS.md)에 적습니다.
 
+### 현재 운영 중인 서비스
+
+2026-11-24에 Blueprint `sportverse`로 서비스 `sportverse-e4qx`를 만들었습니다. 주소는 `https://sportverse-e4qx.onrender.com`이며 초대받은 사람에게만 공유합니다. Render GitHub 앱은 이 저장소 하나에만 접근하도록 설치했습니다. 첫 배포(`bf055b1`)는 약 1분 20초 만에 `live`가 됐습니다. 배포 기록과 로그는 Render 대시보드의 서비스 화면에서 확인합니다.
+
 ### 무료 플랜에서 감수할 점
 
 2026-11-24에 [Render 무료 운영 조건](https://render.com/docs/free)에서 확인한 내용입니다. 조건은 바뀔 수 있으니 시험 전에 다시 확인합니다.

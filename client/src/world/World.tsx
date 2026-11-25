@@ -1,13 +1,15 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { TableOrder } from '../../../shared/venueOrders';
 import type { PubState } from '../../../shared/pubGames';
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { NoToneMapping } from 'three';
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { NeutralToneMapping, PMREMGenerator } from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { type Seat } from '../../../shared/seats';
 import type { BallSnapshot, ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
 import Football from './Football';
 import Goals from './stadiums/Goals';
 import { Avatar } from '../player/Avatar';
+import { AvatarBatchContext, AvatarBatches, type AvatarBatchRegistry } from '../player/avatarBatches';
 import { useChatBubbles } from '../player/useChatBubbles';
 import { useLocalMovement } from '../player/useLocalMovement';
 import { CameraRig } from './CameraRig';
@@ -60,6 +62,28 @@ interface WorldProps {
   roomStartedAt?: number;
 }
 
+// Scene light balance. The environment adds direction-dependent ambient light to
+// MeshStandardMaterial (walls, stair risers and undersides read apart); the crowd and crew
+// use MeshLambertMaterial, which ignores scene.environment, so the hemisphere stays close
+// to its earlier 1.04 for them. Screens, signage and unlit city blocks use toneMapped={false}.
+const LIGHTING = { environment: 0.15, hemisphere: 1.0, key: 1.4, fill: 0.42 };
+
+/** Neutral studio lighting rendered once per canvas on the GPU; no image download. */
+function SceneEnvironment() {
+  const { gl, scene, invalidate } = useThree();
+  useEffect(() => {
+    const pmrem = new PMREMGenerator(gl), room = new RoomEnvironment();
+    const target = pmrem.fromScene(room, 0.04);
+    room.dispose();
+    pmrem.dispose();
+    scene.environment = target.texture;
+    scene.environmentIntensity = LIGHTING.environment;
+    invalidate();
+    return () => { scene.environment = null; target.dispose(); };
+  }, [gl, scene, invalidate]);
+  return null;
+}
+
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
   correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', ritualAt, onInteract, destination, capture, tableOrders, pubState, roomStartedAt }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
@@ -75,6 +99,8 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     return () => { capture.current = null; };
   }, [capture, gl, scene, camera]);
   const self = players.find(p => p.id === selfId);
+  // Shared by the avatars (writers) and their batched meshes (drawers) in this canvas.
+  const avatarBatches = useMemo<AvatarBatchRegistry>(() => ({ slots: new Map(), batches: new Map() }), []);
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
   const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined;
   const { pose, orbitHeading, updateMovement } = useLocalMovement({
@@ -125,20 +151,24 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     {/* Small places get short fog so distant background never shows through the indoor walls. */}
     <fog attach="fog" args={['#152941', stadium.id === 'north-end' ? 29 : stadium.kind === 'venue' ? 40 : 175,
       stadium.id === 'north-end' ? 78 : stadium.kind === 'venue' ? 140 : 440]} />
-    <hemisphereLight args={['#c7dbff', '#788ba5', 1.04]} />
-    <directionalLight position={[-13, 22, 11]} intensity={1.25} color="#d3e3ff" />
-    <directionalLight position={[2, 5, -9]} intensity={0.6} color="#85b3ff" />
+    <SceneEnvironment />
+    <hemisphereLight args={['#c7dbff', '#788ba5', LIGHTING.hemisphere]} />
+    <directionalLight position={[-13, 22, 11]} intensity={LIGHTING.key} color="#d3e3ff" />
+    <directionalLight position={[2, 5, -9]} intensity={LIGHTING.fill} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} roomStartedAt={roomStartedAt} />
-    {stadium.layout.field && <AdBoards field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
+    {stadium.layout.field && <AdBoards stadium={stadium} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
     <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer}/>
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
     {stadium.layout.cityDistrict && <Suspense fallback={null}><PubFront pub={stadium.layout.cityDistrict.pubDoor}/></Suspense>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
-    {players.map(player => <Avatar layout={stadium.layout} kit={kit} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
-      hidden={firstPerson && !overview && player.id === selfId}
-      bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
+    <AvatarBatches players={players} registry={avatarBatches}/>
+    <AvatarBatchContext.Provider value={avatarBatches}>
+      {players.map(player => <Avatar layout={stadium.layout} kit={kit} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
+        hidden={firstPerson && !overview && player.id === selfId}
+        bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
+    </AvatarBatchContext.Provider>
   </>;
 }
 
@@ -164,7 +194,8 @@ export default function World(props: WorldProps) {
     <GraphicsBoundary>
       <Canvas key={props.stadium.id} orthographic camera={{ position: [13, 17, 22], zoom: 24, near: 0.1, far: props.stadium.id === 'north-end' ? 130 : 550 }}
         frameloop={props.watching ? 'never' : props.players.length ? 'always' : 'demand'} dpr={dpr}
-        gl={{ antialias: true, alpha: false, toneMapping: NoToneMapping }}
+        // Neutral tone mapping keeps the existing palette below ~0.76 and only rolls off highlights.
+        gl={{ antialias: true, alpha: false, toneMapping: NeutralToneMapping }}
         fallback={<GraphicsError />}>
         <Scene {...props} labelLayer={labelLayer} onDprChange={setDpr} />
       </Canvas>

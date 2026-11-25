@@ -10,15 +10,16 @@
 | --- | --- |
 | client/src/App.tsx, RoomPanels.tsx, WatchStage.tsx, styles.css | 화면 조립, 입장·초대·채팅, 관람 조작·터치 버튼, 반응형 레이아웃 |
 | client/src/world/ | 구장별로 불러오는 Three.js 외형, 조명·카메라, 공통 관람 구역과 장면 조립 |
-| client/src/player/ | 내 이동 입력과 서버 보정, 내 아바타와 다른 참가자의 자세 표현 |
+| client/src/player/ | 내 이동 입력과 서버 보정, 내 아바타와 다른 참가자의 자세 표현, Blender 곰 모형에 팀 유니폼 입히기(bearModel.ts) |
 | client/public/models/, scripts/build-stands.mjs | 기존 North End 터널·응원석 GLB와 재생성용 원본 코드 |
+| assets/blender/, scripts/build-assets.mjs, scripts/export-layout.mjs | Blender 스크립트로 만드는 모형(의자 등)과 빌드·배치 밑그림 도구. 규칙은 [모형 작업 흐름](docs/ASSET-PIPELINE.md) |
 | client/src/useLounge.ts | Socket.IO 연결, 구장 선택·초대방 정보, 재입장, UI 상태 |
 | client/src/venue/, shared/venueOrders.ts | 집관 장소 테이블 주문 창·일행 알림·골 순간 건배, 주문 규칙·오토바이 경로 |
 | shared/pubGames.ts, server/src/pubGames.ts, client/src/venue/PubPanel.tsx | 펍 활동 규칙·서버 판정(퀴즈 정답은 서버에만)·펍 패널 |
 | client/src/useProximityVoice.ts, client/src/voice/, server/src/voice.ts, shared/voice.ts | 마이크 수명, WebRTC 음성, 방·거리 검사와 음량 규칙 |
 | client/src/useMatchPlayback.ts, shared/match.ts, shared/match.json | 구장별 데모 경기 정의, 기존 경기 데이터, 방 시각에 맞춘 영상 재생 |
 | server/src/ | Node HTTP, 배포 파일·초대방 메타데이터 제공, 구장이 고정된 메모리 관람방과 이벤트 검증 |
-| shared/clubs.ts, stadiums.ts | 구단·시즌 정보, 구장 정의, 구장별 보행 경계·장애물·입장 위치·좌석·스크린 배치 |
+| shared/clubs.ts, stadiums.ts, teamKits.ts | 구단·시즌 정보, 구장 정의, 구장별 보행 경계·장애물·입장 위치·좌석·스크린 배치, 구단별 유니폼 색·깃 모양 |
 | shared/protocol.ts, northEnd.ts, movement.ts, seats.ts | 통신 규격, 기존 North End 배치, 구장별 배치를 받는 이동·충돌·좌석 검색 |
 | server/, tests/ | Vitest 서버 테스트, Playwright 브라우저 수용 테스트 |
 | docs/, .github/ | 구조·진행표·개발 계획, GitHub 이슈 양식 및 자동 검사 |
