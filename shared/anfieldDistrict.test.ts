@@ -68,7 +68,8 @@ describe.each([
       ? [layout.tunnel.x - inner, layout.tunnel.x + inner] : [-0.1, 5];
     const approaches = [
       { x: 2.45, z: 62, dx: 0, dz: 50, axis: 'z' as const, limit: 65, direction: 1 },
-      { x: 2.45, z: 47, dx: 50, dz: 0, axis: 'x' as const, limit: 34.45, direction: 1 },
+      // The pub front fills the right-hand gap at z 45–50, so the east rail is reached behind the back buildings.
+      { x: 2.45, z: 62.5, dx: 50, dz: 0, axis: 'x' as const, limit: 34.45, direction: 1 },
       { x: 2.45, z: 47, dx: -50, dz: 0, axis: 'x' as const, limit: -29.55, direction: -1 },
       { x: -10, z: 27, dx: 0, dz: -20, axis: 'z' as const, limit: 25, direction: -1 },
       { x: 10, z: 27, dx: 0, dz: -20, axis: 'z' as const, limit: 25, direction: -1 },
