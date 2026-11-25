@@ -30,8 +30,8 @@
 | 이벤트 | 뜻 | 추가 값 | 브라우저 | 서버 |
 | --- | --- | --- | --- | --- |
 | `stadium_select` | 입장 전 구장 고르기 | `stadium_id` | ○ | |
-| `room_join` | 관람방 입장 | `invited`, `returning`, `visibility`, `mood` (서버는 `created`, `direct`, `access`도) | ○ | ○ |
-| `room_leave` | 관람방 퇴장 | `session_ms` (서버는 `reason`: `leave`·`disconnect`) | ○ | ○ |
+| `room_join` | 관람방 입장 | `invited`, `returning`, `visibility`, `mood` (서버는 `created`, `direct`, `access`도. 경기장↔펍 짝 방으로 옮겨 온 입장이면 `travelled`: `pub`·`stadium`) | ○ | ○ |
+| `room_leave` | 관람방 퇴장 | `session_ms` (서버는 `reason`: `leave`·`disconnect`. 짝 방으로 옮길 때도 `leave`) | ○ | ○ |
 | `zone_enter` / `zone_exit` | 구역 들어감·나옴 | `zone`, 나올 때 `dwell_ms` | ○ | ○ |
 | `chat_send` | 채팅 보내기(내용 없음) | | ○ | ○ |
 | `emote` | 손 흔들기·응원·하트 | `emote` | ○ | ○ |

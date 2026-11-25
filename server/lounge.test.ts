@@ -158,6 +158,70 @@ describe('real lounge sockets', () => {
     expect((await accepted).stadiumId).toBe('tottenham');
   });
 
+  it('fixes the chosen match of a venue room for invitations, lookups and reconnects', async () => {
+    const layout = getStadium('chicken-shop').layout;
+    const host = await enter('치킨집방장', undefined, { stadiumId: 'chicken-shop', matchId: 'emirates-demo' });
+    expect(host.watch).toMatchObject({ stadiumId: 'chicken-shop', matchId: 'emirates-demo' });
+    expect(host.watch.visibility).toBeUndefined();
+    // A normal entry starts inside the door, facing the wall screen.
+    expect(host.self).toMatchObject({ ...layout.spawnPosition(0), yaw: Math.PI });
+    const friend = await enter('치킨집친구', host.watch.id, { matchId: 'anfield-demo', direct: true });
+    expect(friend.watch.matchId).toBe('emirates-demo');
+    expect(friend.self.yaw).toBeCloseTo(Math.atan2(layout.board.x - friend.self.x, layout.board.z - friend.self.z), 9);
+    expect(await (await fetch(address + '/api/rooms/' + host.watch.id)).json()).toMatchObject({ matchId: 'emirates-demo' });
+    host.socket.disconnect();
+    const resumed = await enter('치킨집방장', host.watch.id, { resumeKey: host.key, matchId: 'tottenham-demo' });
+    expect(resumed.watch.matchId).toBe('emirates-demo');
+    expect(resumed.self.participantId).toBe(host.self.participantId);
+    const defaulted = await enter('기본경기', undefined, { stadiumId: 'chicken-shop' });
+    expect(defaulted.watch.matchId).toBe(getStadium('chicken-shop').matchId);
+    expect(defaulted.room.balls).toEqual([]);
+  });
+
+  it('rejects a match the place cannot show without creating a room', async () => {
+    const cases: Array<[string, unknown, string]> = [
+      ['chicken-shop', 'north-end-derby', '데모 경기 중에서'], ['chicken-shop', 'missing-match', '데모 경기 중에서'],
+      ['anfield', 'emirates-demo', '그 구장의'], ['anfield', 42, '그 구장의'],
+    ];
+    for (const [stadiumId, matchId, reason] of cases) {
+      const socket = makeClient();
+      const joined = vi.fn();
+      socket.on('joined', joined);
+      const rejected = new Promise<string>(resolve => socket.once('notice', resolve));
+      socket.connect();
+      socket.emit('join', { nickname: '경기선택', stadiumId, matchId: matchId as string });
+      expect(await rejected).toContain(reason);
+      expect(joined).not.toHaveBeenCalled();
+    }
+    const own = await enter('제구장', undefined, { stadiumId: 'anfield', matchId: 'anfield-demo' });
+    expect(own.watch).toMatchObject({ stadiumId: 'anfield', matchId: 'anfield-demo' });
+  });
+
+  it('gives one venue chair to one of two simultaneous requests and corrects a walk through the wall', async () => {
+    const layout = getStadium('chicken-shop').layout;
+    const host = await enter('치킨집착석', undefined, { stadiumId: 'chicken-shop', direct: true });
+    const friend = await enter('같은의자', host.watch.id, { direct: true });
+    const seat = nearestAvailableSeat(host.self.x, host.self.z, new Set(), layout.seats)!;
+    expect(seat.tableId).toBeDefined();
+    expect(isSeatReachable(seat, friend.self.x, friend.self.z)).toBe(true);
+    host.socket.emit('sit', seat.id);
+    friend.socket.emit('sit', seat.id);
+    for (const view of [host.room, friend.room]) {
+      await vi.waitFor(() => expect(view.players.filter(player => player.seatId === seat.id)).toHaveLength(1));
+    }
+    const seated = host.room.players.find(player => player.seatId === seat.id)!;
+    const standing = seated.id === host.self.id ? friend : host;
+    // Walk legally to the north wall, then try to step through it.
+    const nearWall = { x: standing.self.x, z: layout.indoor!.room.minZ + 0.5, yaw: Math.PI };
+    expect(isWalkable(nearWall.x, nearWall.z, layout)).toBe(true);
+    standing.socket.emit('move', nearWall);
+    await vi.waitFor(() => expect(standing.room.players.find(player => player.id === standing.self.id)).toMatchObject({ z: nearWall.z }));
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const corrected = new Promise<Pose>(resolve => standing.socket.once('corrected', resolve));
+    standing.socket.emit('move', { ...nearWall, z: layout.indoor!.room.minZ - 0.3 });
+    expect(await corrected).toMatchObject({ x: nearWall.x, z: nearWall.z });
+  });
+
   it('applies hosted room and guest limits without blocking an invited friend or a live resume', async () => {
     await lounge.close();
     lounge = createLounge({ clientOrigins: ['https://club.example'], now: () => Date.now() + elapsed, maxRooms: 1, maxPlayers: 2 });

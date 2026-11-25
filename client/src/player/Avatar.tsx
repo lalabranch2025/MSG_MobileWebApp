@@ -17,15 +17,15 @@ const eyeOffset = 1.462;
 
 // Position changes still project through Html's frame loop. Only label content
 // changes need to update its separate React DOM root.
-const AvatarLabel = memo(function AvatarLabel({ playerId, nickname, expression, seatId, team, self, hidden,
+const AvatarLabel = memo(function AvatarLabel({ playerId, participantId, nickname, expression, seatId, team, self, hidden,
   bubble, labelLayer, label, bubbleAnchor }: {
-  playerId: string; nickname: string; expression: Player['emote']; seatId?: string; team: string; self: boolean; hidden: boolean;
+  playerId: string; participantId: string; nickname: string; expression: Player['emote']; seatId?: string; team: string; self: boolean; hidden: boolean;
   bubble?: ChatMessage; labelLayer: RefObject<HTMLDivElement>;
   label: RefObject<HTMLSpanElement | null>; bubbleAnchor: RefObject<HTMLDivElement | null>;
 }) {
   return <Html portal={labelLayer} center position={[0, labelHeight, 0]} zIndexRange={[3, 1]} style={{ pointerEvents: 'none', userSelect: 'none' }}>
     <div ref={bubbleAnchor} className="avatar-label-anchor" hidden={hidden}>
-      <span ref={label} data-player-id={playerId} data-self={self} data-emote={expression ?? ''} data-seat-id={seatId} data-team={team}
+      <span ref={label} data-player-id={playerId} data-participant-id={participantId} data-self={self} data-emote={expression ?? ''} data-seat-id={seatId} data-team={team}
         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', border: '1px solid #ffffff98',
           background: self ? '#163b34ed' : '#fffaf0ee', color: self ? '#fffbee' : '#25463e',
           padding: '2px 7px', borderRadius: 10, font: '600 10px/1.45 system-ui, sans-serif', boxShadow: '0 1px 3px #233e3622' }}>
@@ -117,6 +117,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
       label.current.dataset.equipment = player.equipment ?? '';
       label.current.dataset.snack = player.snack ?? '';
+      label.current.dataset.carry = player.carry ?? '';
       anim.labelledAt = t;
     }
     // Drawn by the room's avatar batches (avatarBatches.tsx): hand over this frame's joints.
@@ -150,7 +151,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
         </group>
       </group>)}
     </group>
-    <AvatarLabel playerId={player.id} nickname={player.nickname} expression={expression} seatId={seat?.id} team={player.team ?? ''}
+    <AvatarLabel playerId={player.id} participantId={player.participantId} nickname={player.nickname} expression={expression} seatId={seat?.id} team={player.team ?? ''}
       self={!!localPose} hidden={hidden} bubble={bubble} labelLayer={labelLayer} label={label} bubbleAnchor={bubbleAnchor}/>
   </group>;
 }
