@@ -1,11 +1,12 @@
-import { useRef, useState, type RefObject } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { ATMOSPHERE_BUDGETS, getStadiumAtmosphere, type AtmospherePhase, type AtmosphereQuality, type StaffRole } from '../../../../shared/stadiumAtmosphere';
 import { fanKitForStadium } from '../../../../shared/matchday';
 import CityNpcs from './CityNpcs';
 import Crowd from './Crowd';
+import { usePeopleFile } from './peopleModel';
 import StadiumCrew from './StadiumCrew';
 
 export interface StadiumAtmosphereProps {
@@ -29,6 +30,10 @@ export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
   const [automaticLow, setAutomaticLow] = useState(false);
   const sample = useRef({ seconds: 0, frames: 0, recovery: 0 });
   const low = props.quality === 'low' || automaticLow;
+  // Crowd and crew share one people file; the canvas says which models are on screen.
+  const people = usePeopleFile();
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => { canvas.dataset.peopleModel = people ? 'blender' : 'code'; }, [canvas, people]);
   useFrame((_, delta) => {
     if ((!config && !crew) || props.quiet || props.quality !== 'auto' || document.hidden || delta > 0.3 || !props.selfId) return;
     const state = sample.current;
@@ -48,6 +53,7 @@ export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
       quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer}/>}
     {config && <Crowd {...props} low={low}/>}
     {crew && <StadiumCrew stadium={props.stadium} players={props.players} selfId={props.selfId} video={props.video}
-      phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow}/>}
+      phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow}
+      labelLayer={props.labelLayer}/>}
   </group>;
 }

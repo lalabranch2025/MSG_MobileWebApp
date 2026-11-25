@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AttachmentKey } from './crowdAttachments';
 import { SLOT } from './crowdOutfits';
 import { colouredBox } from './npcGeometry';
+import { peoplePart, type PeopleFile } from './peopleModel';
 
 /**
  * Phase 3: nearby fans are drawn as jointed parts on the crew rig instead of a
@@ -98,7 +99,17 @@ export const RIG_ATTACHMENT: Partial<Record<AttachmentKey, RigPartKey[]>> = {
   beanie: ['beanie'], cap: ['cap'], flatCap: ['flatCap'], bucket: ['bucket'],
 };
 
-export function createRigPartGeometry(key: RigPartKey): BufferGeometry {
+/** Parts one nearby fan is drawn with; phone, cup and the held scarf or pennant hide until a pose shows them. */
+export function rigPartsFor(look: { outfit: string; attachments: readonly AttachmentKey[] }, celebration: 'scarf' | 'flag'): RigPartKey[] {
+  const keys: RigPartKey[] = ['torso', 'head', 'arm', 'thigh', 'shin', 'phone', 'cup',
+    ...look.attachments.flatMap(key => RIG_ATTACHMENT[key] ?? [])];
+  if (look.outfit === 'scarf') keys.push(celebration === 'flag' ? 'pennant' : 'heldScarf');
+  return keys;
+}
+
+/** The Blender part (`crowd_<key>`, same frame and slots) once loaded, otherwise the boxes above. */
+export function createRigPartGeometry(key: RigPartKey, file?: PeopleFile | null): BufferGeometry {
+  if (file) return peoplePart(file, `crowd_${key}`);
   const parts = RIG_PARTS[key].boxes.map(([x, y, z, w, h, d, slot, tone = 1, open = false, fixed]) =>
     colouredBox(w, h, d, fixed ?? '#ffffff', open, slot, tone).translate(x, y, z));
   const geometry = mergeGeometries(parts)!;

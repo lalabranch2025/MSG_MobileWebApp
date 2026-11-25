@@ -13,6 +13,7 @@ import { readMatchReaction, type MatchReaction } from './matchReaction';
 import { NearCrowdRig } from './nearCrowdRig';
 import { blocksView, chooseDetailed, holdSeat, nearestPerson, populateCrowd, type CrowdSlot, type Placed } from './npcVisibility';
 import { createFanGeometry, instanceTransform, noNpcRaycast } from './npcGeometry';
+import { peoplePart, usePeopleFile } from './peopleModel';
 import { createPlaybackReactionState } from './playbackReaction';
 
 interface Props {
@@ -58,14 +59,17 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
       seatIndex: new Map(points.flatMap((point, index) => point.seatId ? [[point.seatId, index] as const] : [])) };
   }, [stadium, seed]);
   const nearCapacity = ATMOSPHERE_BUDGETS.base.near, farCapacity = Math.max(1, crowd.points.length);
-  const geometry = useMemo(() => [createFanGeometry(true, '#b33241', false, true),
-    createFanGeometry(true, '#b33241', true, true, celebration)], [celebration]);
+  // Code models until the Blender people file arrives (or for good if it fails).
+  const people = usePeopleFile();
+  const geometry = useMemo(() => people
+    ? [peoplePart(people, 'fan_far_rest'), peoplePart(people, celebration === 'flag' ? 'fan_far_cheer_flag' : 'fan_far_cheer_scarf')]
+    : [createFanGeometry(true, '#b33241', false, true), createFanGeometry(true, '#b33241', true, true, celebration)], [celebration, people]);
   const fades = useMemo(() => geometry.map(item => addFadeAttribute(item, farCapacity)), [geometry, farCapacity]);
   const palettes = useMemo(() => geometry.map(item => addPaletteAttributes(item, farCapacity)), [geometry, farCapacity]);
   const material = useMemo(() => createFadeMaterial(true), []);
   const staticMaterial = useMemo(() => new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 1 }), []);
   const staticCrowd = useMemo(() => createStaticCrowdGeometry(stadium), [stadium]);
-  const rig = useMemo(() => new NearCrowdRig(material, nearCapacity), [material, nearCapacity]);
+  const rig = useMemo(() => new NearCrowdRig(material, nearCapacity, people), [material, nearCapacity, people]);
   useEffect(() => () => geometry.forEach(item => item.dispose()), [geometry]);
   useEffect(() => () => { material.dispose(); staticMaterial.dispose(); }, [material, staticMaterial]);
   useEffect(() => () => staticCrowd.dispose(), [staticCrowd]);
