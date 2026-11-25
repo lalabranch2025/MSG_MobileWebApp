@@ -1,6 +1,8 @@
-import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, type RefObject } from 'react';
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshBasicMaterial, Vector2, Vector3 } from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import {
+  BufferAttribute, BufferGeometry, Color, DoubleSide, MeshBasicMaterial, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type Mesh,
+} from 'three';
 import type { MatchDefinition } from '../../../../shared/match';
 import type { MatchdayPhase } from '../../../../shared/matchday';
 import type { Player, Pose } from '../../../../shared/protocol';
@@ -9,6 +11,7 @@ import { AD_BOARD, adBoardModules, plazaBillboard, upperBandModules, type AdModu
 import { AD_CAMPAIGNS } from './adCampaigns';
 import { AD_CREATIVES, AD_TILE, adRowHeight, createAdAtlas } from './adCreatives';
 import { AD_SLOTS, adPlaylist, adSchedule, surfaceOffset, takeoverCreative } from './adSchedule';
+import { adExposureLedger, countSurfacePixels, EXPOSURE_SAMPLE_MS, PROBE_SIZE, SURFACE_ID_STEP, type ExposureReading } from './adExposure';
 import { getUpperTierFascia } from './decorativeStands';
 
 const MAX_PEOPLE = 24;
@@ -134,13 +137,41 @@ if (vAdFace > 0.5) diffuseColor.rgb = led * dots * 1.08;`);
   return { material, uniforms };
 }
 
+/**
+ * Exposure probe: every EXPOSURE_SAMPLE_MS, draw the scene small with the boards hidden and
+ * everything else black (depth only matters), then draw just the boards with LED faces in their
+ * surface id colour. Pixels left in each colour are the unoccluded LED area on screen.
+ */
+function createProbe() {
+  const target = new WebGLRenderTarget(PROBE_SIZE.width, PROBE_SIZE.height);
+  const occluder = new MeshBasicMaterial({ color: 0x000000, side: DoubleSide, fog: false });
+  const ids = new ShaderMaterial({
+    side: DoubleSide,
+    vertexShader: `attribute float adFace; attribute float adSlot; varying float vId;
+void main() { vId = adFace > 0.5 ? adSlot + 1.0 : 0.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying float vId;
+void main() { gl_FragColor = vec4(vId * ${SURFACE_ID_STEP.toFixed(1)} / 255.0, 0.0, 0.0, 1.0); }`,
+  });
+  return { target, occluder, ids, pixels: new Uint8Array(PROBE_SIZE.width * PROBE_SIZE.height * 4) };
+}
+
 const rowOf = new Map(AD_CREATIVES.map((creative, row) => [creative.id, row]));
 
-export default function AdBoards({ stadium, field, match, video, players, selfId, pose, serverNow, phase, phaseChangedAt }: {
+export default function AdBoards({ stadium, field, match, video, players, selfId, pose, serverNow, phase, phaseChangedAt, watching = false }: {
   stadium: StadiumDefinition; field: StadiumField; match: MatchDefinition; video: HTMLVideoElement | null;
   players: readonly Player[]; selfId: string | null; pose: RefObject<Pose>; serverNow: () => number;
   phase: MatchdayPhase; phaseChangedAt?: number;
+  /** The focus view covers the 3D scene, so exposure is not sampled. */
+  watching?: boolean;
 }) {
+  const { gl, scene, camera } = useThree();
+  const mesh = useRef<Mesh>(null);
+  const probe = useMemo(createProbe, []);
+  useEffect(() => () => { probe.target.dispose(); probe.occluder.dispose(); probe.ids.dispose(); }, [probe]);
+  // What each surface shows right now, for the exposure ledger.
+  const shown = useRef(AD_SLOTS.map(() => ({ creative: '', takeover: false })));
+  const nextSample = useRef(0);
+  const reading = useRef<Promise<void> | null>(null);
   // One rotation per surface for this stadium and phase, as atlas rows.
   // The upper ribbon starts where it never shows the pitch-side boards' creative.
   const surfaces = useMemo(() => {
@@ -169,7 +200,10 @@ export default function AdBoards({ stadium, field, match, video, players, selfId
       uniforms.adCurrent.value.setComponent(index, frame.current);
       uniforms.adNext.value.setComponent(index, frame.next);
       uniforms.adProgress.value.setComponent(index, frame.progress);
+      const row = frame.progress >= 0.5 ? frame.next : frame.current;
+      shown.current[index] = { creative: frame.goal ? 'goal' : AD_CREATIVES[row]?.id ?? 'goal', takeover: frame.takeover };
     });
+    sampleExposure(nowMs);
     // Your own avatar uses the predicted local pose; everyone else uses the latest server pose.
     let count = 0;
     const people = uniforms.adPeople.value;
@@ -180,6 +214,42 @@ export default function AdBoards({ stadium, field, match, video, players, selfId
     }
     uniforms.adPeopleCount.value = count;
   });
-  return <mesh name="pitch-ad-boards" geometry={geometry} material={board.material} raycast={() => undefined}
+
+  function sampleExposure(nowMs: number) {
+    const now = performance.now();
+    if (reading.current || now < nextSample.current || !mesh.current || watching || document.hidden) return;
+    nextSample.current = now + EXPOSURE_SAMPLE_MS;
+    const board = mesh.current, previousTarget = gl.getRenderTarget(), autoClear = gl.autoClear;
+    const override = scene.overrideMaterial, material = board.material;
+    const clearColor = gl.getClearColor(new Color()), clearAlpha = gl.getClearAlpha();
+    try {
+      gl.setRenderTarget(probe.target);
+      gl.autoClear = false;
+      gl.setClearColor(0x000000, 1); gl.clear(true, true, true);
+      board.visible = false; scene.overrideMaterial = probe.occluder;
+      gl.render(scene, camera);
+      board.visible = true; scene.overrideMaterial = override; board.material = probe.ids;
+      gl.render(board, camera);
+    } finally {
+      board.material = material; board.visible = true; scene.overrideMaterial = override;
+      gl.setRenderTarget(previousTarget); gl.autoClear = autoClear; gl.setClearColor(clearColor, clearAlpha);
+    }
+    const drawMs = performance.now() - now;
+    // Read back without stalling the GPU; the sample keeps what each surface showed when drawn.
+    const shownAtSample = shown.current.map(entry => ({ ...entry })), context = { stadiumId: stadium.id, phase };
+    reading.current = gl.readRenderTargetPixelsAsync(probe.target, 0, 0, PROBE_SIZE.width, PROBE_SIZE.height, probe.pixels)
+      .then(() => {
+        const counts = countSurfacePixels(probe.pixels, AD_SLOTS.length);
+        const readings: ExposureReading[] = AD_SLOTS.map((slot, index) => ({ slot, pixels: counts[index], ...shownAtSample[index] }));
+        adExposureLedger.sample(nowMs, readings, context);
+        // drawMs: main-thread cost of the probe draw, for performance checks.
+        gl.domElement.dataset.adExposure = JSON.stringify({ drawMs: Math.round(drawMs * 100) / 100,
+          pixels: Object.fromEntries(AD_SLOTS.map((slot, index) => [slot, counts[index]])),
+          rows: adExposureLedger.rows().map(row => [row.slot, row.creative, row.viewableMs, row.impressions]) });
+      })
+      .catch(() => { /* A lost context or disposed target skips this sample. */ })
+      .finally(() => { reading.current = null; });
+  }
+  return <mesh ref={mesh} name="pitch-ad-boards" geometry={geometry} material={board.material} raycast={() => undefined}
     userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true, upperBandPanels: bands.length, plazaBillboard: billboard?.buildingId ?? null }}/>;
 }

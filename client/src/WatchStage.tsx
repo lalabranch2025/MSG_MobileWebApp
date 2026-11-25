@@ -18,6 +18,11 @@ import { useCrowdAudio } from './matchday/useCrowdAudio'
 import { isMatchdayStadium } from '../../shared/matchday'
 import type { YouTubeScreen } from './youtube/useYouTubeScreen'
 import { YouTubeScreenContext, YouTubeScreenLayer } from './youtube/YouTubeScreenLayer'
+import { adReportRequested } from './adReportFlag'
+
+// Demo/check panel for in-memory ad exposure; loaded only with ?adReport=1.
+const AdExposureReport = lazy(() => import('./AdExposureReport'))
+const showAdReport = adReportRequested()
 
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
@@ -308,5 +313,6 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
       {active && <VoiceSettings lounge={lounge} dialog={voiceDialog} onClose={() => setVoiceSettingsOpen(false)}/>}
     </div>
     {!watching && <span className="preview-tag"><i/>{seat?.label ?? location}</span>}
+    {showAdReport && <Suspense fallback={null}><AdExposureReport/></Suspense>}
   </section>
 }
