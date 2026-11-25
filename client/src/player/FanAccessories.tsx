@@ -16,7 +16,9 @@ const RED_KIT = { prop: '#c8323e', trim: '#fff4cf' }
 
 export function FanAccessories({ player, kit = RED_KIT }: { player: Player; kit?: Pick<FanKit, 'prop' | 'trim'> }) {
   const materials = { red: material(kit.prop), cream: material(kit.trim), dark: material('#302e31'),
-    pole: material('#b9b5a8'), gold: material('#e6bb54') }
+    pole: material('#b9b5a8'), gold: material('#e6bb54'),
+    // Pub items keep their own colours whatever the kit: paper, a glass and three soft drinks.
+    paper: material('#fff4cf'), glass: material('#d8edf3'), cola: material('#4a2413'), lemonade: material('#f3eecb'), tea: material('#8a4b22') }
   const scarf = useRef<Group>(null)
   const flag = useRef<Group>(null)
   useFrame(({ clock }) => {
@@ -41,6 +43,20 @@ export function FanAccessories({ player, kit = RED_KIT }: { player: Player; kit?
       {player.equipment === 'flag-stripes' && <mesh geometry={box} material={materials.cream} position={[0.38, 1.04, 0.018]} scale={[0.72, 0.12, 0.026]}/>}
       {player.equipment === 'flag-diagonal' && <mesh geometry={box} material={materials.cream} position={[0.38, 1.04, 0.018]} rotation-z={0.4} scale={[0.66, 0.08, 0.026]}/>}
       {player.equipment === 'flag-checks' && [0, 1, 2, 3].map(index => <mesh key={index} geometry={box} material={materials.cream} position={[0.11 + (index % 2) * 0.36, 0.925 + Math.floor(index / 2) * 0.23, 0.018]} scale={[0.18, 0.23, 0.026]}/>)}
+    </group>}
+    {player.carry && <group name="pub-carry" position={[-0.37, 0.71, 0.21]}>
+      {/* Pub drinks in a glass or cup and dishes in a basket; soft drinks only. */}
+      {player.carry === 'fish-chips' || player.carry === 'pie' ? <>
+        <mesh geometry={box} material={materials.dark} scale={[0.3, 0.06, 0.22]}/>
+        <mesh geometry={box} material={materials.paper} position-y={0.04} scale={[0.27, 0.03, 0.19]}/>
+        {player.carry === 'pie'
+          ? <mesh geometry={ball} material={materials.gold} position-y={0.07} scale={[0.11, 0.05, 0.09]}/>
+          : [-1, 0, 1].map(index => <mesh key={index} geometry={box} material={materials.gold} position={[index * 0.06, 0.08, -0.02]} rotation-y={index * 0.4} scale={[0.04, 0.04, 0.16]}/>)}
+      </> : <>
+        <mesh geometry={box} material={player.carry === 'tea' ? materials.paper : materials.glass} scale={player.carry === 'tea' ? [0.12, 0.12, 0.12] : [0.11, 0.24, 0.11]}/>
+        <mesh geometry={box} material={player.carry === 'cola' ? materials.cola : player.carry === 'lemonade' ? materials.lemonade : materials.tea}
+          position-y={player.carry === 'tea' ? 0.045 : -0.01} scale={player.carry === 'tea' ? [0.1, 0.03, 0.1] : [0.1, 0.2, 0.1]}/>
+      </>}
     </group>}
     {player.snack && <group position={[-0.37, 0.71, 0.21]}>
       <mesh geometry={box} material={materials.red} scale={player.snack === 'drink' ? [0.15, 0.26, 0.15] : [0.24, 0.24, 0.19]}/>

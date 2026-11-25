@@ -1,5 +1,7 @@
 import type { VoicePeer, VoiceSignal } from './voice.js';
 import type { DemoAccess, Equipment, MatchdayMood, MatchdayPhase, RoomVisibility, Snack } from './matchday.js';
+import type { ChickenMenu, TableOrder } from './venueOrders.js';
+import type { PubItem, PubState } from './pubGames.js';
 
 export const NICKNAME_MAX = 16;
 export const JUMP_DURATION_MS = 650;
@@ -30,6 +32,8 @@ export interface Player extends Pose {
   equipment?: Equipment | null;
   snack?: Snack | null;
   access?: DemoAccess;
+  /** Pub: the drink or dish in hand. */
+  carry?: PubItem | null;
   /** Supported club (home or away of the room's match); its kit is worn. Null = no team. */
   team?: string | null;
 }
@@ -53,7 +57,13 @@ export interface WatchRoom {
   phase?: MatchdayPhase;
   phaseChangedAt?: number;
   ritualAt?: number;
+  /** Paired rooms for going to the pub and back: a stadium room's pub, a pub room's stadium. */
+  pubRoomId?: string;
+  stadiumRoomId?: string;
 }
+
+/** Where a guest can move the party: the paired pub room, or back to the stadium room. */
+export type TravelTarget = 'pub' | 'stadium';
 
 export interface PublicRoomSummary extends WatchRoom {
   participantCount: number;
@@ -80,6 +90,8 @@ export interface JoinRequest {
   resumeKey?: string;
   direct?: boolean;
   stadiumId?: string;
+  /** Only used when creating a room; invitations and reconnects keep the room's match. */
+  matchId?: string;
   visibility?: RoomVisibility;
   mood?: MatchdayMood;
   access?: DemoAccess;
@@ -101,6 +113,21 @@ export interface ClientToServerEvents {
   snackGive: (targetParticipantId: string) => void;
   ritual: () => void;
   matchdayPhase: (phase: MatchdayPhase) => void;
+  /** Venue rooms: order for the table of the chair you sit on. */
+  tableOrder: (menu: ChickenMenu) => void;
+  /** Venue rooms: mock-order your table's menu to your own address (no real order). */
+  eatsOrder: () => void;
+  /** Pub (see shared/pubGames.ts). */
+  barOrder: (item: PubItem) => void;
+  buyRound: (item: PubItem) => void;
+  quizStart: () => void;
+  quizAnswer: (question: number, choice: number) => void;
+  dartsJoin: () => void;
+  dartsThrow: () => void;
+  dartsLeave: () => void;
+  scarfHang: (clubId: string) => void;
+  /** Move to the paired room, keeping the participant ID (see docs/VENUE-LINK.md). */
+  travel: (to: TravelTarget) => void;
   voiceSet: (enabled: boolean, ack: (accepted: boolean) => void) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;
 }
@@ -115,6 +142,12 @@ export interface ServerToClientEvents {
   corrected: (pose: Pose) => void;
   message: (message: ChatMessage) => void;
   notice: (text: string) => void;
+  /** Every table order in a venue room, sent on join and whenever one changes. */
+  tables: (orders: TableOrder[]) => void;
+  /** The pub's rounds, quiz, darts and scarves, sent on join and whenever they change. */
+  pub: (state: PubState) => void;
+  /** Someone in this room has gone to the paired room; the others may follow. */
+  travelled: (traveller: { participantId: string; nickname: string }, to: TravelTarget) => void;
   voicePeer: (peer: VoicePeer) => void;
   voicePeerLeft: (pairId: string) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;
