@@ -16,6 +16,8 @@ import { voiceHeight } from '../../shared/voice.js';
 import { RoomFootball } from '../../shared/football.js';
 import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
   ROOM_VISIBILITIES, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
+import { ZoneTracker, zoneAt, type AnalyticsEvent, type AnalyticsParams } from '../../shared/analytics.js';
+import type { AnalyticsSink } from './analytics.js';
 
 const jerseys = ['#2a9778', '#e17458', '#507cac', '#b98740', '#966bb2', '#358d99'];
 
@@ -102,6 +104,8 @@ export interface LoungeOptions {
   /** Hosted single-instance limits. Leaving them unset keeps local development unlimited. */
   maxRooms?: number;
   maxPlayers?: number;
+  /** Receives accepted actions; unset records nothing. */
+  analytics?: AnalyticsSink;
 }
 
 export function createLounge(options: LoungeOptions = {}) {
@@ -190,8 +194,30 @@ export function createLounge(options: LoungeOptions = {}) {
     const canClock = withinRate(8, 1000);
     const canChangeTeam = withinRate(4, 2000);
     const notice = (message: string) => { if (canNotify()) socket.emit('notice', message); };
+    // A visit is one socket's stay in a room; a resumed session starts a new one marked returning.
+    const zones = new ZoneTracker();
+    let visitStart = 0;
+    const record = (event: AnalyticsEvent, params: AnalyticsParams = {}) => {
+      const player = room?.players.get(socket.id);
+      if (!options.analytics || !room || !player) return;
+      try {
+        options.analytics({ ...params, event, at: now(), room_id: room.info.id, stadium_id: room.info.stadiumId,
+          participant_id: player.participantId });
+      } catch { /* Logging must never interrupt the room. */ }
+    };
+    const recordZones = (at: number, flush = false) => {
+      const player = room?.players.get(socket.id);
+      if (!options.analytics || !room || !player) return;
+      const changes = flush ? zones.flush(at) : zones.update(zoneAt(room.layout, player.x, player.z), at);
+      for (const change of changes) {
+        if (change.type === 'enter') record('zone_enter', { zone: change.zone });
+        else record('zone_exit', { zone: change.zone, dwell_ms: change.dwellMs });
+      }
+    };
     const leave = (canRestore: boolean) => {
       if (!room || !ownKey) return;
+      recordZones(now(), true);
+      record('room_leave', { session_ms: Math.max(0, now() - visitStart), reason: canRestore ? 'disconnect' : 'leave' });
       room.voice.disable(socket.id);
       const session = room.sessions.get(ownKey);
       if (standingPose && session) Object.assign(session.player, standingPose, { seatId: null });
@@ -229,6 +255,7 @@ export function createLounge(options: LoungeOptions = {}) {
         socket.emit('notice', '지금은 접속 인원이 가득 찼어요. 잠시 후 다시 입장해 주세요.');
         return;
       }
+      let created = false;
       if (request.roomId !== undefined) {
         const invited = rooms.get(request.roomId);
         if (!invited || invited.emptyUntil <= now()) { socket.emit('roomExpired'); return; }
@@ -257,6 +284,7 @@ export function createLounge(options: LoungeOptions = {}) {
           football: stadium.layout.field ? new RoomFootball(stadium.layout, now()) : undefined,
           ballSentAt: 0, ballRevision: -1, ballImportant: -1 };
         rooms.set(info.id, room);
+        created = true;
       }
       const saved = request.resumeKey ? room.sessions.get(request.resumeKey) : undefined;
       const returning = saved && saved.restoreUntil > now() ? saved.player : undefined;
@@ -300,6 +328,10 @@ export function createLounge(options: LoungeOptions = {}) {
       socket.emit('players', [...room.players.values()]);
       if (room.football) socket.emit('ball', room.football.snapshot(room.info.id, now()));
       room.dirty = true;
+      visitStart = now();
+      record('room_join', { created, returning: returning !== undefined, invited: request.roomId !== undefined,
+        direct: request.direct === true, visibility: room.info.visibility, mood: room.info.mood, access: player.access });
+      recordZones(visitStart);
     });
     socket.on('leave', () => leave(false));
     socket.on('disconnect', () => leave(true));
@@ -310,6 +342,7 @@ export function createLounge(options: LoungeOptions = {}) {
       if (!accepted || !room || !player) return;
       if (enabled) room.voice.enable(player, room.players);
       else room.voice.disable(player.id);
+      record(enabled ? 'voice_on' : 'voice_off');
     });
     socket.on('voiceSignal', (pairId, signal) => {
       if (room && typeof pairId === 'string' && pairId.length === 36 && canSignal()) {
@@ -323,6 +356,7 @@ export function createLounge(options: LoungeOptions = {}) {
           (player.jumpAt !== null && at - player.jumpAt < JUMP_DURATION_MS)) return;
       player.jumpAt = at;
       io.to(room.info.id).emit('jumped', player.id, at);
+      record('jump');
     });
     socket.on('sit', id => {
       const player = room?.players.get(socket.id);
@@ -343,6 +377,8 @@ export function createLounge(options: LoungeOptions = {}) {
       room.voice.updatePosition(player, room.players);
       socket.emit('corrected', pose);
       room.dirty = true;
+      record('seat_sit');
+      recordZones(now());
     });
     socket.on('stand', () => {
       const player = room?.players.get(socket.id);
@@ -354,6 +390,8 @@ export function createLounge(options: LoungeOptions = {}) {
       credit = maxCredit;
       lastMove = performance.now();
       room.dirty = true;
+      record('seat_stand');
+      recordZones(now());
     });
     socket.on('move', pose => {
       const player = room?.players.get(socket.id);
@@ -378,6 +416,7 @@ export function createLounge(options: LoungeOptions = {}) {
       player.yaw = Math.atan2(Math.sin(pose.yaw), Math.cos(pose.yaw));
       room.voice.updatePosition(player, room.players);
       room.dirty = true;
+      recordZones(now());
     });
     socket.on('chat', raw => {
       const player = room?.players.get(socket.id);
@@ -388,6 +427,7 @@ export function createLounge(options: LoungeOptions = {}) {
       io.to(room.info.id).emit('message', {
         id: randomUUID(), playerId: player.id, nickname: player.nickname, text, at: now(),
       });
+      record('chat_send');
     });
     socket.on('emote', emote => {
       const player = room?.players.get(socket.id);
@@ -395,6 +435,7 @@ export function createLounge(options: LoungeOptions = {}) {
       player.emote = emote;
       player.emoteAt = now();
       room.dirty = true;
+      record('emote', { emote });
     });
     socket.on('equip', equipment => {
       const player = room?.players.get(socket.id);
@@ -404,6 +445,7 @@ export function createLounge(options: LoungeOptions = {}) {
       }
       player.equipment = equipment;
       room.dirty = true;
+      record('equip', { item: equipment ?? 'none' });
     });
     socket.on('team', clubId => {
       const player = room?.players.get(socket.id);
@@ -413,6 +455,7 @@ export function createLounge(options: LoungeOptions = {}) {
       }
       player.team = clubId;
       room.dirty = true;
+      record('team_select', { club_id: clubId ?? 'none' });
     });
     socket.on('snackTake', snack => {
       const player = room?.players.get(socket.id);
@@ -420,6 +463,7 @@ export function createLounge(options: LoungeOptions = {}) {
       if (!SNACKS.includes(snack)) { notice('가상 간식 메뉴에서 선택해 주세요.'); return; }
       player.snack = snack;
       room.dirty = true;
+      record('snack_take', { snack });
     });
     socket.on('snackGive', participantId => {
       const player = room?.players.get(socket.id);
@@ -437,6 +481,7 @@ export function createLounge(options: LoungeOptions = {}) {
       friend.snack = player.snack;
       player.snack = null;
       room.dirty = true;
+      record('snack_give', { snack: friend.snack });
     });
     socket.on('ritual', () => {
       const player = room?.players.get(socket.id);
@@ -446,7 +491,9 @@ export function createLounge(options: LoungeOptions = {}) {
       player.emoteAt = at;
       room.dirty = true;
       // Fans may join an ongoing ritual without restarting the crowd's shared sequence.
-      if (room.info.ritualAt !== undefined && at - room.info.ritualAt < RITUAL_DURATION_MS) return;
+      const ongoing = room.info.ritualAt !== undefined && at - room.info.ritualAt < RITUAL_DURATION_MS;
+      record('ritual', { started: !ongoing });
+      if (ongoing) return;
       room.info.ritualAt = at;
       io.to(room.info.id).emit('roomUpdated', room.info);
     });
@@ -458,6 +505,7 @@ export function createLounge(options: LoungeOptions = {}) {
       if (room.info.phase === phase) return;
       room.info.phase = phase;
       room.info.phaseChangedAt = now();
+      record('phase_change', { phase });
       // Presentation phases never change the shared video clock or fabricate a live feed.
       io.to(room.info.id).emit('roomUpdated', room.info);
     });
