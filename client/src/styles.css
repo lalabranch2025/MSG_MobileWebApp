@@ -300,3 +300,15 @@ kbd { padding: 2px 4px; color: #c7d5e6; background: #1b2634; font: 650 10px/1.2 
   }
 }
 @media (prefers-reduced-motion: reduce) { .overlay-controls { transition: none; } }
+
+/* ?adReport=1 only: in-memory ad exposure for demos and checks. */
+.ad-report { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: #111b2a; color: #dce6f3; font-size: 13px; }
+.ad-report h2 { margin: 0 0 8px; font-size: 15px; }
+.ad-report h2 small { margin-left: 6px; font-weight: 400; color: #8fa3bb; }
+.ad-report dl { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 10px; }
+.ad-report dl div { display: flex; gap: 6px; }
+.ad-report dt { color: #8fa3bb; }
+.ad-report dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ad-report table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ad-report th, .ad-report td { padding: 3px 6px; text-align: left; border-bottom: 1px solid #23324a; }
+.ad-report button { margin-top: 10px; }
