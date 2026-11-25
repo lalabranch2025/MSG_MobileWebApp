@@ -1,5 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { TableOrder } from '../../../shared/venueOrders';
+import type { PubState } from '../../../shared/pubGames';
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NeutralToneMapping, PMREMGenerator } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { type Seat } from '../../../shared/seats';
@@ -22,6 +24,9 @@ import { MatchdayPlaces } from './MatchdayPlaces';
 import type { Destination } from '../matchday/MatchdayHub';
 import { fanKitForStadium } from '../../../shared/matchday';
 import AdBoards from './stadiums/AdBoards';
+
+// The pub's front in a stadium city square; loaded only for stadiums with a city.
+const PubFront = lazy(() => import('./venues/PubFront'));
 
 interface WorldProps {
   stadium: StadiumDefinition;
@@ -54,6 +59,9 @@ interface WorldProps {
   onInteract?: (role: StaffRole) => void;
   destination?: Destination;
   capture?: RefObject<(() => Promise<Blob | null>) | null>;
+  tableOrders?: readonly TableOrder[];
+  pubState?: PubState | null;
+  roomStartedAt?: number;
 }
 
 // Scene light balance. The environment adds direction-dependent ambient light to
@@ -79,7 +87,7 @@ function SceneEnvironment() {
 }
 
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
-  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, destination, capture }:
+  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, destination, capture, tableOrders, pubState, roomStartedAt }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const { gl, scene, camera } = useThree();
@@ -142,15 +150,18 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
       touchSensitivity={touchSensitivity} boardLookRequest={boardLookRequest}
       watching={watching} orbitHeading={orbitHeading} seat={seat} jumpAt={self?.jumpAt ?? null} serverNow={serverNow} />
     <color attach="background" args={['#101d32']} />
-    <fog attach="fog" args={['#152941', stadium.id === 'north-end' ? 29 : 175, stadium.id === 'north-end' ? 78 : 440]} />
+    {/* Small places get short fog so distant background never shows through the indoor walls. */}
+    <fog attach="fog" args={['#152941', stadium.id === 'north-end' ? 29 : stadium.kind === 'venue' ? 40 : 175,
+      stadium.id === 'north-end' ? 78 : stadium.kind === 'venue' ? 140 : 440]} />
     <SceneEnvironment />
     <hemisphereLight args={['#c7dbff', '#788ba5', LIGHTING.hemisphere]} />
     <directionalLight position={[-13, 22, 11]} intensity={LIGHTING.key} color="#d3e3ff" />
     <directionalLight position={[2, 5, -9]} intensity={LIGHTING.fill} color="#85b3ff" />
-    <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} />
-    {stadium.layout.field && <AdBoards stadium={stadium} phase={phase} phaseChangedAt={phaseChangedAt} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
+    <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} roomStartedAt={roomStartedAt} />
+    {stadium.layout.field && <AdBoards stadium={stadium} phase={phase} phaseChangedAt={phaseChangedAt} watching={watching} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
     <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer}/>
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
+    {stadium.layout.cityDistrict && <Suspense fallback={null}><PubFront pub={stadium.layout.cityDistrict.pubDoor}/></Suspense>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}

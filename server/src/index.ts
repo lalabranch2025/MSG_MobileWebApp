@@ -1,3 +1,4 @@
+import { analyticsFromEnv } from './analytics.js';
 import { createLounge } from './lounge.js';
 
 const port = Number(process.env.PORT || 3001);
@@ -10,7 +11,8 @@ function positiveLimit(name: string) {
   return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
-const lounge = createLounge({ clientOrigins, maxRooms: positiveLimit('MAX_ROOMS'), maxPlayers: positiveLimit('MAX_PLAYERS') });
+const lounge = createLounge({ clientOrigins, maxRooms: positiveLimit('MAX_ROOMS'), maxPlayers: positiveLimit('MAX_PLAYERS'),
+  analytics: analyticsFromEnv() });
 lounge.http.listen(port, host, () => console.log(`SportVerse server: http://${host}:${port}`));
 process.once('SIGTERM', () => void lounge.close());
 process.once('SIGINT', () => void lounge.close());

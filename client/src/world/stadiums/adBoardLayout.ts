@@ -1,3 +1,4 @@
+import type { CityDistrict } from '../../../../shared/cityDistrict';
 import type { StadiumField } from '../../../../shared/stadiums';
 import { terracePoint, type Terrace } from '../../../../shared/terraces';
 
@@ -70,4 +71,24 @@ export function upperBandModules(fascia: readonly FasciaSpan[]): BandModule[] {
         height: top - bottom, section: span.section };
     });
   });
+}
+
+/**
+ * Plaza billboard: an LED panel high on the square-facing (west) side of the first building
+ * right of the square, above its shop sign (3.8 m) and below its roof. The stand-back wall
+ * behind that building is hidden by it, and the left wall holds the fan-zone screen.
+ * It is a flat fascia on an existing wall, so walking and camera collision are unchanged.
+ */
+export const PLAZA_BILLBOARD = { height: 1.85, depth: 0.22, endInset: 1, roofClear: 0.9 } as const;
+
+export interface BillboardModule extends AdModule { base: number; height: number; buildingId: string }
+
+export function plazaBillboard(district: CityDistrict): BillboardModule | null {
+  const { height, depth, endInset, roofClear } = PLAZA_BILLBOARD;
+  const building = [...district.buildings].filter(b => b.x > district.square.x)
+    .sort((a, b) => (a.z - a.depth / 2) - (b.z - b.depth / 2))[0];
+  if (!building || building.height < height + roofClear + 4.5) return null;
+  // `x, z` is the bottom front edge; the housing reaches `depth` back to the wall. Facing -x.
+  return { x: building.x - building.width / 2 - depth, z: building.z, yaw: -Math.PI / 2,
+    length: building.depth - endInset * 2, base: building.height - roofClear - height, height, buildingId: building.id };
 }

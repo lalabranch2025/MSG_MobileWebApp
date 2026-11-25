@@ -11,6 +11,9 @@ import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
 import { LONDON_DISTRICT } from './londonDistrict.js';
 import { TOTTENHAM_DISTRICT } from './tottenhamDistrict.js';
 import { insideCityDistrict, type CityDistrict, type DistrictSolid } from './cityDistrict.js';
+import type { IndoorSpec, VenueOverview } from './venues.js';
+import { CHICKEN_SHOP_LAYOUT } from './chickenShop.js';
+import { PUB_LAYOUT } from './pub.js';
 import { createTerraces, terraceAt, terraceHeight, terraceLocal, terracePoint, terraceSeats, terraceWalkable, type Terrace, type TerraceStyle } from './terraces.js';
 
 type Footprint = { x: number; z: number; width: number; depth: number };
@@ -70,12 +73,22 @@ export interface StadiumLayout {
   insideGround: (x: number, z: number) => boolean;
   insideTunnel: (x: number, z: number) => boolean;
   inCheerZone: (x: number, z: number) => boolean;
+  /** Indoor venues only: the authored room that also drives camera walls and the cutaway. */
+  indoor?: IndoorSpec;
+  /** Orthographic framing that replaces the pitch-based stadium overview. */
+  overview?: VenueOverview;
+  /** A place name shown in the world card, checked before the stadium labels. */
+  locationAt?: (x: number, z: number) => string | undefined;
 }
 
 export interface StadiumDefinition {
   id: string;
   name: string;
-  clubId: string;
+  /** Stadiums are club home grounds; venues are neutral indoor watch places. */
+  kind: 'stadium' | 'venue';
+  /** One line for the lobby and page header. Stadiums fall back to the home club. */
+  tagline?: string;
+  clubId?: string;
   matchId: string;
   pitch: { length: number; width: number };
   layout: StadiumLayout;
@@ -243,26 +256,33 @@ function withCityDistrict(layout: StadiumLayout, district: CityDistrict, tower =
     worldLimits: { ...layout.worldLimits, maxZ: square.z + square.depth / 2 },
     insideGround: (x, z) => layout.insideGround(x, z) || insideCityDistrict(district, x, z),
     obstacles: [...layout.obstacles, ...tunnelWalls, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2],
-      ...[...district.buildings, ...district.barriers].map(solidObstacle)],
+      ...[...district.buildings, ...district.barriers, district.pubDoor].map(solidObstacle)],
   };
   return district.enclosedApproach ? withEntranceBuildings(joined, entranceBuildings(joined, tower)) : joined;
 }
 
 export const STADIUMS: readonly StadiumDefinition[] = [
-  { id: 'north-end', name: '야간 응원석', clubId: 'forest-demo', matchId: 'north-end-derby',
+  { id: 'north-end', kind: 'stadium', name: '야간 응원석', clubId: 'forest-demo', matchId: 'north-end-derby',
     pitch: { length: 12, width: 8 }, layout: LEGACY_LAYOUT },
-  { id: 'anfield', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
+  { id: 'anfield', kind: 'stadium', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
     pitch: { length: 101, width: 68 }, layout: withCityDistrict(clubLayout('anfield', 101, 68), ANFIELD_DISTRICT) },
-  { id: 'tottenham', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
+  { id: 'tottenham', kind: 'stadium', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
     pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('tottenham', 105, 68), TOTTENHAM_DISTRICT, 9.3) },
-  { id: 'old-trafford', name: '올드 트래퍼드', clubId: 'manchester-united', matchId: 'old-trafford-demo',
+  { id: 'old-trafford', kind: 'stadium', name: '올드 트래퍼드', clubId: 'manchester-united', matchId: 'old-trafford-demo',
     pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('old-trafford', 105, 68), MANCHESTER_DISTRICT) },
-  { id: 'emirates', name: '에미레이츠 스타디움', clubId: 'arsenal', matchId: 'emirates-demo',
+  { id: 'emirates', kind: 'stadium', name: '에미레이츠 스타디움', clubId: 'arsenal', matchId: 'emirates-demo',
     pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('emirates', 105, 68), LONDON_DISTRICT) },
+  // Venues have no pitch; the footprint records the room so stadium-only code never reads a zero size.
+  { id: 'chicken-shop', kind: 'venue', name: '새벽치킨', tagline: '서울 골목 치킨집 · 집관 장소', matchId: 'anfield-demo',
+    pitch: { length: 10, width: 16 }, layout: CHICKEN_SHOP_LAYOUT },
+  // Working name; check for an identical real pub before any public use.
+  { id: 'corner-flag', kind: 'venue', name: 'The Corner Flag', tagline: '런던 동네 펍 · 집관 장소', matchId: 'emirates-demo',
+    pitch: { length: 12, width: 18 }, layout: PUB_LAYOUT },
 ];
 
 export const STADIUM_BY_ID = new Map(STADIUMS.map(stadium => [stadium.id, stadium]));
-export const PLAYABLE_STADIUMS = STADIUMS.filter(stadium => stadium.id !== 'north-end');
+export const PLAYABLE_STADIUMS = STADIUMS.filter(stadium => stadium.kind === 'stadium' && stadium.id !== 'north-end');
+export const VENUES = STADIUMS.filter(stadium => stadium.kind === 'venue');
 
 export function getStadium(id?: string): StadiumDefinition {
   return STADIUM_BY_ID.get(id ?? 'north-end') ?? STADIUMS[0];
