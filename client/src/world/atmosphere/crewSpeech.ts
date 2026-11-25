@@ -17,6 +17,8 @@ export const CREW_SPEECH = {
   cooldown: 20,
   /** Members fading out (walked into, or blocking the view) do not start talking. */
   minFade: 0.9,
+  /** How fast a speaker turns to face the viewer and back afterwards, radians per second. */
+  turnSpeed: 4,
 } as const;
 
 export const CREW_LINES: Readonly<Record<SpeakingRole, Readonly<Record<AtmospherePhase, readonly string[]>>>> = {
@@ -86,3 +88,10 @@ export function stepCrewSpeech(state: CrewSpeechState, candidates: readonly Spee
   }
   return started || state.speaker !== before;
 }
+
+/** Turns `current` toward `target` by at most `maxStep` radians along the shorter way round. */
+export function turnToward(current: number, target: number, maxStep: number) {
+  const difference = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return Math.abs(difference) <= maxStep ? target : current + Math.sign(difference) * maxStep;
+}
+

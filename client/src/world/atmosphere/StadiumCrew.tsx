@@ -8,7 +8,7 @@ import { atmosphereHash, type AtmospherePhase } from '../../../../shared/stadium
 import { CREW_ROLES, createStadiumCrew, vendorPoint, type CrewRole } from '../../../../shared/stadiumCrew';
 import { CREW_RIG, ROLE_PROP, createCrewArm, createCrewProp, createCrewShin, createCrewThigh, createCrewTorso, type CrewProp } from './crewGeometry';
 import { crewPose } from './crewPose';
-import { createCrewSpeechState, isSpeakingRole, stepCrewSpeech, type SpeechCandidate } from './crewSpeech';
+import { CREW_SPEECH, createCrewSpeechState, isSpeakingRole, stepCrewSpeech, turnToward, type SpeechCandidate } from './crewSpeech';
 import '../../player/chatBubble.css';
 import { addFadeAttribute, createFadeMaterial, stepFade } from './ditherFade';
 import { readMatchReaction } from './matchReaction';
@@ -30,6 +30,8 @@ interface Member {
   x: number; z: number; yaw: number; postYaw: number;
   vendor?: { index: number; depth: number; direction: 1 | -1; pauseUntil: number; walked: number; serving: number };
   fade: number; held: boolean; blocking: boolean;
+  /** Body yaw on screen; turns smoothly toward the viewer while speaking and back afterwards. */
+  facing?: number;
 }
 
 const PROPS: readonly CrewProp[] = ['camera', 'tripod', 'ball', 'tray'];
@@ -141,7 +143,8 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
       const vendor = member.vendor;
       if (vendor) {
         const route = plan.vendors[vendor.index];
-        if (time >= vendor.pauseUntil && !quiet && active) {
+        // A vendor stops on the stairs while greeting someone.
+        if (time >= vendor.pauseUntil && !quiet && active && index !== speech.speaker) {
           const speed = phase === 'live' ? VENDOR_SPEED.live : VENDOR_SPEED.other;
           const nextDepth = Math.min(route.to, Math.max(route.from, vendor.depth + vendor.direction * speed * delta));
           const ahead = vendorPoint(route, terraces, nextDepth + vendor.direction * 0.6);
@@ -164,6 +167,11 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
         const point = vendorPoint(route, terraces, vendor.depth);
         x = point.x; z = point.z; yaw = vendor.direction > 0 ? point.upYaw : point.downYaw;
       }
+      // The speaker turns to face the viewer, then back to its post.
+      const speaking = index === speech.speaker && self;
+      const wanted = speaking ? Math.atan2(self.x - x, self.z - z) : yaw;
+      member.facing = member.facing === undefined ? wanted : turnToward(member.facing, wanted, CREW_SPEECH.turnSpeed * delta);
+      yaw = member.facing;
       const ground = layout.groundHeight?.(x, z) ?? 0;
       const pose = crewPose({ role: member.role, phase, reaction, quiet, time, seed: member.seed,
         walked: vendor?.walked, walking, serving: vendor?.serving });

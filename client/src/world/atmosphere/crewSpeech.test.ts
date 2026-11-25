@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CREW_LINES, CREW_SPEECH, createCrewSpeechState, crewLine, stepCrewSpeech, type SpeechCandidate } from './crewSpeech';
+import { CREW_LINES, CREW_SPEECH, createCrewSpeechState, crewLine, stepCrewSpeech, turnToward, type SpeechCandidate } from './crewSpeech';
 
 const options = { quiet: false, phase: 'live' as const, idOf: (index: number) => 'crew-' + index };
 const steward = (index: number, distance: number, fade = 1): SpeechCandidate => ({ index, role: 'steward', distance, fade });
@@ -52,5 +52,14 @@ describe('crew speech bubbles', () => {
   it('picks the same line on every screen for the same greeting', () => {
     expect(crewLine('steward', 'post', 'steward-3', 0)).toBe(crewLine('steward', 'post', 'steward-3', 0));
     expect(CREW_LINES.steward.post).toContain(crewLine('steward', 'post', 'steward-3', 1));
+  });
+
+  it('turns a speaker toward the viewer the short way round, at a limited speed', () => {
+    expect(turnToward(0, 1, 0.25)).toBeCloseTo(0.25);
+    expect(turnToward(0.9, 1, 0.25)).toBe(1);
+    // From 170 degrees to -170 degrees is 20 degrees through 180, not 340 the other way.
+    const step = turnToward(Math.PI * 170 / 180, -Math.PI * 170 / 180, 0.1);
+    expect(step).toBeCloseTo(Math.PI * 170 / 180 + 0.1);
+    expect(CREW_SPEECH.turnSpeed * 1).toBeGreaterThan(Math.PI / 2); // a quarter turn takes under a second
   });
 });
