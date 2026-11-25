@@ -5,7 +5,7 @@ import type { MatchDefinition } from '../../../../shared/match';
 import type { MatchdayPhase } from '../../../../shared/matchday';
 import type { Player, Pose } from '../../../../shared/protocol';
 import type { StadiumDefinition, StadiumField } from '../../../../shared/stadiums';
-import { AD_BOARD, adBoardModules, upperBandModules, type BandModule } from './adBoardLayout';
+import { AD_BOARD, adBoardModules, plazaBillboard, upperBandModules, type AdModule, type BandModule, type BillboardModule } from './adBoardLayout';
 import { AD_CAMPAIGNS } from './adCampaigns';
 import { AD_CREATIVES, AD_TILE, adRowHeight, createAdAtlas } from './adCreatives';
 import { AD_SLOTS, adPlaylist, adSchedule, surfaceOffset, takeoverCreative } from './adSchedule';
@@ -15,16 +15,14 @@ const MAX_PEOPLE = 24;
 const HOUSING = new Color('#14181e');
 
 /**
- * Every LED surface in one mesh: the pitch-side modules (an LED face in front of a dark
- * housing) and the upper-tier ribbon panels (a face on the existing fascia housing).
- * `adPass` marks the faces people walk through; the upper ribbon never opens.
+ * Every LED surface in one mesh: the pitch-side modules and the plaza billboard (an LED face
+ * in front of a dark housing) and the upper-tier ribbon panels (a face on the existing fascia
+ * housing). `adPass` marks the faces people walk through; the ribbon and billboard never open.
  */
-function buildBoards(field: StadiumField, bands: readonly BandModule[]) {
+function buildBoards(field: StadiumField, bands: readonly BandModule[], billboard: BillboardModule | null) {
   const positions: number[] = [], colors: number[] = [], uvs: number[] = [], faces: number[] = [], lengths: number[] = [];
-  // adSlot is the surface index in AD_SLOTS (0 pitch, 1 upper): each keeps its own rotation.
+  // adSlot is the surface index in AD_SLOTS (0 pitch, 1 upper, 2 plaza): each keeps its own rotation.
   const passes: number[] = [], slots: number[] = [];
-  const { base, height, depth, tilt } = AD_BOARD;
-  const up = Math.cos(tilt), lean = Math.sin(tilt);
   for (const band of bands) {
     const along = new Vector3(Math.cos(band.yaw), 0, -Math.sin(band.yaw));
     const half = band.length / 2, origin = new Vector3(band.x, band.y, band.z);
@@ -37,7 +35,9 @@ function buildBoards(field: StadiumField, bands: readonly BandModule[]) {
       uvs.push(...uv[index]); faces.push(1); lengths.push(band.length); passes.push(0); slots.push(1);
     }
   }
-  for (const module of adBoardModules(field)) {
+  function housedBoard(module: AdModule, spec: { base: number; height: number; depth: number; tilt: number }, slot: number, pass: number) {
+    const { base, height, depth, tilt } = spec;
+    const up = Math.cos(tilt), lean = Math.sin(tilt);
     const normal = new Vector3(Math.sin(module.yaw), 0, Math.cos(module.yaw));
     const along = new Vector3(Math.cos(module.yaw), 0, -Math.sin(module.yaw));
     // a: along the board from its centre; b: up the leaning face; c: back into the housing.
@@ -49,7 +49,7 @@ function buildBoards(field: StadiumField, bands: readonly BandModule[]) {
         positions.push(p.x, p.y, p.z);
         const color = face ? [1, 1, 1] : [HOUSING.r, HOUSING.g, HOUSING.b];
         colors.push(...color);
-        uvs.push(...uv[index]); faces.push(face); lengths.push(module.length); passes.push(1); slots.push(0);
+        uvs.push(...uv[index]); faces.push(face); lengths.push(module.length); passes.push(pass); slots.push(slot);
       }
     }
     const half = module.length / 2;
@@ -61,7 +61,11 @@ function buildBoards(field: StadiumField, bands: readonly BandModule[]) {
     quad(box(-half, half, 0, height, depth), 0);
     quad([point(-half, height, 0), point(half, height, 0), point(half, height, depth), point(-half, height, depth)], 0);
     for (const end of [-half, half]) quad([point(end, 0, 0), point(end, 0, depth), point(end, height, depth), point(end, height, 0)], 0);
+    // The underside is seen from below on the raised billboard.
+    quad([point(-half, 0, depth), point(half, 0, depth), point(half, 0, 0), point(-half, 0, 0)], 0);
   }
+  for (const module of adBoardModules(field)) housedBoard(module, AD_BOARD, 0, 1);
+  if (billboard) housedBoard(billboard, { base: billboard.base, height: billboard.height, depth: 0.22, tilt: 0 }, 2, 0);
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
@@ -77,8 +81,8 @@ function buildBoards(field: StadiumField, bands: readonly BandModule[]) {
 function createBoardMaterial(atlas: ReturnType<typeof createAdAtlas>) {
   const uniforms = {
     adAtlas: { value: atlas.texture }, adRows: { value: atlas.rows },
-    // x: pitch-side boards, y: upper-tier ribbon.
-    adCurrent: { value: new Vector2() }, adNext: { value: new Vector2() }, adProgress: { value: new Vector2(1, 1) },
+    // x: pitch-side boards, y: upper-tier ribbon, z: plaza billboard (AD_SLOTS order).
+    adCurrent: { value: new Vector3() }, adNext: { value: new Vector3() }, adProgress: { value: new Vector3(1, 1, 1) },
     adPeople: { value: Array.from({ length: MAX_PEOPLE }, () => new Vector2(1e5, 1e5)) }, adPeopleCount: { value: 0 },
   };
   const material = new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide });
@@ -92,7 +96,7 @@ varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying floa
 vAdUv = adUv; vAdFace = adFace; vAdLength = adLength; vAdPass = adPass; vAdSlot = adSlot; vAdWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D adAtlas; uniform float adRows; uniform vec2 adCurrent, adNext, adProgress;
+uniform sampler2D adAtlas; uniform float adRows; uniform vec3 adCurrent, adNext, adProgress;
 uniform vec2 adPeople[${MAX_PEOPLE}]; uniform int adPeopleCount;
 varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying float vAdPass; varying float vAdSlot; varying vec3 vAdWorld;
 float adBayer(vec2 pixel) {
@@ -115,10 +119,10 @@ for (int i = 0; i < ${MAX_PEOPLE}; i++) {
       // Both rows and the dot grid are sampled outside any branch, so mipmap derivatives stay valid.
       .replace('#include <color_fragment>', `#include <color_fragment>
 // The current advert slides down as the next one drops in from above; each surface has its own rows.
-float upper = step(0.5, vAdSlot);
-float shifted = vAdUv.y + mix(adProgress.x, adProgress.y, upper);
-vec3 current = adTile(mix(adCurrent.x, adCurrent.y, upper), vec2(vAdUv.x, min(shifted, 1.0)));
-vec3 next = adTile(mix(adNext.x, adNext.y, upper), vec2(vAdUv.x, max(shifted - 1.0, 0.0)));
+vec3 surface = vec3(step(vAdSlot, 0.5), step(0.5, vAdSlot) * step(vAdSlot, 1.5), step(1.5, vAdSlot));
+float shifted = vAdUv.y + dot(adProgress, surface);
+vec3 current = adTile(dot(adCurrent, surface), vec2(vAdUv.x, min(shifted, 1.0)));
+vec3 next = adTile(dot(adNext, surface), vec2(vAdUv.x, max(shifted - 1.0, 0.0)));
 vec3 led = mix(current, next, step(1.0, shifted));
 // A fine LED dot grid that fades out with distance, before it can shimmer.
 float columns = vAdUv.x * vAdLength * 36.0;
@@ -149,7 +153,8 @@ export default function AdBoards({ stadium, field, match, video, players, selfId
     return creative ? rowOf.get(creative) ?? null : null;
   }, [stadium.id]);
   const bands = useMemo(() => upperBandModules(getUpperTierFascia(stadium)), [stadium]);
-  const geometry = useMemo(() => buildBoards(field, bands), [field, bands]);
+  const billboard = useMemo(() => stadium.layout.cityDistrict ? plazaBillboard(stadium.layout.cityDistrict) : null, [stadium]);
+  const geometry = useMemo(() => buildBoards(field, bands, billboard), [field, bands, billboard]);
   const atlas = useMemo(() => createAdAtlas(match), [match]);
   const board = useMemo(() => createBoardMaterial(atlas), [atlas]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -176,5 +181,5 @@ export default function AdBoards({ stadium, field, match, video, players, selfId
     uniforms.adPeopleCount.value = count;
   });
   return <mesh name="pitch-ad-boards" geometry={geometry} material={board.material} raycast={() => undefined}
-    userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true, upperBandPanels: bands.length }}/>;
+    userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true, upperBandPanels: bands.length, plazaBillboard: billboard?.buildingId ?? null }}/>;
 }
