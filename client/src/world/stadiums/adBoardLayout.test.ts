@@ -3,7 +3,7 @@ import { getStadium } from '../../../../shared/stadiums';
 import { createStadiumCrew } from '../../../../shared/stadiumCrew';
 import { isWalkable, moveWithinWorld } from '../../../../shared/movement';
 import { terraceLocal } from '../../../../shared/terraces';
-import { AD_BOARD, adBoardModules, UPPER_BAND, upperBandModules } from './adBoardLayout';
+import { AD_BOARD, adBoardModules, PLAZA_BILLBOARD, plazaBillboard, UPPER_BAND, upperBandModules } from './adBoardLayout';
 import { AD_CREATIVES } from './adCreatives';
 import { FASCIA, getUpperTierFascia } from './decorativeStands';
 
@@ -90,4 +90,42 @@ it('rotates the Coupang Play creatives with the others', () => {
   expect(ids).toContain('coupang-play');
   expect(ids).toContain('coupang-play-watch');
   expect(new Set(ids).size).toBe(ids.length);
+});
+
+describe.each(['anfield', 'tottenham', 'old-trafford', 'emirates'])('%s plaza billboard', id => {
+  const { layout } = getStadium(id);
+  const district = layout.cityDistrict!;
+  const billboard = plazaBillboard(district)!;
+  const building = district.buildings.find(b => b.id === billboard.buildingId)!;
+  const square = district.square;
+
+  it('hangs on the square-facing wall of the first building right of the gate, above its sign and below its roof', () => {
+    expect(billboard).not.toBeNull();
+    expect(building.x).toBeGreaterThan(square.x);
+    expect(billboard.x + PLAZA_BILLBOARD.depth).toBeCloseTo(building.x - building.width / 2, 6);
+    expect(Math.abs(billboard.z - building.z) + billboard.length / 2).toBeLessThan(building.depth / 2);
+    // Shop signs run 3.8 ± 0.54 m; the panel clears them and the roof.
+    expect(billboard.base).toBeGreaterThan(4.34 + 1);
+    expect(billboard.base + billboard.height).toBeLessThan(building.height);
+    // Faces -x, toward the middle of the square and the gate.
+    expect(Math.sin(billboard.yaw)).toBeCloseTo(-1, 6);
+    expect(billboard.x).toBeGreaterThan(square.x);
+  });
+
+  it('is seen across the square: no building stands between it and the square centre or the gate', () => {
+    const others = district.buildings.filter(b => b.id !== building.id);
+    for (const from of [{ x: square.x, z: square.z }, { x: 2.45, z: 26 }]) {
+      for (let t = 0.02; t < 1; t += 0.02) {
+        const x = from.x + (billboard.x - from.x) * t, z = from.z + (billboard.z - from.z) * t;
+        for (const b of others) {
+          const inside = Math.abs(x - b.x) < b.width / 2 && Math.abs(z - b.z) < b.depth / 2;
+          expect(inside, `${b.id} at ${t.toFixed(2)}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('adds nothing to walking: the wall in front of the billboard is still walkable up to the building', () => {
+    expect(isWalkable(billboard.x - 0.6, billboard.z, layout)).toBe(true);
+  });
 });
