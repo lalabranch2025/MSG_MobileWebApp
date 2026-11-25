@@ -71,13 +71,23 @@ export function nearPubDoor(district: CityDistrict, x: number, z: number) {
   return Math.hypot(x - district.pubDoor.door.x, z - district.pubDoor.door.z) <= PUB_DOOR_REACH;
 }
 
+export type CityDistrictArea = keyof CityDistrict['labels'];
+
+/** Stable area id for analytics; the on-screen label comes from the same split. */
+export function cityDistrictArea(district: CityDistrict, x: number, z: number): CityDistrictArea | undefined {
+  if (!insideCityDistrict(district, x, z)) return undefined;
+  const { square } = district;
+  if (z < square.z - square.depth / 2) return 'approach';
+  if (z >= square.z + square.depth / 2 - 6) return 'waterfront';
+  if (x < -14) return 'left';
+  if (x > 14) return 'right';
+  return 'square';
+}
+
+// On screen the pub door is named first; analytics keeps the area it stands in (the right side).
 export function cityDistrictLocation(district: CityDistrict, x: number, z: number): string | undefined {
   if (!insideCityDistrict(district, x, z)) return undefined;
   if (nearPubDoor(district, x, z)) return PUB_DOOR_LABEL;
-  const { square, labels } = district;
-  if (z < square.z - square.depth / 2) return labels.approach;
-  if (z >= square.z + square.depth / 2 - 6) return labels.waterfront;
-  if (x < -14) return labels.left;
-  if (x > 14) return labels.right;
-  return labels.square;
+  const area = cityDistrictArea(district, x, z);
+  return area && district.labels[area];
 }
