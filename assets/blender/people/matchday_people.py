@@ -18,6 +18,9 @@ Colours:
   vertex colour) and store the slot's shade (crowdShade) in the vertex colour's grey, so
   each fan's twelve colours still come from the palette attributes.
 
+Style: heads are HEAD (1.45) times a realistic head with two ink eyes and no nose, about
+four heads tall, to sit beside the big-headed bear avatars.
+
 Budgets (checked by client/src/world/atmosphere/peopleModel.test.ts): a nearby fan with
 its worst attachment set <= 600 triangles, a distant fan <= 40 at rest, a crew member
 <= 1,500.
@@ -38,6 +41,15 @@ sv.reset()
 SLOT = dict(shirt=0, accent=1, sleeve=2, trousers=3, shoes=4, skin=5, hair=6, club=7,
             hat=8, hatAccent=9, scarf=10, scarfAccent=11)
 FIXED = -1
+# Heads are 1.45x a realistic head (about four heads tall), closer to the big-headed bear
+# avatars and to casual metaverse NPCs. Everything in the head frame (skull, hair, eyes,
+# hats, headsets) scales about the neck joint together, so hats still fit; the neck does not.
+HEAD = 1.45
+INK = "#2a2522"
+
+
+def head_space(offset=0.0):
+    return lambda p: (p[0] * HEAD, offset + p[1] * HEAD, p[2] * HEAD)
 
 
 def linear(hex_value):
@@ -178,16 +190,19 @@ def body_head(part, skin, hair, offset=0.0, slots=None, hair_shape="short"):
     lift = move(0, offset, 0)
     part.loft([(-0.03, 0.058, 0.052, 0, 0.005), (0.07, 0.055, 0.05, 0, 0.008)], skin, s.get("skin", FIXED), n=6,
               bottom=False, top=False, transform=lift)
-    # Skull: chin, cheeks and crown inside the old 0.27 x 0.29 x 0.25 head box (y 0.045-0.335).
+    big = head_space(offset)
+    # Skull: chin, cheeks and crown, drawn in the old 0.27 x 0.29 x 0.25 head box and scaled by HEAD.
     part.loft([(0.045, 0.088, 0.084, 0, 0.026), (0.155, 0.13, 0.122, 0, 0.014), (0.27, 0.133, 0.124, 0, 0.002),
                (0.335, 0.1, 0.095, 0, -0.005)], skin, s.get("skin", FIXED), power=2.3, top=hair_shape == "none",
-              transform=lift)
-    part.loft([(0.14, 0.019, 0.016, 0, 0.135), (0.19, 0.015, 0.004, 0, 0.131)], skin, s.get("skin", FIXED), n=4,
-              top=False, shade=0.93, transform=lift)
+              transform=big)
+    # Face: two dark eyes and nothing else, like the bear's ink eyes.
+    for side in (-1, 1):
+        part.loft([(0.178, 0.013, 0.008, side * 0.046, 0.127), (0.216, 0.013, 0.008, side * 0.046, 0.124)],
+                  INK, FIXED, n=4, bottom=False, top=False, smooth=False, transform=big)
     if hair_shape == "short":
         # Hair cap over the crown and down the back of the head; hats sit above 0.31 m.
         part.loft([(0.16, 0.137, 0.098, 0, -0.047), (0.28, 0.142, 0.133, 0, -0.01), (0.345, 0.122, 0.114, 0, -0.012),
-                   (0.376, 0.07, 0.066, 0, -0.012)], hair, s.get("hair", FIXED), bottom=False, transform=lift)
+                   (0.376, 0.07, 0.066, 0, -0.012)], hair, s.get("hair", FIXED), bottom=False, transform=big)
 
 
 def body_arm(part, sleeve, skin, slots=None):
@@ -239,7 +254,7 @@ p.box((0, 0.25, 0.186), (0.08, 0.44, 0.012), None, SLOT["accent"], bottom=False,
 emit(p)
 
 p = Part("crowd_hood", True)
-p.loft([(0.42, 0.13, 0.055, 0, -0.14), (0.59, 0.142, 0.072, 0, -0.158), (0.65, 0.09, 0.048, 0, -0.152)],
+p.loft([(0.42, 0.13, 0.055, 0, -0.165), (0.59, 0.142, 0.072, 0, -0.19), (0.65, 0.09, 0.048, 0, -0.185)],
        None, SLOT["shirt"], shade=0.9)
 emit(p)
 
@@ -263,22 +278,22 @@ p.box((0.09, 0.24, 0.156), (0.093, 0.05, 0.01), None, SLOT["scarfAccent"], top=F
 emit(p)
 
 p = Part("crowd_beanie", True)
-p.loft([(0.315, 0.152, 0.142), (0.42, 0.138, 0.128), (0.448, 0.088, 0.082)], None, SLOT["hat"], bottom=False)
-p.loft([(0.305, 0.158, 0.148), (0.355, 0.157, 0.147)], None, SLOT["hatAccent"], bottom=False, top=False)
+p.loft([(0.315, 0.152, 0.142), (0.42, 0.138, 0.128), (0.448, 0.088, 0.082)], None, SLOT["hat"], bottom=False, transform=head_space())
+p.loft([(0.305, 0.158, 0.148), (0.355, 0.157, 0.147)], None, SLOT["hatAccent"], bottom=False, top=False, transform=head_space())
 emit(p)
 
 p = Part("crowd_cap", True)
-p.loft([(0.33, 0.148, 0.138), (0.4, 0.112, 0.104)], None, SLOT["hat"], bottom=False)
-p.box((0, 0.339, 0.17), (0.22, 0.022, 0.12), None, SLOT["hat"], shade=0.8)
+p.loft([(0.33, 0.148, 0.138), (0.4, 0.112, 0.104)], None, SLOT["hat"], bottom=False, transform=head_space())
+p.box((0, 0.339, 0.17), (0.22, 0.022, 0.12), None, SLOT["hat"], shade=0.8, transform=head_space())
 emit(p)
 
 p = Part("crowd_flatCap", True)
-p.loft([(0.33, 0.152, 0.158, 0, 0.02), (0.39, 0.128, 0.128, 0, 0.005)], None, SLOT["hat"], bottom=False)
+p.loft([(0.33, 0.152, 0.158, 0, 0.02), (0.39, 0.128, 0.128, 0, 0.005)], None, SLOT["hat"], bottom=False, transform=head_space())
 emit(p)
 
 p = Part("crowd_bucket", True)
-p.loft([(0.33, 0.172, 0.167), (0.42, 0.138, 0.134)], None, SLOT["hat"], bottom=False)
-p.loft([(0.33, 0.175, 0.17), (0.358, 0.172, 0.168)], None, SLOT["hatAccent"], bottom=False, top=False)
+p.loft([(0.33, 0.172, 0.167), (0.42, 0.138, 0.134)], None, SLOT["hat"], bottom=False, transform=head_space())
+p.loft([(0.33, 0.175, 0.17), (0.358, 0.172, 0.168)], None, SLOT["hatAccent"], bottom=False, top=False, transform=head_space())
 emit(p)
 
 p = Part("crowd_phone", True)
@@ -286,8 +301,7 @@ p.box((0, -0.5, 0.07), (0.075, 0.15, 0.02), "#17191d")
 emit(p)
 
 p = Part("crowd_cup", True)
-p.loft([(-0.535, 0.036, 0.036, 0, 0.08), (-0.41, 0.043, 0.043, 0, 0.08)], "#f2efe6", FIXED, n=4, top=False)
-p.loft([(-0.41, 0.045, 0.045, 0, 0.08), (-0.395, 0.043, 0.043, 0, 0.08)], None, SLOT["club"], n=4, bottom=False)
+p.loft([(-0.535, 0.036, 0.036, 0, 0.08), (-0.395, 0.044, 0.044, 0, 0.08)], "#f2efe6", FIXED, n=4, top=False)
 emit(p)
 
 p = Part("crowd_heldScarf", True)
@@ -307,10 +321,11 @@ def far_fan(part):
     # Lap and shins as one block, front edge leaning out to the feet.
     part.loft([(0.055, 0.17, 0.15, 0, 0.255), (0.525, 0.18, 0.215, 0, 0.17)], None, SLOT["trousers"], n=4,
               bottom=False, smooth=False)
-    # Torso with sloped shoulders and the head, both inside the old boxes.
+    # Torso with sloped shoulders.
     part.loft([(0.5, 0.2, 0.115), (0.91, 0.215, 0.125), (0.995, 0.14, 0.1)], None, SLOT["shirt"], n=4,
               bottom=False, smooth=False)
-    part.loft([(1.035, 0.128, 0.118, 0, 0.015), (1.325, 0.11, 0.104, 0, 0.005)], None, SLOT["skin"], n=4,
+    # Wider than the code head, like the big near heads; the top stays under the far hat (1.32 m).
+    part.loft([(1.0, 0.165, 0.145, 0, 0.015), (1.33, 0.15, 0.132, 0, 0.005)], None, SLOT["skin"], n=4,
               bottom=False, smooth=False)
 
 
@@ -343,8 +358,7 @@ def crew_torso(name, jacket, collar, extras, hair=True):
     return part
 
 
-def head(y):
-    return NECK + y
+crew_head = head_space(NECK)
 
 
 def steward(part):
@@ -361,17 +375,17 @@ def photographer(part):
     part.loft([(0.04, 0.186, 0.12), (0.25, 0.212, 0.132), (0.42, 0.208, 0.13)], "#e5822e", bottom=False, top=False,
               power=2.8)
     part.box((0, 0.29, 0.137), (0.15, 0.11, 0.01), "#f3eee3", top=False, bottom=False)
-    part.loft([(head(0.3), 0.148, 0.138), (head(0.39), 0.11, 0.104)], "#1c2026", bottom=False)
-    part.loft([(head(0.3), 0.11, 0.065, 0, 0.17), (head(0.32), 0.106, 0.06, 0, 0.17)], "#1c2026", power=3.0,
-              smooth=False)
+    part.loft([(0.3, 0.148, 0.138), (0.39, 0.11, 0.104)], "#1c2026", bottom=False, transform=crew_head)
+    part.loft([(0.3, 0.11, 0.065, 0, 0.17), (0.32, 0.106, 0.06, 0, 0.17)], "#1c2026", power=3.0,
+              smooth=False, transform=crew_head)
 
 
 def camera_op(part):
     # Headset band over the crown and two ear cups.
-    part.box((0, head(0.37), 0), (0.31, 0.03, 0.06), "#15181c", bottom=False)
+    part.box((0, 0.37, 0), (0.31, 0.03, 0.06), "#15181c", bottom=False, transform=crew_head)
     for side in (-1, 1):
-        part.loft([(head(0.155), 0.022, 0.05, side * 0.142, 0), (head(0.255), 0.022, 0.05, side * 0.142, 0)],
-                  "#15181c", n=6, power=2.0)
+        part.loft([(0.155, 0.022, 0.05, side * 0.142, 0), (0.255, 0.022, 0.05, side * 0.142, 0)],
+                  "#15181c", n=6, power=2.0, transform=crew_head)
 
 
 def ballkid(part):
@@ -384,10 +398,10 @@ def ballkid(part):
 
 def vendor(part):
     part.loft([(-0.03, 0.19, 0.01, 0, 0.118), (0.39, 0.175, 0.01, 0, 0.132)], "#b6463b", n=4, smooth=False)
-    part.loft([(head(0.305), 0.142, 0.13), (head(0.405), 0.135, 0.122)], "#f4f1e8", n=8, power=3.0, bottom=False,
-              smooth=False)
-    part.loft([(head(0.31), 0.145, 0.133), (head(0.34), 0.144, 0.132)], "#b6463b", n=8, power=3.0, bottom=False,
-              top=False, smooth=False)
+    part.loft([(0.305, 0.142, 0.13), (0.405, 0.135, 0.122)], "#f4f1e8", n=8, power=3.0, bottom=False,
+              smooth=False, transform=crew_head)
+    part.loft([(0.31, 0.145, 0.133), (0.34, 0.144, 0.132)], "#b6463b", n=8, power=3.0, bottom=False,
+              top=False, smooth=False, transform=crew_head)
 
 
 CREW = {

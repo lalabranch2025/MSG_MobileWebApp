@@ -9,6 +9,8 @@ import { loadModelGeometries } from '../modelGeometry';
  * Before the file arrives, or if it fails, callers keep their code-built geometry.
  */
 export const PEOPLE_MODEL = '/models/people/matchday.glb';
+/** Head-frame parts are this many times the code head (HEAD in matchday_people.py), about four heads tall like the bear avatars' big heads. */
+export const PEOPLE_HEAD_SCALE = 1.45;
 const CREW_ROLES = ['steward', 'photographer', 'camera', 'ballkid', 'vendor'] as const;
 export const PEOPLE_MESHES = [
   ...CREW_ROLES.flatMap(role => [`crew_torso_${role}`, `crew_arm_${role}`]),

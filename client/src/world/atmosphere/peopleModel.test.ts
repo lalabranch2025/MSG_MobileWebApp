@@ -10,9 +10,9 @@ import { CREW_ROLES } from '../../../../shared/stadiumCrew';
 import { getDecorativeCrowdPoints } from '../stadiums/decorativeStands';
 import { createCrewArm, createCrewProp, createCrewShin, createCrewThigh, createCrewTorso, ROLE_PROP } from './crewGeometry';
 import { crowdTeams, dressFan, SLOT } from './crowdOutfits';
-import { createRigPartGeometry, PAIRED, RIG_PART_KEYS, rigPartsFor } from './crowdRigParts';
+import { createRigPartGeometry, PAIRED, RIG_PART_KEYS, RIG_PARTS, rigPartsFor } from './crowdRigParts';
 import { createFanGeometry } from './npcGeometry';
-import { PEOPLE_MESHES, prepareCrowdAttributes, type PeopleMesh } from './peopleModel';
+import { PEOPLE_HEAD_SCALE, PEOPLE_MESHES, prepareCrowdAttributes, type PeopleMesh } from './peopleModel';
 import type { CrowdSlot } from './npcVisibility';
 
 // The committed file is what players download: check its parts against the code models they replace.
@@ -44,17 +44,22 @@ async function readPeople() {
 const triangles = (geometry: BufferGeometry) => (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
 const box = (geometry: BufferGeometry) => new Box3().setFromBufferAttribute(geometry.getAttribute('position') as BufferAttribute);
 
-/**
- * Each side of the Blender part stays within `tolerance` metres of the code part it replaces.
- * `below` allows a part to reach further down: the torso's hips, the head's neck and the thigh's knee cap
- * hang under their joints so bending never opens a gap.
- */
-function expectSameFrame(name: string, model: BufferGeometry, code: BufferGeometry, tolerance = 0.06, below = 0) {
+interface FrameSlack {
+  /** Allowed difference on every side, in metres. */
+  tolerance?: number;
+  /** Extra room below: the torso's hips, the head's neck and the thigh's knee cap hang under their joints. */
+  below?: number;
+  /** Extra room outwards on every other side: the crew torso carries the bigger head. */
+  grow?: number;
+}
+
+/** Each side of the Blender part stays within the slack of the code part it replaces. */
+function expectSameFrame(name: string, model: BufferGeometry, code: BufferGeometry, { tolerance = 0.06, below = 0, grow = 0 }: FrameSlack = {}) {
   const a = box(model), b = box(code);
   for (const axis of ['x', 'y', 'z'] as const) {
-    const slack = axis === 'y' && a.min.y < b.min.y ? tolerance + below : tolerance;
-    expect(Math.abs(a.min[axis] - b.min[axis]), `${name} min ${axis}`).toBeLessThanOrEqual(slack);
-    expect(Math.abs(a.max[axis] - b.max[axis]), `${name} max ${axis}`).toBeLessThanOrEqual(tolerance);
+    const lower = b.min[axis] - a.min[axis], upper = a.max[axis] - b.max[axis];
+    expect(Math.abs(lower) <= tolerance || (lower > 0 && lower <= tolerance + (axis === 'y' ? below : grow)), `${name} min ${axis} (${lower.toFixed(3)})`).toBe(true);
+    expect(Math.abs(upper) <= tolerance || (upper > 0 && upper <= tolerance + grow), `${name} max ${axis} (${upper.toFixed(3)})`).toBe(true);
   }
 }
 
@@ -67,15 +72,19 @@ describe('Blender matchday people', () => {
   it('keeps every crew and nearby-fan part in the joint frame of its code model', async () => {
     const meshes = await readPeople();
     for (const role of CREW_ROLES) {
-      expectSameFrame(`torso ${role}`, meshes[`crew_torso_${role}`], createCrewTorso(role), 0.06, 0.07);
+      expectSameFrame(`torso ${role}`, meshes[`crew_torso_${role}`], createCrewTorso(role), { below: 0.07, grow: 0.17 });
       expectSameFrame(`arm ${role}`, meshes[`crew_arm_${role}`], createCrewArm(role));
     }
-    expectSameFrame('crew thigh', meshes.crew_thigh, createCrewThigh(), 0.06, 0.02);
+    expectSameFrame('crew thigh', meshes.crew_thigh, createCrewThigh(), { below: 0.02 });
     expectSameFrame('crew shin', meshes.crew_shin, createCrewShin());
     for (const prop of ['camera', 'tripod', 'ball', 'tray'] as const) expectSameFrame(prop, meshes[`crew_prop_${prop}`], createCrewProp(prop));
     for (const key of RIG_PART_KEYS) {
+      // Head-frame parts are drawn PEOPLE_HEAD_SCALE times the code head about the neck joint.
+      const code = createRigPartGeometry(key);
+      if (RIG_PARTS[key].frame === 'head') code.scale(PEOPLE_HEAD_SCALE, PEOPLE_HEAD_SCALE, PEOPLE_HEAD_SCALE);
       // The code torso's chest band stands 5 cm proud; the Blender trim follows the chest.
-      expectSameFrame(key, meshes[`crowd_${key}`], createRigPartGeometry(key), key === 'torso' ? 0.065 : 0.06, key === 'torso' ? 0.07 : key === 'head' ? 0.02 : 0);
+      expectSameFrame(key, meshes[`crowd_${key}`], code, key === 'torso' ? { tolerance: 0.065, below: 0.07 }
+        : key === 'head' ? { below: 0.1 } : {});
     }
     expectSameFrame('far rest', meshes.fan_far_rest, createFanGeometry(true, '#b33241', false, true));
     expectSameFrame('far scarf', meshes.fan_far_cheer_scarf, createFanGeometry(true, '#b33241', true, true, 'scarf'));
@@ -95,7 +104,8 @@ describe('Blender matchday people', () => {
       for (let i = 0; i < shade.count; i++) expect(shade.getX(i)).toBeGreaterThan(0.5);
     }
     expect([...slots('crowd_torso')].sort()).toEqual([SLOT.shirt, SLOT.accent, SLOT.trousers].sort());
-    expect([...slots('crowd_head')].sort()).toEqual([SLOT.skin, SLOT.hair].sort());
+    // Eyes keep their fixed ink colour (-1).
+    expect([...slots('crowd_head')].sort()).toEqual([-1, SLOT.skin, SLOT.hair].sort());
     expect([...slots('crowd_arm')].sort()).toEqual([SLOT.sleeve, SLOT.skin].sort());
     expect([...slots('crowd_shin')].sort()).toEqual([SLOT.trousers, SLOT.shoes].sort());
     expect([...slots('fan_far_rest')].sort()).toEqual([SLOT.shirt, SLOT.trousers, SLOT.skin].sort());
