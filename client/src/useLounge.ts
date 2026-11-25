@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
-import { getStadium } from '../../shared/stadiums'
+import { setAnalyticsContext, track } from './analytics'
+import { ZoneTracker, zoneAt, type ZoneChange } from '../../shared/analytics'
+import { getStadium, type StadiumLayout } from '../../shared/stadiums'
 import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
 import type {
   BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, WatchRoom,
@@ -33,6 +35,13 @@ function restoreTab(): JoinRequest | null {
   } catch { return null }
 }
 
+function trackZones(changes: ZoneChange[]) {
+  for (const change of changes) {
+    if (change.type === 'enter') track('zone_enter', { zone: change.zone })
+    else track('zone_exit', { zone: change.zone, dwell_ms: change.dwellMs })
+  }
+}
+
 function persistIntent(intent: JoinRequest | null) {
   try {
     if (intent) sessionStorage.setItem(sessionKey, JSON.stringify(intent))
@@ -62,6 +71,22 @@ export function useLounge() {
   const [error, setError] = useState('')
   const [correction, setCorrection] = useState<(Pose & { sequence: number }) | null>(null)
   const voice = useProximityVoice(socket, selfId, players, room?.id ?? null, getStadium(room?.stadiumId).layout)
+  // One analytics visit lasts from the first joined to leaving, so a socket
+  // reconnect that resumes the same avatar is not counted as a second visit.
+  const zones = useRef(new ZoneTracker())
+  const visitLayout = useRef<StadiumLayout | null>(null)
+  const visitStart = useRef<number | null>(null)
+  const placeAt = (x: number, z: number) => {
+    if (visitLayout.current) trackZones(zones.current.update(zoneAt(visitLayout.current, x, z), performance.now()))
+  }
+  const endVisit = () => {
+    if (visitStart.current === null) return
+    trackZones(zones.current.flush(performance.now()))
+    track('room_leave', { session_ms: Math.round(performance.now() - visitStart.current) })
+    visitStart.current = null
+    visitLayout.current = null
+    setAnalyticsContext({})
+  }
 
   useEffect(() => {
     wanted.current = restoreTab()
@@ -151,6 +176,14 @@ export function useLounge() {
     connection.on('joined', (player, key, joinedRoom, serverTime) => {
       if (!wanted.current) return
       if (lastClockSample === -Infinity) clockOffset.current = serverTime - performance.now()
+      visitLayout.current = getStadium(joinedRoom.stadiumId).layout
+      if (visitStart.current === null) {
+        visitStart.current = performance.now()
+        setAnalyticsContext({ stadium_id: joinedRoom.stadiumId })
+        track('room_join', { invited: wanted.current.roomId !== undefined, returning: wanted.current.resumeKey !== undefined,
+          visibility: joinedRoom.visibility, mood: joinedRoom.mood })
+      }
+      placeAt(player.x, player.z)
       wanted.current = { nickname: player.nickname, resumeKey: key, roomId: joinedRoom.id }
       persistIntent(wanted.current)
       setRoomUrl(joinedRoom.id)
@@ -170,11 +203,13 @@ export function useLounge() {
     })
     connection.on('corrected', pose => {
       setCorrection(previous => ({ ...pose, sequence: (previous?.sequence ?? 0) + 1 }))
+      placeAt(pose.x, pose.z)
     })
     connection.on('message', message => {
       if (wanted.current) setMessages(items => [...items.slice(-99), message])
     })
     connection.on('roomExpired', () => {
+      endVisit()
       ball.current = null
       wanted.current = null
       persistIntent(null)
@@ -202,10 +237,13 @@ export function useLounge() {
       }
     })
     document.addEventListener('visibilitychange', visible)
+    // Closing the tab ends the visit; a tag can still send the final dwell during unload.
+    window.addEventListener('pagehide', endVisit)
     const interval = window.setInterval(syncClock, 15_000)
     connection.connect()
     return () => {
       document.removeEventListener('visibilitychange', visible)
+      window.removeEventListener('pagehide', endVisit)
       window.clearInterval(interval)
       connection.io.off('reconnect_attempt')
       connection.removeAllListeners()
@@ -228,6 +266,7 @@ export function useLounge() {
   function leave() {
     ball.current = null
     voice.stop()
+    endVisit()
     wanted.current = null
     persistIntent(null)
     setRoomUrl()
@@ -248,23 +287,29 @@ export function useLounge() {
 
   // World limits updates to 10 Hz. Deliver the final pose even when the avatar stops.
   const move = useCallback((pose: MoveRequest) => {
-    if (socket.current?.connected && wanted.current) socket.current.emit('move', pose)
+    if (socket.current?.connected && wanted.current) {
+      socket.current.emit('move', pose)
+      placeAt(pose.x, pose.z)
+    }
   }, [])
 
+  // Browser events record what the fan tried; the server log records what it accepted.
   const jump = useCallback(() => {
-    if (socket.current?.connected && selfId) socket.current.emit('jump')
+    if (socket.current?.connected && selfId) { socket.current.emit('jump'); track('jump') }
   }, [selfId])
 
   const sit = useCallback((seatId: string) => {
     if (socket.current?.connected && selfId) {
       setError('')
       socket.current.emit('sit', seatId)
+      track('seat_sit')
     }
   }, [selfId])
   const stand = useCallback(() => {
     if (socket.current?.connected && selfId) {
       setError('')
       socket.current.emit('stand')
+      track('seat_stand')
     }
   }, [selfId])
 
@@ -272,23 +317,38 @@ export function useLounge() {
     if (socket.current?.connected && selfId) {
       setError('')
       socket.current.emit('chat', text)
+      track('chat_send')
     }
   }
   function emote(kind: Emote) {
     if (socket.current?.connected && selfId) {
       setError('')
       socket.current.emit('emote', kind)
+      track('emote', { emote: kind })
     }
   }
   function selectStadium(id: string) {
-    if (!room && !joining && !invitedRoom()) setSelectedStadiumId(id)
+    if (!room && !joining && !invitedRoom() && id !== selectedStadiumId) {
+      setSelectedStadiumId(id)
+      track('stadium_select', { stadium_id: id })
+    }
   }
-  function equip(equipment: Equipment | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('equip', equipment) } }
-  function setTeam(clubId: string | null) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('team', clubId) } }
-  function snackTake(snack: Snack) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack) } }
-  function snackGive(target: string) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target) } }
-  function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual') } }
-  function setPhase(phase: MatchdayPhase) { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase) } }
+  function equip(equipment: Equipment | null) {
+    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('equip', equipment); track('equip', { item: equipment ?? 'none' }) }
+  }
+  function setTeam(clubId: string | null) {
+    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('team', clubId); track('team_select', { club_id: clubId ?? 'none' }) }
+  }
+  function snackTake(snack: Snack) {
+    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack); track('snack_take', { snack }) }
+  }
+  function snackGive(target: string) {
+    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target); track('snack_give') }
+  }
+  function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual'); track('ritual') } }
+  function setPhase(phase: MatchdayPhase) {
+    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase); track('phase_change', { phase }) }
+  }
   return { status, room, stadium, selectStadium, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
     correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, snackTake, snackGive, ritual, setPhase }
 }

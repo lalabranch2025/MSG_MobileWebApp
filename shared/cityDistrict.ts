@@ -55,12 +55,20 @@ export function insideCityDistrict(district: CityDistrict, x: number, z: number)
     Math.abs(x - area.x) <= area.width / 2 && Math.abs(z - area.z) <= area.depth / 2);
 }
 
-export function cityDistrictLocation(district: CityDistrict, x: number, z: number): string | undefined {
+export type CityDistrictArea = keyof CityDistrict['labels'];
+
+/** Stable area id for analytics; the on-screen label comes from the same split. */
+export function cityDistrictArea(district: CityDistrict, x: number, z: number): CityDistrictArea | undefined {
   if (!insideCityDistrict(district, x, z)) return undefined;
-  const { square, labels } = district;
-  if (z < square.z - square.depth / 2) return labels.approach;
-  if (z >= square.z + square.depth / 2 - 6) return labels.waterfront;
-  if (x < -14) return labels.left;
-  if (x > 14) return labels.right;
-  return labels.square;
+  const { square } = district;
+  if (z < square.z - square.depth / 2) return 'approach';
+  if (z >= square.z + square.depth / 2 - 6) return 'waterfront';
+  if (x < -14) return 'left';
+  if (x > 14) return 'right';
+  return 'square';
+}
+
+export function cityDistrictLocation(district: CityDistrict, x: number, z: number): string | undefined {
+  const area = cityDistrictArea(district, x, z);
+  return area && district.labels[area];
 }
