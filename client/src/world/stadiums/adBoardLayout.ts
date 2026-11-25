@@ -71,24 +71,3 @@ export function upperBandModules(fascia: readonly FasciaSpan[]): BandModule[] {
     });
   });
 }
-
-export const AD_SLOT_MS = 10_000, AD_ROLL_MS = 600, GOAL_HOLD_SECONDS = 8;
-
-/**
- * Which atlas rows the boards show. Creatives rotate on the shared server clock, so every
- * visitor sees the same advert at the same moment; the new one drops in from above. For a
- * few seconds after the demo goal (on the room's video clock) every board shows the goal row.
- */
-export function adFrame(nowMs: number, matchSeconds: number | null, match: { goalAt: number; duration: number },
-  creatives: number) {
-  const goalRow = creatives;
-  if (matchSeconds !== null) {
-    const clock = ((matchSeconds % match.duration) + match.duration) % match.duration;
-    if (clock >= match.goalAt && clock < match.goalAt + GOAL_HOLD_SECONDS) {
-      return { current: goalRow, next: goalRow, progress: 1, goal: true };
-    }
-  }
-  const slot = Math.floor(nowMs / AD_SLOT_MS), into = nowMs - slot * AD_SLOT_MS;
-  const wrap = (value: number) => ((value % creatives) + creatives) % creatives;
-  return { current: wrap(slot - 1), next: wrap(slot), progress: Math.min(1, into / AD_ROLL_MS), goal: false };
-}

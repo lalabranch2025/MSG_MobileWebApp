@@ -266,7 +266,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
             touchSensitivity={touch.sensitivity} boardLookRequest={boardLookRequest} previewSeat={!chat && !more && !voiceSettingsOpen && !guideOpen ? nearbySeat : undefined}
             locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}
-            atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} ritualAt={lounge.room?.ritualAt}
+            atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} phaseChangedAt={lounge.room?.phaseChangedAt} ritualAt={lounge.room?.ritualAt}
             onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture} tableOrders={lounge.tableOrders ?? undefined} pubState={lounge.pubState} roomStartedAt={lounge.room?.startedAt}/>}
         </Suspense>
       </div>
