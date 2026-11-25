@@ -1,3 +1,5 @@
+import { TEAM_KITS } from './teamKits.js';
+
 /** Shared demo choices. These values do not represent paid account entitlements. */
 export const ROOM_VISIBILITIES = ['private', 'public'] as const;
 export type RoomVisibility = (typeof ROOM_VISIBILITIES)[number];
@@ -49,4 +51,20 @@ const RED_KIT: FanKit = { prop: '#c8323e', trim: '#fff4cf', shirt: '#b33241' };
 const TOTTENHAM_KIT: FanKit = { prop: '#1f2f63', trim: '#f3f5f7', shirt: '#e6eaee' };
 export function fanKitForStadium(stadiumId: string): FanKit {
   return stadiumId === 'tottenham' ? TOTTENHAM_KIT : RED_KIT;
+}
+
+const CLUB_PROPS: Readonly<Record<string, FanKit>> = {
+  liverpool: RED_KIT, 'manchester-united': RED_KIT, arsenal: RED_KIT, tottenham: TOTTENHAM_KIT,
+};
+
+/**
+ * Prop colours (scarf, flag, snack cup) for one player: the club they support, so an away
+ * fan at Anfield does not wave the home side's colours. A club without its own prop palette
+ * uses its kit's identity colour, and fans without a team keep the stadium's colours.
+ */
+export function fanPropsFor(team: string | null | undefined, stadiumId: string): Pick<FanKit, 'prop' | 'trim'> {
+  if (team && CLUB_PROPS[team]) return CLUB_PROPS[team];
+  const kit = team ? TEAM_KITS[team] : undefined;
+  if (kit) return { prop: kit.cap, trim: [kit.shirt, kit.number, kit.collarTrim].find(colour => colour !== kit.cap) ?? '#f4f1ea' };
+  return fanKitForStadium(stadiumId);
 }

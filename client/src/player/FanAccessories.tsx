@@ -28,9 +28,10 @@ export function FanAccessories({ player, kit = RED_KIT }: { player: Player; kit?
     if (flag.current) flag.current.rotation.z = player.emote === 'cheer' ? Math.sin(clock.elapsedTime * 4) * 0.15 : -0.1
   })
   return <group dispose={null}>
-    {player.equipment === 'scarf' && <group ref={scarf} position={[0, 1.04, 0.15]}>
+    {/* Worn on the chest of the Blender bear (front at z 0.24 here); the code bear sits just behind it. */}
+    {player.equipment === 'scarf' && <group ref={scarf} position={[0, 1.04, 0.25]}>
       <mesh geometry={box} material={materials.red} scale={[0.65, 0.13, 0.12]}/>
-      {[-1, 1].map(side => <group key={side} position={[side * 0.24, -0.16, 0.04]}>
+      {[-1, 1].map(side => <group key={side} position={[side * 0.24, -0.16, 0]}>
         <mesh geometry={box} material={materials.red} scale={[0.13, 0.38, 0.07]}/>
         <mesh geometry={box} material={materials.cream} position-y={-0.12} scale={[0.14, 0.06, 0.08]}/>
       </group>)}
