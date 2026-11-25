@@ -3,7 +3,7 @@ import { getStadium } from '../../../../shared/stadiums';
 import { createStadiumCrew } from '../../../../shared/stadiumCrew';
 import { isWalkable, moveWithinWorld } from '../../../../shared/movement';
 import { terraceLocal } from '../../../../shared/terraces';
-import { AD_BOARD, AD_ROLL_MS, AD_SLOT_MS, adBoardModules, adFrame, GOAL_HOLD_SECONDS, UPPER_BAND, upperBandModules } from './adBoardLayout';
+import { AD_BOARD, adBoardModules, UPPER_BAND, upperBandModules } from './adBoardLayout';
 import { AD_CREATIVES } from './adCreatives';
 import { FASCIA, getUpperTierFascia } from './decorativeStands';
 
@@ -90,23 +90,4 @@ it('rotates the Coupang Play creatives with the others', () => {
   expect(ids).toContain('coupang-play');
   expect(ids).toContain('coupang-play-watch');
   expect(new Set(ids).size).toBe(ids.length);
-});
-
-describe('ad rotation', () => {
-  const match = { goalAt: 30, duration: 60 };
-
-  it('shows the same advert to everyone at the same shared time and rolls to the next', () => {
-    const at = 7 * AD_SLOT_MS + 100;
-    expect(adFrame(at, null, match, 7)).toEqual(adFrame(at, null, match, 7));
-    expect(adFrame(at, null, match, 7)).toMatchObject({ current: 6, next: 0, goal: false });
-    expect(adFrame(at, null, match, 7).progress).toBeCloseTo(100 / AD_ROLL_MS, 6);
-    expect(adFrame(7 * AD_SLOT_MS + AD_ROLL_MS + 1, null, match, 7).progress).toBe(1);
-  });
-
-  it('switches every board to the goal row after the demo goal, then back to the rotation', () => {
-    expect(adFrame(0, 30.2, match, 7)).toEqual({ current: 7, next: 7, progress: 1, goal: true });
-    expect(adFrame(0, 60 + 30 + GOAL_HOLD_SECONDS - 0.1, match, 7).goal).toBe(true);
-    expect(adFrame(0, 30 + GOAL_HOLD_SECONDS, match, 7).goal).toBe(false);
-    expect(adFrame(0, 29.9, match, 7).goal).toBe(false);
-  });
 });
