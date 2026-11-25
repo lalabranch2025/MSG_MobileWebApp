@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MATCHDAY_PHASES } from '../../../../shared/matchday';
-import { AD_CAMPAIGNS, type AdCampaign } from './adCampaigns';
+import { AD_CAMPAIGNS, LOCAL_SHARE, type AdCampaign } from './adCampaigns';
 import { AD_CREATIVES } from './adCreatives';
 import { AD_ROLL_MS, AD_SLOT_MS, AD_SLOTS, adPlaylist, adSchedule, GOAL_HOLD_SECONDS, PLAYLIST_LENGTH, surfaceOffset,
   takeoverCreative, TAKEOVER_MS, type AdScheduleInput } from './adSchedule';
@@ -9,13 +9,29 @@ const STADIUMS = ['anfield', 'tottenham', 'old-trafford', 'emirates'];
 const count = (list: readonly string[], ids: readonly string[]) => list.filter(id => ids.includes(id)).length;
 
 describe('campaign plan', () => {
-  it('only names creatives that exist, each once, with every phase adding up to the whole rotation', () => {
+  it('only names creatives that exist, each once, with every stadium and phase adding up to the whole rotation', () => {
     const creatives = new Set(AD_CREATIVES.map(creative => creative.id));
     for (const campaign of AD_CAMPAIGNS) expect(creatives.has(campaign.creative), campaign.id).toBe(true);
     expect(new Set(AD_CAMPAIGNS.map(campaign => campaign.id)).size).toBe(AD_CAMPAIGNS.length);
-    for (const phase of MATCHDAY_PHASES) {
-      const total = AD_CAMPAIGNS.reduce((sum, campaign) => sum + (campaign.phaseShare?.[phase] ?? campaign.share), 0);
-      expect(total, phase).toBeCloseTo(1, 9);
+    // Every creative is used by some campaign.
+    expect(new Set(AD_CAMPAIGNS.map(campaign => campaign.creative))).toEqual(creatives);
+    for (const stadiumId of STADIUMS) for (const phase of MATCHDAY_PHASES) {
+      const total = AD_CAMPAIGNS.filter(campaign => !campaign.stadiums || campaign.stadiums.includes(stadiumId))
+        .reduce((sum, campaign) => sum + (campaign.phaseShare?.[phase] ?? campaign.share), 0);
+      expect(total, `${stadiumId} ${phase}`).toBeCloseTo(1, 9);
+    }
+  });
+
+  it.each(STADIUMS)('shows two local brands at %s, a fifth of every rotation, and none from other cities', stadiumId => {
+    const local = AD_CAMPAIGNS.filter(campaign => campaign.stadiums);
+    const mine = local.filter(campaign => campaign.stadiums!.includes(stadiumId)).map(campaign => campaign.creative);
+    const others = local.filter(campaign => !campaign.stadiums!.includes(stadiumId)).map(campaign => campaign.creative);
+    expect(mine).toHaveLength(2);
+    expect(others).toHaveLength(6);
+    for (const slot of AD_SLOTS) for (const phase of MATCHDAY_PHASES) {
+      const playlist = adPlaylist(AD_CAMPAIGNS, slot, stadiumId, phase);
+      for (const creative of mine) expect(count(playlist, [creative]), `${creative} ${slot} ${phase}`).toBe(LOCAL_SHARE * PLAYLIST_LENGTH);
+      expect(count(playlist, others), `${slot} ${phase}`).toBe(0);
     }
   });
 
@@ -31,14 +47,14 @@ describe('campaign plan', () => {
     const pre = adPlaylist(AD_CAMPAIGNS, 'pitch', 'anfield', 'pre');
     const halftime = adPlaylist(AD_CAMPAIGNS, 'pitch', 'anfield', 'halftime');
     expect(count(pre, ['coupang-play-watch'])).toBe(3);
-    expect(count(halftime, ['daily-roast'])).toBe(5);
+    expect(count(halftime, ['daily-roast'])).toBe(4);
     expect(count(adPlaylist(AD_CAMPAIGNS, 'pitch', 'anfield', 'live'), ['daily-roast'])).toBe(2);
   });
 
   it('spreads each campaign through the loop instead of repeating it back to back', () => {
-    for (const phase of MATCHDAY_PHASES) {
-      const playlist = adPlaylist(AD_CAMPAIGNS, 'pitch', 'emirates', phase);
-      playlist.forEach((id, index) => expect(playlist[(index + 1) % playlist.length], `${phase} ${index}`).not.toBe(id));
+    for (const stadiumId of STADIUMS) for (const phase of MATCHDAY_PHASES) {
+      const playlist = adPlaylist(AD_CAMPAIGNS, 'pitch', stadiumId, phase);
+      playlist.forEach((id, index) => expect(playlist[(index + 1) % playlist.length], `${stadiumId} ${phase} ${index}`).not.toBe(id));
     }
   });
 

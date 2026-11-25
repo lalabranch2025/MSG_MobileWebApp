@@ -776,3 +776,11 @@ Windows·Node 24·Chromium 1248에서 Vitest **226건 통과·1건 건너뜀**(�
 ## 2026-11-25 · PR #11에 main(PR #15) 병합
 
 `main`에 광고 노출 측정(PR #15)이 들어와 다시 병합했다. 충돌은 관람 화면의 가져오기 줄과 장면의 광고판 속성 줄이었다. 집관 장소 쪽 가져오기와 장소 속성은 그대로 두고, `main`의 광고 노출 보고 패널과 광고판 `watching` 속성을 함께 넘기도록 합쳤다. 단위·서버 테스트 **296건 통과**(1건은 원래 건너뜀), TypeScript·운영 빌드 통과. Playwright `ad-exposure`·`venue-link`·`venue`·`pub-games` **8/8건** 통과.
+
+## 2026-11-25 · 구장별 지역 브랜드
+
+구장마다 그 도시 느낌의 가상 지역 브랜드 2개씩, 모두 8개 소재를 더했다([광고판](AD-BOARDS.md#광고-소재)). 안필드 DOCKLINE BAKERY·MERSEY CYCLE, 토트넘 HIGH ROAD GROCER·LEA VALLEY GYM, 올드 트래퍼드 NORTHERN LOOM·REDBRICK RADIO, 에미레이츠 ISLINGTON BOOKS·ANGEL NOODLE BAR다. 모두 지어낸 이름이고 술 관련 표현은 없다. 캠페인의 구장 제한으로 각 구장에서만 나오며, 구장·단계마다 비중 합이 1이 되도록 공통 브랜드 비중을 조정했다. 쿠팡플레이는 그대로 모든 지면·단계에서 4분의 1, 지역 브랜드 2개는 합쳐 5분의 1(각 20칸 중 2칸)이다. 하프타임 DAILY ROAST는 5분의 1이 됐다.
+
+Windows·Node 24·Chromium 1248에서 Vitest **242건 통과·1건 건너뜀**(지역 브랜드 비중·다른 도시 미노출·모든 소재 사용 검사 추가, 비중 합 검사를 구장별로 바꿈), TypeScript·운영 빌드가 통과했다. 올드 트래퍼드와 에미레이츠에서 지역 브랜드 차례를 맞춰 촬영해 피치 사이드에 NORTHERN LOOM, ISLINGTON BOOKS가 나오는 것을 확인했다. 기본 포트 4317 대신 포트만 바꾼 임시 설정(4373, 커밋하지 않음)으로 Playwright 전체 **66/66건이 첫 시도에 통과(18.9분)**했다. 안필드·토트넘 지역 브랜드 촬영과 실물 휴대폰은 확인하지 않았다(미검증).
+
+같은 날 최신 `main`(`99c201f`: 집관 맵)을 합쳤다. 충돌은 진행표 끝뿐이었다. 합친 상태에서 Vitest **300건 통과·1건 건너뜀**, TypeScript·운영 빌드, Playwright `venue`·`venue-link`·`ad-exposure`·`stadiums` **8/8건**이 통과했다. 합친 뒤의 Playwright 전체는 다시 돌리지 않았다.
