@@ -122,7 +122,9 @@ input::placeholder { color: #8b9bb0; }
 .match-foot { border-top: 1px solid #384252; display: flex; align-items: center; justify-content: space-between; padding-top: 10px; color: var(--muted); font-size: 11px; }
 .match-state i, .preview-tag i { background: var(--blue); }
 .world-card { position: relative; background: #000; outline: 0; }
-.stage { width: 100%; position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 16/9; background: #101b2b; }
+/* clip, not hidden: world labels projected off-stage used to make .stage a scroll container,
+   and a focus scroll then shifted every layer (video, YouTube player) upward. */
+.stage { width: 100%; position: relative; isolation: isolate; overflow: clip; aspect-ratio: 16/9; background: #101b2b; }
 .world-layer, .broadcast-video, .video-hit-area, .world-loading { position: absolute; inset: 0; width: 100%; height: 100%; }
 .world-layer { z-index: 0; isolation: isolate; }
 .world-loading { display: grid; place-items: center; color: var(--muted); }
@@ -130,6 +132,16 @@ input::placeholder { color: #8b9bb0; }
 [data-view="focus"] .broadcast-video { opacity: 1; background: #000; }
 [data-view="focus"] .world-layer { opacity: 0; pointer-events: none; }
 .video-hit-area { z-index: 2; border: 0; background: none; cursor: default; }
+/* YouTube jumbotron: painted under the transparent canvas and projected onto one face in the
+   world view; flattened over the stage in focus view. Inputs never reach the embedded player. */
+.youtube-layer { position: absolute; inset: 0; z-index: 0; overflow: clip; pointer-events: none; }
+.youtube-camera { position: absolute; top: 0; left: 0; transform-style: preserve-3d; }
+.youtube-frame { position: absolute; top: 0; left: 0; width: 1280px; height: 720px; background: #000; }
+.youtube-host, .youtube-host iframe { display: block; width: 100%; height: 100%; border: 0; }
+[data-youtube="on"] .broadcast-video { visibility: hidden; }
+[data-youtube="on"][data-view="focus"] .youtube-layer { z-index: 1; background: #000; }
+[data-youtube="on"][data-view="focus"] .youtube-camera { width: 100% !important; height: 100% !important; transform: none !important; }
+[data-youtube="on"][data-view="focus"] .youtube-frame { width: 100%; height: 100%; transform: none !important; }
 .overlay-controls { position: absolute; z-index: 4; transition: opacity .15s; }
 [data-controls="hidden"] .overlay-controls { opacity: 0; visibility: hidden; pointer-events: none; }
 .stage-tools { inset: 0 0 auto; padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 22px max(14px, env(safe-area-inset-left)); display: flex; justify-content: space-between; align-items: start; gap: 8px; background: linear-gradient(to bottom, #04091286, transparent); pointer-events: none; }
@@ -306,7 +318,8 @@ kbd { padding: 2px 4px; color: #c7d5e6; background: #1b2634; font: 650 10px/1.2 
   .world-card.expanded .stage-tools, .world-card:fullscreen .stage-tools { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
 }
 @media (orientation: landscape) and (min-width: 560px) {
-  [data-view="focus"][data-chat="open"] .broadcast-video {
+  [data-view="focus"][data-chat="open"] .broadcast-video,
+  [data-youtube="on"][data-view="focus"][data-chat="open"] .youtube-layer {
     width: calc(100% - clamp(215px, 32%, 306px) - 22px - env(safe-area-inset-right));
   }
 }

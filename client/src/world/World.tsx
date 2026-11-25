@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { TableOrder } from '../../../shared/venueOrders';
 import type { PubState } from '../../../shared/pubGames';
-import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Component, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NeutralToneMapping, PMREMGenerator } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { type Seat } from '../../../shared/seats';
@@ -24,6 +24,7 @@ import { MatchdayPlaces } from './MatchdayPlaces';
 import type { Destination } from '../matchday/MatchdayHub';
 import { fanPropsFor } from '../../../shared/matchday';
 import AdBoards from './stadiums/AdBoards';
+import { YouTubeScreenContext } from '../youtube/YouTubeScreenLayer';
 
 // The pub's front in a stadium city square; loaded only for stadiums with a city.
 const PubFront = lazy(() => import('./venues/PubFront'));
@@ -190,13 +191,16 @@ export default function World(props: WorldProps) {
   // Canvas.configure reapplies its dpr prop on React updates. Keep the adaptive
   // value here so incoming player snapshots cannot reset it to the device DPR.
   const [dpr, setDpr] = useState(() => Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5)));
+  // The scene background is drawn opaque, so the alpha canvas only shows through where the
+  // jumbotron cut-out reveals the YouTube player layered beneath this element.
+  const screen = useContext(YouTubeScreenContext);
   return <div ref={labelLayer} aria-label="스포츠 라운지 3D 월드" data-preview-seat={props.previewSeat?.id} data-stadium-id={props.stadium.id}
-    style={{ width: '100%', height: '100%', position: 'relative', background: '#101d32' }}>
+    style={{ width: '100%', height: '100%', position: 'relative', background: screen.status === 'live' ? 'transparent' : '#101d32' }}>
     <GraphicsBoundary>
       <Canvas key={props.stadium.id} orthographic camera={{ position: [13, 17, 22], zoom: 24, near: 0.1, far: props.stadium.id === 'north-end' ? 130 : 550 }}
         frameloop={props.watching ? 'never' : props.players.length ? 'always' : 'demand'} dpr={dpr}
         // Neutral tone mapping keeps the existing palette below ~0.76 and only rolls off highlights.
-        gl={{ antialias: true, alpha: false, toneMapping: NeutralToneMapping }}
+        gl={{ antialias: true, alpha: true, toneMapping: NeutralToneMapping }}
         fallback={<GraphicsError />}>
         <Scene {...props} labelLayer={labelLayer} onDprChange={setDpr} />
       </Canvas>
