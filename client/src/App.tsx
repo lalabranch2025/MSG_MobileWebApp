@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getMatch } from '../../shared/match'
 import { getClub } from '../../shared/clubs'
 import { Brand, Icon } from './ClubGraphics'
@@ -7,6 +7,8 @@ import { WatchStage } from './WatchStage'
 import { TouchSettings, useTouchPreferences } from './TouchSettings'
 import { useLounge } from './useLounge'
 import { useMatchPlayback } from './useMatchPlayback'
+import { useYouTubeScreen } from './youtube/useYouTubeScreen'
+import { resolveYouTubeId } from './youtube/youtubeSource'
 import './styles.css'
 import { MatchdayHub, type Activity, type Destination } from './matchday/MatchdayHub'
 import type { AtmosphereQuality } from '../../shared/stadiumAtmosphere'
@@ -18,6 +20,14 @@ export default function App() {
   const club = getClub(stadium.clubId)
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const playback = useMatchPlayback(video, lounge.room, lounge.serverNow, lounge.status === 'online')
+  // The legacy North End lounge has no hanging jumbotron to carry the YouTube player.
+  const youtubeId = useMemo(() => stadium.id === 'north-end' ? null
+    : resolveYouTubeId(match.youtubeId, window.location.search, navigator.webdriver), [stadium.id, match.youtubeId])
+  const youtube = useYouTubeScreen(youtubeId, lounge.room, lounge.serverNow, lounge.status === 'online')
+  // Keep the MP4 silent under a live clip; give it back its own mute state if YouTube drops out.
+  useEffect(() => {
+    if (video) video.muted = youtube.status === 'live' || playback.muted
+  }, [video, youtube.status, playback.muted])
   const [readyStadium, setReadyStadium] = useState<string | null>(null)
   const ready = readyStadium === stadium.id && !lounge.inviteLoading
   const onReady = useCallback(() => setReadyStadium(stadium.id), [stadium.id])
@@ -67,7 +77,7 @@ export default function App() {
       <div className="layout">
         <div className="stage-column">
           <article className="match-surface">
-            <WatchStage lounge={lounge} playback={playback} video={video} setVideo={setVideo} ready={ready} onReady={onReady}
+            <WatchStage lounge={lounge} playback={playback} video={video} setVideo={setVideo} ready={ready} onReady={onReady} youtube={youtube}
               stadium={stadium} match={match}
               activityOpen={Boolean(activity)} onInteract={setActivity} destination={destination} atmosphereQuality={quality} quiet={quiet} crowdVolume={crowdVolume} capture={capture}
               touch={touch.preferences} guideOpen={guideOpen} focus={focus} setFocus={setFocus}

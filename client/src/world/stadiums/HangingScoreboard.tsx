@@ -1,14 +1,18 @@
-import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry,
-  Euler, ExtrudeGeometry, Matrix4, Path, Quaternion, RepeatWrapping, Shape, SRGBColorSpace,
-  Vector3, type Texture,
+  Euler, ExtrudeGeometry, Matrix4, MeshBasicMaterial, NoBlending, Path, Quaternion, RepeatWrapping, Shape, SRGBColorSpace,
+  Texture, Vector3, type Camera, type Material, type Mesh, type OrthographicCamera,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getClub } from '../../../../shared/clubs';
 import { scoreAt, type MatchDefinition } from '../../../../shared/match';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
+import { placeScreen } from '../../youtube/screenTransform';
+import { YouTubeScreenContext } from '../../youtube/YouTubeScreenLayer';
+import { youTubeThumbnails } from '../../youtube/youtubeSource';
+import { pickFace } from '../../youtube/youtubeSync';
 import type { StadiumTheme } from './geometry';
 
 type Point = [number, number, number];
@@ -194,6 +198,36 @@ function scoreRibbon(match: MatchDefinition) {
   return { texture, draw };
 }
 
+// The cover frame shown on the jumbotron faces that are not carrying the live player.
+// maxresdefault is missing for some uploads (YouTube then serves a 120px placeholder).
+function useThumbnail(videoId: string | null) {
+  const [texture, setTexture] = useState<Texture | null>(null);
+  useEffect(() => {
+    setTexture(null);
+    if (!videoId) return;
+    let cancelled = false, created: Texture | null = null;
+    function load(urls: string[]) {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.onload = () => {
+        if (cancelled) return;
+        if (image.naturalWidth < 320 && urls.length > 1) { load(urls.slice(1)); return; }
+        created = new Texture(image);
+        created.colorSpace = SRGBColorSpace;
+        created.needsUpdate = true;
+        setTexture(created);
+      };
+      image.onerror = () => { if (!cancelled && urls.length > 1) load(urls.slice(1)); };
+      image.src = urls[0];
+    }
+    load(youTubeThumbnails(videoId));
+    return () => { cancelled = true; created?.dispose(); };
+  }, [videoId]);
+  return texture;
+}
+
+const viewer = new Vector3(), look = new Vector3(), normal = new Vector3(), toViewer = new Vector3();
+
 export default function HangingScoreboard({ stadium, match, theme, broadcast, poster, video }: {
   stadium: StadiumDefinition; match: MatchDefinition; theme: StadiumTheme;
   broadcast: Texture | null; poster: Texture; video: HTMLVideoElement | null;
@@ -234,23 +268,71 @@ export default function HangingScoreboard({ stadium, match, theme, broadcast, po
     geometry.dispose(); lower.dispose(); upper.dispose(); score.texture.dispose();
     branding.banner.dispose(); branding.badge.dispose();
   }, [geometry, lower, upper, score, branding]);
-  const faces = [
+  const faces = useMemo(() => [
     { side: 'near', yaw: 0, distance: depth / 2 + 0.26, width: b.width },
     { side: 'right', yaw: Math.PI / 2, distance: b.width / 2 + 0.26, width: depth },
     { side: 'far', yaw: Math.PI, distance: depth / 2 + 0.26, width: b.width },
     { side: 'left', yaw: -Math.PI / 2, distance: b.width / 2 + 0.26, width: depth },
-  ];
+  ], [b.width, depth]);
+
+  // YouTube mode: one face turns into a transparent cut-out over the DOM player, the rest
+  // show the clip's cover frame. Writing alpha 0 with blending off is what makes the
+  // canvas see-through there; depth still lets nearer avatars and trusses cover it.
+  const screen = useContext(YouTubeScreenContext);
+  const youtube = screen.status === 'loading' || screen.status === 'live';
+  const live = screen.status === 'live';
+  const thumbnail = useThumbnail(youtube ? screen.videoId : null);
+  const still = youtube ? thumbnail ?? poster : broadcast ?? poster;
+  const cutout = useMemo(() => new MeshBasicMaterial({
+    color: '#000000', opacity: 0, blending: NoBlending, fog: false, toneMapped: false,
+  }), []);
+  useEffect(() => () => cutout.dispose(), [cutout]);
+  const faceMeshes = useRef<Array<Mesh | null>>([]);
+  const scores = useRef([0, 0, 0, 0]);
+  const activeRef = useRef(-1);
+  const [activeFace, setActiveFace] = useState(-1);
+  const getState = useThree(state => state.get);
+  useFrame(({ camera }) => {
+    if (!live) {
+      if (activeRef.current !== -1) { activeRef.current = -1; setActiveFace(-1); }
+      return;
+    }
+    camera.getWorldPosition(viewer);
+    camera.getWorldDirection(look);
+    const ortho = (camera as OrthographicCamera).isOrthographicCamera;
+    faceMeshes.current.forEach((mesh, index) => {
+      if (!mesh) { scores.current[index] = 0; return; }
+      mesh.getWorldDirection(normal);
+      // An orthographic view looks along one direction; a perspective view looks from a point.
+      scores.current[index] = ortho ? -normal.dot(look)
+        : normal.dot(mesh.getWorldPosition(toViewer).subVectors(viewer, toViewer).normalize());
+    });
+    const next = pickFace(scores.current, activeRef.current);
+    if (next !== activeRef.current) { activeRef.current = next; setActiveFace(next); }
+  });
+  // Runs during the WebGL draw, so the DOM player uses exactly this frame's camera.
+  const placeOnFace = useMemo(() => faces.map((face, index) =>
+    (_renderer: unknown, _scene: unknown, camera: Camera, _geometry: unknown, material: Material) => {
+      const layer = screen.layer.current, mesh = faceMeshes.current[index];
+      if (material !== cutout || !layer || !mesh) return;
+      const { width, height } = getState().size;
+      placeScreen(layer, camera, width, height, mesh.matrixWorld, face.width, b.height);
+    }), [faces, cutout, screen.layer, getState, b.height]);
+
   return <group name="hanging-scoreboard" position={[b.x, 0, b.z]}>
     <mesh geometry={geometry} onClick={event => event.stopPropagation()}><meshStandardMaterial vertexColors roughness={0.64} metalness={0.32}/></mesh>
-    {faces.map(face => <group key={face.side} rotation-y={face.yaw}>
-      <mesh name={'match-screen-' + face.side} position={[0, b.centerY, face.distance]}>
+    {faces.map((face, index) => <group key={face.side} rotation-y={face.yaw}>
+      <mesh ref={mesh => { faceMeshes.current[index] = mesh; }} name={'match-screen-' + face.side}
+        position={[0, b.centerY, face.distance]} onBeforeRender={placeOnFace[index]}>
         <planeGeometry args={[face.width, b.height]}/>
-        <meshBasicMaterial key={broadcast ? 'video' : 'poster'} map={broadcast ?? poster} toneMapped={false}/>
+        {live && activeFace === index
+          ? <primitive object={cutout} attach="material"/>
+          : <meshBasicMaterial key={still.uuid} map={still} toneMapped={false}/>}
       </mesh>
       <group position={[0, bottom - 0.75, 14.0]} rotation-y={Math.PI}>
         <mesh name={'match-screen-under-' + face.side} position={[0, -Math.sin(1.15) * 0.15, Math.cos(1.15) * 0.15]} rotation-x={1.15}>
           <planeGeometry args={[14.0, 7.875]}/>
-          <meshBasicMaterial key={broadcast ? 'video' : 'poster'} map={broadcast ?? poster} toneMapped={false}/>
+          <meshBasicMaterial key={still.uuid} map={still} toneMapped={false}/>
         </mesh>
       </group>
     </group>)}

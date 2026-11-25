@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { MatchDefinition } from '../../shared/match'
 import type { StadiumDefinition } from '../../shared/stadiums'
 import type { Emote, Player } from '../../shared/protocol'
@@ -16,6 +16,8 @@ import type { Activity, Destination } from './matchday/MatchdayHub'
 import type { AtmosphereQuality, StaffRole } from '../../shared/stadiumAtmosphere'
 import { useCrowdAudio } from './matchday/useCrowdAudio'
 import { isMatchdayStadium } from '../../shared/matchday'
+import type { YouTubeScreen } from './youtube/useYouTubeScreen'
+import { YouTubeScreenContext, YouTubeScreenLayer } from './youtube/YouTubeScreenLayer'
 
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
@@ -27,8 +29,9 @@ function clockTime(s: number) {
 }
 
 export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, touch, guideOpen, focus, setFocus, locateRequest, locatedFriend, stadium, match,
-  activityOpen, onInteract, destination, atmosphereQuality, quiet, crowdVolume, capture }: {
+  activityOpen, onInteract, destination, atmosphereQuality, quiet, crowdVolume, capture, youtube }: {
   lounge: Lounge; playback: Playback; video: HTMLVideoElement | null; setVideo: (el: HTMLVideoElement | null) => void;
+  youtube: YouTubeScreen
   ready: boolean; onReady: () => void
   touch: TouchPreferences; guideOpen: boolean; focus: boolean; setFocus: (focus: boolean) => void
   locateRequest: { playerId: string } | null; locatedFriend?: Player
@@ -202,8 +205,14 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     setControls(true)
     stage.current?.focus({ preventScroll: true })
   }
+  // While the YouTube clip plays, it owns the picture and the sound button; the MP4 keeps
+  // running muted as the match clock for the score ribbon and crowd reactions.
+  const youtubeLive = youtube.status === 'live'
+  const sound = youtubeLive ? youtube : playback
+  const screen = useMemo(() => ({ status: youtube.status, videoId: youtube.videoId, layer: youtube.layer }),
+    [youtube.status, youtube.videoId, youtube.layer])
   return <section ref={stage} className={'world-card' + (expanded ? ' expanded' : '')}
-    data-joined={joined}
+    data-joined={joined} data-youtube={youtubeLive ? 'on' : undefined}
     data-view={watching ? 'focus' : 'world'} data-movement-side={touch.side} data-controls={shown ? 'shown' : 'hidden'} data-chat={chat && active ? 'open' : 'closed'}
     aria-label="공동관람 화면" tabIndex={-1}
     onPointerMove={e => { if (watching && e.pointerType === 'mouse') reveal() }}
@@ -214,15 +223,18 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
       if (watching && (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ')) { setKeyboardUser(true); reveal() }
     }}>
     <div className="stage">
+      {youtube.videoId && <YouTubeScreenLayer layer={youtube.layer} setHost={youtube.setHost} watching={watching && youtubeLive}/>}
       <div className="world-layer" aria-hidden={watching} inert={watching}>
         <Suspense fallback={<div className="world-loading" role="status">경기장을 불러오는 중…</div>}>
           {lounge.inviteLoading ? <div className="world-loading" role="status">초대받은 구장을 확인하는 중…</div>
-            : <World stadium={stadium} match={match} ball={lounge.ball} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} sprint={sprint} overview={overview} firstPerson={firstPerson}
+            : <YouTubeScreenContext.Provider value={screen}>
+            <World stadium={stadium} match={match} ball={lounge.ball} serverNow={lounge.serverNow} players={lounge.players} messages={lounge.messages} selfId={lounge.selfId} onMove={lounge.move} onSit={lounge.sit} input={input} sprint={sprint} overview={overview} firstPerson={firstPerson}
             touchSensitivity={touch.sensitivity} boardLookRequest={boardLookRequest} previewSeat={!chat && !more && !voiceSettingsOpen && !guideOpen ? nearbySeat : undefined}
             locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}
             atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} phaseChangedAt={lounge.room?.phaseChangedAt} ritualAt={lounge.room?.ritualAt}
-            onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture}/>}
+            onInteract={onInteract as (role: StaffRole) => void} destination={destination} capture={capture}/>
+            </YouTubeScreenContext.Provider>}
         </Suspense>
       </div>
       <video ref={setVideo} className="broadcast-video" playsInline preload="metadata" disablePictureInPicture
@@ -269,7 +281,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
         </div>}
         <div className="control-row">
           <div className="audio-controls">
-            <button className="glass-button sound-button" type="button" aria-label={playback.muted ? '소리 켜기' : '음소거'} title={playback.muted ? '경기 소리 켜기' : '경기 음소거'} onClick={playback.toggleMute}><Icon name={playback.muted ? 'muted' : 'volume'}/></button>
+            <button className="glass-button sound-button" type="button" aria-label={sound.muted ? '소리 켜기' : '음소거'} title={sound.muted ? '경기 소리 켜기' : '경기 음소거'} onClick={sound.toggleMute}><Icon name={sound.muted ? 'muted' : 'volume'}/></button>
             <button className="glass-button mic-button" type="button" disabled={!joined}
               aria-label={micLabel} aria-pressed={speaking} title={micLabel}
               aria-description={speaking ? [`연결된 주변 참가자 ${voice.connectedCount}명`, muteSummary].filter(Boolean).join(', ') : undefined}
