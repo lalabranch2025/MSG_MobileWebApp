@@ -14,7 +14,7 @@ import type { AtmosphereQuality } from '../../shared/stadiumAtmosphere'
 export default function App() {
   const lounge = useLounge()
   const stadium = lounge.stadium
-  const match = getMatch(lounge.room?.matchId ?? stadium.matchId)
+  const match = getMatch(lounge.matchId)
   const club = getClub(stadium.clubId)
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const playback = useMatchPlayback(video, lounge.room, lounge.serverNow, lounge.status === 'online')
@@ -60,7 +60,7 @@ export default function App() {
     </div></header>
     <main id="lounge" className="page">
       <div className="page-title">
-        <p className="venue"><Icon name="pin" size={15}/> {club.nameKo} 홈 구장</p>
+        <p className="venue"><Icon name="pin" size={15}/> {stadium.tagline ?? club.nameKo + ' 홈 구장'}</p>
         <h1>{stadium.name}</h1>
         <p className="page-description">친구와 같은 경기를 보고, 같은 순간에 응원하세요.</p>
       </div>

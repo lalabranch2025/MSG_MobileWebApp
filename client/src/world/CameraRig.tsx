@@ -13,6 +13,7 @@ import { usePointerLook } from './usePointerLook';
 import { followFloor } from './followFloor';
 import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
 import { FAN_TABLE } from '../../../shared/matchdayPlaces';
+import { tableDepth, tableHeight, tableWidth } from '../../../shared/venues';
 
 const armLength = Math.hypot(4.1, 0.73);
 const defaultElevation = Math.atan2(0.73, 4.1);
@@ -36,7 +37,36 @@ function screenCenter(layout: StadiumLayout, x: number, z: number, target: Vecto
   else target.z += (Math.sign(dz) || 1) * (board.depth / 2 + 0.27);
   return target;
 }
+// Indoor venues: walls with the south door, the lintel, the ceiling and furniture.
+// Tables block only up to their top, so the camera can pass over them.
+function indoorObstacles(layout: StadiumLayout) {
+  const { room, wall, ceilingY, door, furniture, tables } = layout.indoor!;
+  const pad = 0.15, board = layout.board;
+  const block = (minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number) =>
+    new Box3(new Vector3(minX - pad, minY, minZ - pad), new Vector3(maxX + pad, maxY, maxZ + pad));
+  const doorLeft = door.x - door.width / 2, doorRight = door.x + door.width / 2;
+  const left = room.minX - wall, right = room.maxX + wall;
+  return [
+    block(left, 0, room.minZ - wall, right, ceilingY, room.minZ),
+    block(left, 0, room.minZ, room.minX, ceilingY, room.maxZ),
+    block(room.maxX, 0, room.minZ, right, ceilingY, room.maxZ),
+    block(left, 0, room.maxZ, doorLeft, ceilingY, room.maxZ + wall),
+    block(doorRight, 0, room.maxZ, right, ceilingY, room.maxZ + wall),
+    block(doorLeft, door.height, room.maxZ, doorRight, ceilingY, room.maxZ + wall),
+    // The camera never passes the doorway, open or shut, so a chase camera stays on the
+    // avatar's side of the wall; walkers still cross an open door.
+    block(doorLeft, 0, room.maxZ + wall / 2 - 0.02, doorRight, door.height, room.maxZ + wall / 2 + 0.02),
+    // Outside, the shop front continues up through the building's upper floors.
+    ...(layout.indoor!.outdoor ? [block(left, ceilingY, room.maxZ, right, layout.indoor!.outdoor.buildingHeight, room.maxZ + wall)] : []),
+    new Box3(new Vector3(left, ceilingY - pad, room.minZ - wall), new Vector3(right, ceilingY + 0.5, room.maxZ + wall)),
+    ...furniture.map(item => obstacle(item.x, item.z, item.width, item.depth, item.height)),
+    ...tables.map(table => obstacle(table.x, table.z, tableWidth(table), tableDepth(table), tableHeight(table), 0.06)),
+    obstacle(board.x, board.z, board.width + 0.25, 0.55, board.centerY + board.height / 2),
+  ];
+}
+
 function cameraObstacles(layout: StadiumLayout) {
+  if (layout.indoor) return { stands: [], obstructions: indoorObstacles(layout) };
   const { tunnel: TUNNEL, board: BOARD, cheerStands: CHEER_STANDS, kiosk: KIOSK,
     stand: STAND, trees: TREES, benches: BENCHES, seats: SEATS } = layout;
   const wallCenter = TUNNEL.width / 2 - TUNNEL.wall / 2;
@@ -83,7 +113,8 @@ function cameraObstacles(layout: StadiumLayout) {
     ),
     ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
     obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
-    ...[...layout.cityDistrict?.buildings ?? [], ...layout.cityDistrict?.barriers ?? [], ...layout.entranceBuildings ?? []]
+    ...[...layout.cityDistrict?.buildings ?? [], ...layout.cityDistrict?.barriers ?? [], ...layout.entranceBuildings ?? [],
+      ...layout.cityDistrict ? [layout.cityDistrict.pubDoor] : []]
       .map(part => obstacle(part.x, part.z, part.width, part.depth, part.height)),
     ...(layout.cityDistrict?.buildings ?? []).map(building => {
       const canopy = districtCanopy(building, layout.cityDistrict!.square.x);
@@ -131,7 +162,16 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
     ))));
     return { center: bounds.getCenter(new Vector3()), corners };
   }, [layout, decorativeObstructions]);
-  const chairBacks = useMemo(() => new SpatialGrid(layout.terraces ? layout.seats.map(chair => {
+  // A venue overview frames the whole room, walls included, from its own offset.
+  const venueBounds = useMemo(() => {
+    if (!layout.indoor || !layout.overview) return null;
+    // World limits cover the room and any outdoor area such as the chicken shop's alley.
+    const { ceilingY } = layout.indoor, { focus, offset } = layout.overview, limits = layout.worldLimits;
+    const corners = [limits.minX, limits.maxX].flatMap(x => [0, ceilingY].flatMap(y =>
+      [limits.minZ, limits.maxZ].map(z => new Vector3(x, y, z))));
+    return { center: new Vector3(focus.x, focus.y, focus.z), offset: new Vector3(offset.x, offset.y, offset.z), corners };
+  }, [layout]);
+  const chairBacks = useMemo(() => new SpatialGrid(layout.terraces || layout.indoor ? layout.seats.map(chair => {
     const sideways = Math.abs(Math.sin(chair.yaw)) > 0.5;
     const x = chair.x - Math.sin(chair.yaw) * 0.20;
     const z = chair.z - Math.cos(chair.yaw) * 0.20;
@@ -259,7 +299,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
         const anchor = state.ray.origin.set(player.x, 1.69 + seatOffset, player.z);
         const horizontal = Math.cos(state.elevation);
         const behind = state.ray.direction.set(-forwardX * horizontal, Math.sin(state.elevation), -forwardZ * horizontal);
-        const requestedDistance = armLength / state.zoom;
+        const requestedDistance = armLength * (layout.indoor?.cameraArm ?? 1) / state.zoom;
         let clearance = behind.y < 0 ? (anchor.y - 0.35) / -behind.y : Infinity;
         for (const bounds of barriers) {
           if (bounds.containsPoint(anchor)) { clearance = 0; break; }
@@ -297,10 +337,11 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
         camera.position.y += lift;
         // The board becomes the orbit's reference point. A subsequent drag offsets it
         // normally, and the same collision-safe camera arm remains behind the avatar.
+        // Indoors the look point sits lower, so the view shows the room rather than the ceiling.
         const ahead = state.boardDistance || 1.55 * (1 - compressed);
         const targetY = state.boardDistance
           ? boardCenter.y - Math.tan(state.elevation - defaultElevation) * ahead
-          : 2.72 + seatOffset - 1.63 * compressed;
+          : (layout.indoor ? 2.05 : 2.72) + seatOffset - 1.63 * compressed;
         target.set(player.x + forwardX * ahead, targetY, player.z + forwardZ * ahead);
       }
       camera.lookAt(target);
@@ -309,13 +350,15 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       // unchanged for spectators and the original entry/preview flow.
       const district = joined && pose.current.z > layout.tunnel.backZ
         && layout.cityDistrict && insideCityDistrict(layout.cityDistrict, pose.current.x, pose.current.z) ? layout.cityDistrict : undefined;
-      const fitVisual = !district && !closePreview ? visualBounds : null;
+      // Venues always frame their room; stadiums keep the district, preview and bowl views.
+      const venue = venueBounds;
+      const fitVisual = venue ?? (!district && !closePreview ? visualBounds : null);
       const focusX = fitVisual ? fitVisual.center.x : closePreview ? layout.tunnel.x : legacy ? 0.55 : layout.tunnel.x;
       const focusZ = district ? district.square.z + 5 : fitVisual ? fitVisual.center.z : closePreview ? 4.15 : legacy ? 1.55 : -15 - stadium.pitch.length / 2;
       target.x = MathUtils.lerp(target.x, focusX, blend);
       target.y = MathUtils.lerp(target.y, district ? 5 : fitVisual ? fitVisual.center.y : legacy || closePreview ? 0.68 : 8, blend);
       target.z = MathUtils.lerp(target.z, focusZ, blend);
-      camera.position.copy(target).add(district ? state.hit.set(70, 88, 95) : closePreview ? state.hit.set(13, 17, 22) : overviewOffset);
+      camera.position.copy(target).add(venue ? venue.offset : district ? state.hit.set(70, 88, 95) : closePreview ? state.hit.set(13, 17, 22) : overviewOffset);
       camera.lookAt(target);
       // The canvas may have been resized or taken fullscreen using the chase camera.
       if (switched) {
@@ -334,7 +377,8 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
           extentX = Math.max(extentX, Math.abs(state.projected.x));
           extentY = Math.max(extentY, Math.abs(state.projected.y));
         }
-        width = extentX * 2 + 12; height = extentY * 2 + 12;
+        const margin = venue ? 2 : 12;
+        width = extentX * 2 + margin; height = extentY * 2 + margin;
       }
       const zoom = state.zoom * Math.min(size.width / width, size.height / height);
       camera.zoom = MathUtils.lerp(camera.zoom, zoom, blend);
