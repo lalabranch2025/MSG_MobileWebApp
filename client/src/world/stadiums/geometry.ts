@@ -5,7 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
-import { createDecorativeStands, getDecorativeRoofs } from './decorativeStands';
+import { createDecorativeStands, getDecorativeRoofs, type DecorativeRoof } from './decorativeStands';
 import type { EntranceFacade } from './StadiumEntrance';
 
 export interface StadiumTheme {
@@ -224,6 +224,82 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     }
   }
 
+  const whiteSteel = '#eef1ee', roofTop = united ? '#9ba1a5' : '#697780';
+  /**
+   * Anfield and Old Trafford carry their roof steel on top, as white trusses seen
+   * against the sky: rafters at every bay, chords along the length and diagonal lacing.
+   * Anfield's three-tier Main Stand gets the tall single truss its roof hangs from.
+   */
+  function exposedTrussRoof(roof: DecorativeRoof) {
+    const cosine = Math.cos(roof.yaw), sine = Math.sin(roof.yaw);
+    const p = (u: number, d: number, y: number) => [roof.x + cosine * u + sine * d, y, roof.z - sine * u + cosine * d];
+    box(roof.x, roof.y, roof.z, roof.localWidth, roof.height, roof.localDepth, roofTop, 0, roof.yaw);
+    const front = p(0, -roof.localDepth / 2 + 0.1, roof.y - 0.45);
+    box(front[0], front[1], front[2], roof.localWidth, 0.85, 0.25, '#c3cbc8', 0, roof.yaw);
+    const mainStand = !united && roof.terraceId === 'left';
+    const rise = mainStand ? 6.5 : united ? 3.6 : 2.6, radius = united || mainStand ? 0.11 : 0.09;
+    const bays = Math.ceil(roof.localWidth / 8), base = roof.y + roof.height / 2;
+    const rafters = Array.from({ length: bays + 1 }, (_, bay) => {
+      const u = -roof.localWidth / 2 + bay * roof.localWidth / bays;
+      return { front: p(u, -roof.localDepth / 2 + 0.4, base), peak: p(u, roof.localDepth * (mainStand ? 0.12 : 0.22), base + rise),
+        back: p(u, roof.localDepth / 2 - 0.4, base) };
+    });
+    // Cantilevers are entirely above the bowl, never ground-level pillars.
+    for (const [bay, rafter] of rafters.entries()) {
+      beam(rafter.front, rafter.peak, radius, whiteSteel);
+      beam(rafter.peak, rafter.back, radius, whiteSteel);
+      if (united) beam(rafter.front, rafter.back, radius * 0.8, whiteSteel);
+      const next = rafters[bay + 1];
+      if (!next) continue;
+      beam(rafter.peak, next.peak, radius * 1.3, whiteSteel);
+      beam(rafter.front, next.front, radius, whiteSteel);
+      beam(rafter.back, next.back, radius, whiteSteel);
+      beam(bay % 2 ? rafter.peak : next.peak, bay % 2 ? next.front : rafter.front, radius * 0.7, whiteSteel);
+      beam(bay % 2 ? rafter.peak : next.peak, bay % 2 ? next.back : rafter.back, radius * 0.7, whiteSteel);
+    }
+  }
+  /**
+   * Closes the gaps between the separate stand roofs over the curved corner stands, as
+   * Old Trafford's quadrants and Anfield's corner infills do. Each corner is a squared
+   * quarter-ellipse that slopes from the side roof's height to the end roof's height,
+   * sitting just above both roof tops where they overlap. Visual only.
+   */
+  function cornerRoofs() {
+    if (!field) return;
+    const roofOf = (id: string) => decorativeRoofs.find(roof => roof.terraceId === id);
+    for (const flank of [-1, 1]) {
+      const side = roofOf(flank < 0 ? 'left' : 'right');
+      if (!side) continue;
+      for (const end of ['far', 'near'] as const) {
+        const endRoof = roofOf(end === 'far' ? 'far' : flank < 0 ? 'near-left' : 'near-right');
+        if (!endRoof) continue;
+        const cornerX = cx + flank * (halfWidth + 6.5), cornerZ = end === 'far' ? far - 4 : near + 4;
+        const direction = end === 'far' ? -1 : 1;
+        const sideOuter = flank < 0 ? side.x - side.width / 2 : side.x + side.width / 2;
+        const endOuter = end === 'far' ? endRoof.z - endRoof.depth / 2 : endRoof.z + endRoof.depth / 2;
+        const radiusX = Math.abs(sideOuter - cornerX), radiusZ = Math.abs(endOuter - cornerZ);
+        const sideY = side.y + side.height / 2 + 0.02, endY = endRoof.y + endRoof.height / 2 + 0.02;
+        const steps = 12, rim: number[][] = [];
+        for (let step = 0; step <= steps; step++) {
+          const angle = step / steps * Math.PI / 2;
+          const along = Math.pow(Math.cos(angle), 0.45), across = Math.pow(Math.sin(angle), 0.45);
+          rim.push([cornerX + flank * along * radiusX, sideY + (endY - sideY) * step / steps, cornerZ + direction * across * radiusZ]);
+        }
+        const centre = [cornerX, Math.max(sideY, endY), cornerZ];
+        const vertices: number[] = [];
+        for (let step = 0; step < steps; step++) {
+          vertices.push(...centre, ...rim[step], ...rim[step + 1]);
+          if (step % 3 === 0) beam([centre[0], centre[1] + 0.3, centre[2]], [rim[step][0], rim[step][1] + 0.3, rim[step][2]], 0.09, whiteSteel);
+          beam(rim[step], rim[step + 1], 0.1, whiteSteel);
+        }
+        const surface = new BufferGeometry();
+        surface.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
+        surface.computeVertexNormals();
+        add(surface, roofTop, 0, 0, 0);
+      }
+    }
+  }
+
   const atmosphere = getStadiumAtmosphere(stadium.id);
   const tiers = !!atmosphere?.visualStands.length;
   const decorativeRoofs = tiers ? getDecorativeRoofs(stadium) : [];
@@ -235,24 +311,9 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     const addition = createDecorativeStands(stadium);
     parts.push(addition.geometry);
     if (emirates) ringRoof();
-    else for (const roof of decorativeRoofs) {
-      const cosine = Math.cos(roof.yaw), sine = Math.sin(roof.yaw);
-      const p = (u: number, d: number, y = roof.y) => [roof.x + cosine * u + sine * d, y, roof.z - sine * u + cosine * d];
-      box(roof.x, roof.y, roof.z, roof.localWidth, roof.height, roof.localDepth,
-        united ? '#9ba1a5' : '#697780', 0, roof.yaw);
-      const front = p(0, -roof.localDepth / 2 + 0.1, roof.y - 0.45);
-      box(front[0], front[1], front[2], roof.localWidth, 0.85, 0.25, '#c3cbc8', 0, roof.yaw);
-      // Cantilevers are entirely above the new bowl, never ground-level pillars.
-      const bays = Math.ceil(roof.localWidth / 12);
-      for (let bay = 0; bay <= bays; bay++) {
-        const u = -roof.localWidth / 2 + bay * roof.localWidth / bays;
-        const a = p(u, -roof.localDepth / 2, roof.y + 0.2);
-        const b = p(u, roof.localDepth * 0.22, roof.y + (united ? 3 : 2.1));
-        const c = p(u, roof.localDepth / 2, roof.y + 0.2);
-        beam(a, b, united ? 0.10 : 0.085, '#c5cecc');
-        beam(b, c, united ? 0.10 : 0.085, '#c5cecc');
-        if (united) beam(a, c, 0.09, '#c5cecc');
-      }
+    else {
+      for (const roof of decorativeRoofs) exposedTrussRoof(roof);
+      cornerRoofs();
     }
   } else if (united) {
     // Separate rectangular cantilever roofs and visible steel webs distinguish Old Trafford.
@@ -300,30 +361,44 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
       }
     }
   } else if (theme.modern) {
-    // Continuous rounded roof, with a raised southern end above the single tier.
-    const vertices: number[] = [];
-    const segments = 96;
-    function roofPoint(angle: number, outer: boolean) {
+    // Continuous rounded roof, raised over the single-tier South Stand. As at the real
+    // stadium, a glazed inner ring lets light reach the pitch and white radial ribs run
+    // from the inner edge across the opaque outer roof.
+    const glass: number[] = [], solid: number[] = [];
+    const segments = 96, glassEdge = 0.32;
+    function roofPoint(angle: number, fraction: number) {
       const cosine = Math.cos(angle), sine = Math.sin(angle);
       const exponent = 0.65;
-      const radiusX = halfWidth + (outer ? 33 : 4);
-      const radiusZ = pitch.length / 2 + (outer ? 35 : 4);
+      const radiusX = halfWidth + 4 + 29 * fraction;
+      const radiusZ = pitch.length / 2 + 4 + 31 * fraction;
       return [cx + Math.sign(cosine) * Math.pow(Math.abs(cosine), exponent) * radiusX,
-        25 + Math.max(0, -sine) * 10 + (outer ? 1.1 : 0),
+        25 + Math.max(0, -sine) * 10 + fraction * 1.1,
         cz + Math.sign(sine) * Math.pow(Math.abs(sine), exponent) * radiusZ];
     }
     for (let segment = 0; segment < segments; segment++) {
       const a = segment / segments * Math.PI * 2, b = (segment + 1) / segments * Math.PI * 2;
-      const innerA = roofPoint(a, false), outerA = roofPoint(a, true);
-      const innerB = roofPoint(b, false), outerB = roofPoint(b, true);
-      vertices.push(...innerA, ...outerB, ...outerA, ...innerA, ...innerB, ...outerB);
-      if (segment % 3 === 0) beam(innerA, outerA, 0.11, '#d6e3e9');
-      beam(innerA, innerB, 0.16, '#f0f4f2');
+      for (const [from, to, target] of [[0, glassEdge, glass], [glassEdge, 1, solid]] as const) {
+        const innerA = roofPoint(a, from), outerA = roofPoint(a, to);
+        const innerB = roofPoint(b, from), outerB = roofPoint(b, to);
+        target.push(...innerA, ...outerB, ...outerA, ...innerA, ...innerB, ...outerB);
+      }
+      beam(roofPoint(a, 0), roofPoint(b, 0), 0.16, '#f0f4f2');
+      beam(roofPoint(a, glassEdge), roofPoint(b, glassEdge), 0.12, '#e4ecee');
+      if (segment % 2 === 0) {
+        // Each rib arches slightly above the roof skin, highest over the glass edge.
+        const lift = (fraction: number) => {
+          const point = roofPoint(a, fraction);
+          return [point[0], point[1] + 0.25 + Math.sin(fraction * Math.PI) * 0.9, point[2]];
+        };
+        for (const [from, to] of [[0, glassEdge], [glassEdge, 0.66], [0.66, 1]]) beam(lift(from), lift(to), 0.1, '#f3f6f4');
+      }
     }
-    const roof = new BufferGeometry();
-    roof.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
-    roof.computeVertexNormals();
-    add(roof, '#a4b7c7', 0, 0, 0);
+    for (const [vertices, color] of [[glass, '#a9c6d3'], [solid, '#9fb0bf']] as const) {
+      const roof = new BufferGeometry();
+      roof.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
+      roof.computeVertexNormals();
+      add(roof, color, 0, 0, 0);
+    }
   } else {
     box(cx, farRoofY, far - 17, pitch.width + 27, 0.65, 31, '#5a6271', -0.035);
     box(cx - halfWidth - 19, 28, cz, 32, 0.7, pitch.length + 25, '#778088', 0, 0);
