@@ -10,6 +10,7 @@ import { goalObstacles, PITCH_SURFACE_Y } from '../../../shared/goals';
 import { districtCanopy, insideCityDistrict } from '../../../shared/cityDistrict';
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
+import { followFloor } from './followFloor';
 import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
 import { FAN_TABLE } from '../../../shared/matchdayPlaces';
 import { tableDepth, tableHeight, tableWidth } from '../../../shared/venues';
@@ -199,7 +200,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   ], [seat, stands, obstructions, decorativeObstructions, layout.cityDistrict]);
   const rig = useRef({
     mode: '', heading: Math.PI, pitch: 0, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
-    desiredZoom: 1, zoom: 1, boardDistance: 0,
+    desiredZoom: 1, zoom: 1, boardDistance: 0, floor: { y: Number.NaN, velocity: 0 },
     target: new Vector3(), hit: new Vector3(), projected: new Vector3(), ray: new Ray(),
   });
   // Returning to third person restores the chase camera. Focus viewing keeps the chosen angle.
@@ -275,6 +276,9 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
         camera.updateProjectionMatrix();
       }
       const player = pose.current;
+      // Stair treads raise the ground a step at a time; the camera climbs their average slope.
+      if (switched) state.floor.y = Number.NaN;
+      const floorY = followFloor(state.floor, groundHeight(player.x, player.z, layout), dt);
       // Strafing and backing up move the avatar without turning its first-person view.
       if (eyes && orbitHeading.current === null) {
         orbitHeading.current = switched && state.mode === 'follow' ? state.heading : player.yaw;
@@ -287,11 +291,11 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
       }
       const forwardX = Math.sin(state.heading), forwardZ = Math.cos(state.heading);
       if (eyes) {
-        camera.position.set(player.x, avatarEyeY(seat, jumpAt, serverNow, groundHeight(player.x, player.z, layout)), player.z);
+        camera.position.set(player.x, avatarEyeY(seat, jumpAt, serverNow, floorY), player.z);
         const horizontal = Math.cos(state.pitch);
         target.set(forwardX * horizontal, Math.sin(state.pitch), forwardZ * horizontal).add(camera.position);
       } else {
-        const seatOffset = seat ? seat.y - 0.53 : groundHeight(player.x, player.z, layout);
+        const seatOffset = seat ? seat.y - 0.53 : floorY;
         const anchor = state.ray.origin.set(player.x, 1.69 + seatOffset, player.z);
         const horizontal = Math.cos(state.elevation);
         const behind = state.ray.direction.set(-forwardX * horizontal, Math.sin(state.elevation), -forwardZ * horizontal);
