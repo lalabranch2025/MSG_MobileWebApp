@@ -105,6 +105,18 @@ function cornerObstructions(corners: readonly CornerRow[]): DecorativeObstacle[]
   }));
 }
 
+/**
+ * Front faces of the decorative upper tiers, where the LED ribbon hangs. `d` is the fascia
+ * centre in terrace depth (the pitch lies toward smaller d); `top` is the tier's walkway level.
+ */
+export interface UpperTierFascia { terrace: Terrace; section: string; d: number; top: number; width: number; depth: number }
+export const FASCIA = { below: 0.925, above: 0.125, depth: 0.25 } as const;
+
+export function getUpperTierFascia(stadium: StadiumDefinition): readonly UpperTierFascia[] {
+  return description(stadium).fascia.map(row => ({ terrace: row.terrace, section: row.section,
+    d: row.d, top: row.y, width: row.width, depth: FASCIA.depth }));
+}
+
 export function getDecorativeRoofs(stadium: StadiumDefinition): readonly DecorativeRoof[] {
   return description(stadium).roofs;
 }
@@ -174,7 +186,8 @@ export function createDecorativeStands(stadium: StadiumDefinition) {
   }
   for (const row of fascia) {
     const p = terracePoint(row.terrace, 0, row.d);
-    box(p.x, row.y - 0.4, p.z, row.width, 1.05, 0.25, row.terrace.yaw, '#8a2933');
+    // Dark LED housing; the ribbon itself is drawn by AdBoards on the pitch-facing side.
+    box(p.x, row.y - 0.4, p.z, row.width, FASCIA.below + FASCIA.above, FASCIA.depth, row.terrace.yaw, '#1a1d23');
     box(p.x, row.y + 0.25, p.z, row.width, 0.08, 0.2, row.terrace.yaw, '#c2c9c4');
   }
   for (const wall of backWalls(stadium, rows)) box(wall.x, wall.y, wall.z, wall.span, wall.height, 0.16,
