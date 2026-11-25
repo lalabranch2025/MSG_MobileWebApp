@@ -3,9 +3,9 @@ import { getClub } from '../../../../shared/clubs';
 import type { MatchDefinition } from '../../../../shared/match';
 
 /**
- * LED creatives for the pitch-side boards and the upper-tier bands. Apart from the Coupang
- * Play entries (this demo's host service, drawn as plain text — no official logo file), every
- * brand is invented. To use a partner's real creative, add `image` (a 1024×128 PNG under
+ * LED creatives for every ad surface. Apart from the Coupang Play entries (this demo's host
+ * service, drawn as plain text — no official logo file), every brand is invented, including
+ * the local brands of each stadium city; any likeness to a real business is unintended. To use a partner's real creative, add `image` (a 1024×128 PNG under
  * client/public/ads/) — it replaces the drawn text once the image has loaded.
  */
 export interface AdCreative {
@@ -28,6 +28,15 @@ export const AD_CREATIVES: readonly AdCreative[] = [
   { id: 'tempo-run', title: 'TEMPO RUN', line: '달리는 모든 순간', background: '#0b0d0f', accent: '#7cf06a' },
   { id: 'matchday-pass', title: 'MATCHDAY PASS', line: '초대 링크 하나로 같이 관람', background: '#e8602c', accent: '#fff1d6' },
   { id: 'terrace-bank', title: 'TERRACE BANK', line: '팬과 함께하는 생활 금융', background: '#0d4a4f', accent: '#9fe3d6' },
+  // Local brands, two per stadium city (invented; see adCampaigns.ts for where each runs).
+  { id: 'dockline-bakery', title: 'DOCKLINE BAKERY', line: '부두 앞 아침 빵', background: '#f3e3c3', accent: '#c2410c', text: '#5a2d16' },
+  { id: 'mersey-cycle', title: 'MERSEY CYCLE', line: '강변 따라 자전거 한 바퀴', background: '#0f3d3e', accent: '#7fdbca' },
+  { id: 'high-road-grocer', title: 'HIGH ROAD GROCER', line: '하이 로드 동네 장보기', background: '#123524', accent: '#f4d35e' },
+  { id: 'lea-valley-gym', title: 'LEA VALLEY GYM', line: '리 밸리 아침 운동', background: '#14213d', accent: '#fca311' },
+  { id: 'northern-loom', title: 'NORTHERN LOOM', line: '맨체스터 면직물 공방', background: '#3b2f2f', accent: '#e0c097' },
+  { id: 'redbrick-radio', title: 'REDBRICK RADIO', line: '북부의 음악을 매일', background: '#7a1f1f', accent: '#ffd6a5' },
+  { id: 'islington-books', title: 'ISLINGTON BOOKS', line: '골목 책방에서 한 권', background: '#f2efe6', accent: '#e63946', text: '#1d3557' },
+  { id: 'angel-noodle-bar', title: 'ANGEL NOODLE BAR', line: '경기 전 따뜻한 국수', background: '#1b1b1b', accent: '#ff9f1c' },
 ];
 
 /** Atlas geometry: one 1024×128 row per creative plus the goal row, with padding against mip bleed. */

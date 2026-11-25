@@ -21,6 +21,7 @@ export const SUPPORTED_CLUBS_BY_SEASON = {
   '2026-27': ['liverpool', 'tottenham', 'manchester-united', 'arsenal'],
 } as const;
 
-export function getClub(id: string): Club {
+// Venues have no home club; unknown or missing ids fall back to the neutral demo crest.
+export function getClub(id?: string): Club {
   return CLUBS.find(club => club.id === id) ?? CLUBS[2];
 }
