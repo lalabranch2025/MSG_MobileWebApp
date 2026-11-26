@@ -44,7 +44,7 @@ const lookTag = (name: (typeof LOOK_REGIONS)[number]) => KIT_REGIONS.length + LO
 describe('Blender bear model', () => {
   it('has every part with kit regions tagged in their places', async () => {
     const parts = await readBear();
-    expect(Object.keys(parts).sort()).toEqual(['bear_arm', 'bear_body', 'bear_calf', 'bear_polo', 'bear_thigh']);
+    expect(Object.keys(parts).sort()).toEqual(['bear_arm', 'bear_body', 'bear_calf', 'bear_hat_beanie', 'bear_hat_bucket', 'bear_hat_cap', 'bear_polo', 'bear_thigh']);
     for (const { regions } of Object.values(parts)) {
       for (const value of regions) expect(Number.isInteger(value) && value >= 0 && value <= KIT_REGIONS.length + LOOK_REGIONS.length).toBe(true);
     }
@@ -61,6 +61,13 @@ describe('Blender bear model', () => {
       expect(parts[part].regions.has(lookTag('muzzle')), part).toBe(true);
     }
     expect(parts.bear_thigh.regions.has(lookTag('fur'))).toBe(true);
+    // Hats are painted in the club's prop colours: "cap" main, "number" accent, nothing fixed.
+    for (const hat of ['bear_hat_cap', 'bear_hat_beanie', 'bear_hat_bucket']) {
+      expect([...parts[hat].regions].sort((a, b) => a - b), hat).toEqual([tag('number'), tag('cap')]);
+      // Sits on the head (top 1.775 m) and leaves room under the 2.1 m nameplate.
+      expect(parts[hat].minY, hat).toBeGreaterThan(1.45);
+      expect(parts[hat].maxY, hat).toBeLessThan(1.95);
+    }
   });
 
   it('keeps the game joints and stays within the per-avatar budget', async () => {
@@ -71,7 +78,8 @@ describe('Blender bear model', () => {
     expect(parts.bear_arm.minY).toBeGreaterThan(-0.35);
     expect(parts.bear_calf.minY).toBeGreaterThan(-0.27);
     const limbs = 2 * (parts.bear_arm.triangles + parts.bear_thigh.triangles + parts.bear_calf.triangles);
-    expect(parts.bear_body.triangles + parts.bear_polo.triangles + limbs).toBeLessThanOrEqual(5000);
+    const hat = Math.max(parts.bear_hat_cap.triangles, parts.bear_hat_beanie.triangles, parts.bear_hat_bucket.triangles);
+    expect(parts.bear_body.triangles + parts.bear_polo.triangles + limbs + hat).toBeLessThanOrEqual(5500);
   });
 
   it('uses the same region order as the Blender scripts', async () => {
@@ -107,5 +115,7 @@ describe('Blender bear model', () => {
     const cocoa = paintRegions(source, TEAM_KITS.liverpool, 'cocoa').getAttribute('color');
     expect(cocoa.getX(0)).toBeCloseTo(new Color(FUR_COLOURS.cocoa.fur).r, 5);
     expect(cocoa.getY(1)).toBeCloseTo(new Color(FUR_COLOURS.cocoa.muzzle).g, 5);
+    // Batched avatars swap these per instance, so the vertices say which is which.
+    expect(Array.from(paintRegions(source, TEAM_KITS.liverpool).getAttribute('lookRegion').array)).toEqual([1, 2]);
   });
 });

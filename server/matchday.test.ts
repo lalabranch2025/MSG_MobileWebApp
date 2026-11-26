@@ -174,24 +174,34 @@ describe('matchday rooms and shared props', () => {
     expect(pub.self.equipment).toBeUndefined();
   });
 
-  it('wears the chosen fur colour from entry and lets the bear change it in the room', async () => {
-    const cocoa = await enter('코코아곰', { stadiumId: 'anfield', look: { fur: 'cocoa' } });
-    expect(cocoa.self.look).toEqual({ fur: 'cocoa' });
+  it('wears the chosen fur colour and hat from entry and lets the bear change them in the room', async () => {
+    const cocoa = await enter('코코아곰', { stadiumId: 'anfield', look: { fur: 'cocoa', hat: 'beanie' } });
+    expect(cocoa.self.look).toEqual({ fur: 'cocoa', hat: 'beanie' });
     const plain = await enter('기본곰', { roomId: cocoa.watch.id });
-    expect(plain.self.look).toEqual({ fur: 'honey' });
-    const odd = await enter('이상한곰', { roomId: cocoa.watch.id, look: { fur: 'pink' } as never });
-    expect(odd.self.look).toEqual({ fur: 'honey' });
-    const furOf = (state: { players: Player[] }) => state.players.find(player => player.id === cocoa.self.id)?.look?.fur;
-    cocoa.socket.emit('look', { fur: 'cream' });
-    await vi.waitFor(() => expect(furOf(plain.state)).toBe('cream'));
-    cocoa.socket.emit('look', { fur: 'pink' } as never);
+    expect(plain.self.look).toEqual({ fur: 'honey', hat: 'none' });
+    const odd = await enter('이상한곰', { roomId: cocoa.watch.id, look: { fur: 'pink', hat: 'crown' } as never });
+    expect(odd.self.look).toEqual({ fur: 'honey', hat: 'none' });
+    const lookOfCocoa = (state: { players: Player[] }) => state.players.find(player => player.id === cocoa.self.id)?.look;
+    cocoa.socket.emit('look', { fur: 'cream', hat: 'bucket' });
+    await vi.waitFor(() => expect(lookOfCocoa(plain.state)).toEqual({ fur: 'cream', hat: 'bucket' }));
+    cocoa.socket.emit('look', { fur: 'pink', hat: 'cap' } as never);
     await vi.waitFor(() => expect(cocoa.state.notices.at(-1)).toContain('털색'));
-    expect(furOf(plain.state)).toBe('cream');
+    cocoa.socket.emit('look', {});
+    await vi.waitFor(() => expect(cocoa.state.notices.filter(text => text.includes('모자')).length).toBe(2));
+    expect(lookOfCocoa(plain.state)).toEqual({ fur: 'cream', hat: 'bucket' });
+    // One part alone changes only that part (older clients send the fur only).
+    cocoa.socket.emit('look', { fur: 'grey' });
+    await vi.waitFor(() => expect(lookOfCocoa(plain.state)).toEqual({ fur: 'grey', hat: 'bucket' }));
+    // Four changes per two seconds: wait out the window before the next one.
+    await new Promise(resolve => setTimeout(resolve, 2100));
+    cocoa.socket.emit('look', { hat: 'cap' });
+    await vi.waitFor(() => expect(lookOfCocoa(plain.state)).toEqual({ fur: 'grey', hat: 'cap' }));
     cocoa.socket.disconnect();
-    const restored = await enter('복귀곰', { roomId: cocoa.watch.id, resumeKey: cocoa.key, look: { fur: 'grey' } });
-    expect(restored.self.look).toEqual({ fur: 'cream' });
+    const restored = await enter('복귀곰', { roomId: cocoa.watch.id, resumeKey: cocoa.key, look: { fur: 'honey', hat: 'none' } });
+    expect(restored.self.look).toEqual({ fur: 'grey', hat: 'cap' });
     // Venues dress the bear too.
-    expect((await enter('펍곰', { stadiumId: 'corner-flag', look: { fur: 'chocolate' } })).self.look).toEqual({ fur: 'chocolate' });
+    expect((await enter('펍곰', { stadiumId: 'corner-flag', look: { fur: 'chocolate', hat: 'cap' } })).self.look)
+      .toEqual({ fur: 'chocolate', hat: 'cap' });
   });
 
   it('transfers a snack only to a nearby empty-handed participant in the same room', async () => {

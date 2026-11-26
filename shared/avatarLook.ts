@@ -1,7 +1,8 @@
 /**
  * A player's own look, chosen in the bear locker and seen by everyone in the room. Unlike
  * the team kit it does not change with the match. Fur paints the head, ears, cheeks, paws,
- * thighs and tail; the muzzle tone also covers the inner ears and paw pads.
+ * thighs and tail; the muzzle tone also covers the inner ears and paw pads. A hat takes the
+ * supported club's prop colours, like the scarf.
  */
 export const FURS = ['honey', 'cocoa', 'cream', 'grey', 'chocolate', 'cinnamon'] as const;
 export type Fur = (typeof FURS)[number];
@@ -18,8 +19,12 @@ export const FUR_COLOURS: Readonly<Record<Fur, { label: string; fur: string; muz
 /** The honey bear players have worn so far. */
 export const DEFAULT_FUR: Fur = 'honey';
 
-export interface AvatarLook { fur: Fur }
-export const DEFAULT_LOOK: AvatarLook = { fur: DEFAULT_FUR };
+export const HATS = ['none', 'cap', 'beanie', 'bucket'] as const;
+export type Hat = (typeof HATS)[number];
+export const HAT_LABELS: Readonly<Record<Hat, string>> = { none: '모자 없음', cap: '응원 캡', beanie: '비니', bucket: '버킷햇' };
+
+export interface AvatarLook { fur: Fur; hat: Hat }
+export const DEFAULT_LOOK: AvatarLook = { fur: DEFAULT_FUR, hat: 'none' };
 
 /**
  * Look regions in avatar game files, numbered after the kit regions: a vertex's _REGION is
@@ -31,11 +36,15 @@ export function isFur(value: unknown): value is Fur {
   return typeof value === 'string' && (FURS as readonly string[]).includes(value);
 }
 
-/** A requested look with every unknown part replaced by the default. */
-export function chosenLook(requested: unknown): AvatarLook {
-  const fur = requested && typeof requested === 'object' ? (requested as { fur?: unknown }).fur : undefined;
-  return { fur: isFur(fur) ? fur : DEFAULT_FUR };
+export function isHat(value: unknown): value is Hat {
+  return typeof value === 'string' && (HATS as readonly string[]).includes(value);
 }
 
-/** The look a player wears; players from before looks existed wear the default. */
-export const lookOf = (player: { look?: AvatarLook }): AvatarLook => player.look ?? DEFAULT_LOOK;
+/** A requested look with every unknown part replaced by the default. */
+export function chosenLook(requested: unknown): AvatarLook {
+  const look = requested && typeof requested === 'object' ? requested as { fur?: unknown; hat?: unknown } : {};
+  return { fur: isFur(look.fur) ? look.fur : DEFAULT_FUR, hat: isHat(look.hat) ? look.hat : 'none' };
+}
+
+/** The look a player wears; parts from before they existed are the defaults. */
+export const lookOf = (player: { look?: Partial<AvatarLook> }): AvatarLook => chosenLook(player.look);

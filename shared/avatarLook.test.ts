@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chosenLook, DEFAULT_LOOK, FUR_COLOURS, FURS, isFur, lookOf } from './avatarLook.js';
+import { chosenLook, DEFAULT_LOOK, FUR_COLOURS, FURS, HAT_LABELS, HATS, isFur, isHat, lookOf } from './avatarLook.js';
 
 describe('bear look', () => {
   it('offers six distinct fur colours with the honey bear first', () => {
@@ -11,13 +11,21 @@ describe('bear look', () => {
   });
 
   it('keeps a known fur and replaces anything else with the default', () => {
-    expect(chosenLook({ fur: 'cocoa' })).toEqual({ fur: 'cocoa' });
-    expect(chosenLook({ fur: 'pink' })).toEqual(DEFAULT_LOOK);
+    expect(chosenLook({ fur: 'cocoa' })).toEqual({ fur: 'cocoa', hat: 'none' });
+    expect(chosenLook({ fur: 'cocoa', hat: 'beanie' })).toEqual({ fur: 'cocoa', hat: 'beanie' });
+    expect(chosenLook({ fur: 'pink', hat: 'crown' })).toEqual(DEFAULT_LOOK);
     expect(chosenLook('cocoa')).toEqual(DEFAULT_LOOK);
     expect(chosenLook(undefined)).toEqual(DEFAULT_LOOK);
     expect(isFur('grey')).toBe(true);
     expect(isFur('constructor')).toBe(false);
     expect(lookOf({})).toEqual(DEFAULT_LOOK);
-    expect(lookOf({ look: { fur: 'cream' } })).toEqual({ fur: 'cream' });
+    expect(lookOf({ look: { fur: 'cream' } })).toEqual({ fur: 'cream', hat: 'none' });
+  });
+
+  it('offers no hat first and three hats with their own names', () => {
+    expect(HATS).toEqual(['none', 'cap', 'beanie', 'bucket']);
+    expect(new Set(HATS.map(hat => HAT_LABELS[hat])).size).toBe(4);
+    expect(isHat('bucket')).toBe(true);
+    expect(isHat('toString')).toBe(false);
   });
 });

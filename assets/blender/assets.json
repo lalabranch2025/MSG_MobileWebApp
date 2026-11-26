@@ -16,9 +16,12 @@
       "bear_polo",
       "bear_arm",
       "bear_thigh",
-      "bear_calf"
+      "bear_calf",
+      "bear_hat_cap",
+      "bear_hat_beanie",
+      "bear_hat_bucket"
     ],
-    "maxTriangles": 4200,
+    "maxTriangles": 5600,
     "maxBytes": 400000
   },
   "people": {

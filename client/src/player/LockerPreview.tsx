@@ -3,13 +3,13 @@ import { useRef, useState, type MutableRefObject, type PointerEvent as ReactPoin
 import { MathUtils, NeutralToneMapping, type Group } from 'three'
 import { fanPropsFor, type Equipment } from '../../../shared/matchday'
 import { teamKit } from '../../../shared/teamKits'
-import type { Fur } from '../../../shared/avatarLook'
+import type { Fur, Hat } from '../../../shared/avatarLook'
 import { Icon } from '../ClubGraphics'
-import { avatarGeometry, avatarMaterial } from './avatarGeometry'
-import { bearParts, useBearFile } from './bearModel'
+import { avatarGeometry, avatarMaterial, codeHat } from './avatarGeometry'
+import { bearHat, bearParts, useBearFile } from './bearModel'
 import { FanAccessories } from './FanAccessories'
 
-export interface LockerLook { team: string | null; equipment: Equipment | null; fur: Fur }
+export interface LockerLook { team: string | null; equipment: Equipment | null; fur: Fur; hat: Hat }
 
 /**
  * One bear on a turntable, built from the same parts and joint offsets as the in-game
@@ -22,6 +22,7 @@ function PreviewBear({ look, jersey, stadiumId, cheer, turn }: {
   const file = useBearFile()
   const kit = teamKit(look.team, jersey)
   const parts = file ? bearParts(file, kit, look.fur) : avatarGeometry(kit.shirt, look.fur)
+  const colours = fanPropsFor(look.team, stadiumId)
   const spin = useRef<Group>(null!)
   const arms = useRef<Group[]>([])
   useFrame(({ clock }, dt) => {
@@ -34,9 +35,10 @@ function PreviewBear({ look, jersey, stadiumId, cheer, turn }: {
       arm.rotation.z = MathUtils.damp(arm.rotation.z, side * (cheer ? 2.5 : 0.19), 12, dt)
     })
   })
-  return <group ref={spin} name="locker-bear" userData={{ kit: kit.clubId || 'neutral', equipment: look.equipment ?? 'none', fur: look.fur }}>
+  return <group ref={spin} name="locker-bear" userData={{ kit: kit.clubId || 'neutral', equipment: look.equipment ?? 'none', fur: look.fur, hat: look.hat }}>
     <mesh geometry={parts.body} material={avatarMaterial}/>
-    <FanAccessories player={{ equipment: look.equipment, emote: cheer ? 'cheer' : null, snack: null, carry: null }} kit={fanPropsFor(look.team, stadiumId)}/>
+    {look.hat !== 'none' && <mesh geometry={file ? bearHat(file, look.hat, colours) : codeHat(look.hat, colours)} material={avatarMaterial}/>}
+    <FanAccessories player={{ equipment: look.equipment, emote: cheer ? 'cheer' : null, snack: null, carry: null }} kit={colours}/>
     {([-1, 1] as const).map((side, index) => <group key={side}>
       <group ref={arm => { if (arm) arms.current[index] = arm }} position={[side * 0.302, 0.99, 0]} rotation-z={side * 0.19}>
         <mesh geometry={parts.arm} material={avatarMaterial}/>
@@ -70,8 +72,8 @@ export function LockerPreview({ look, jersey, stadiumId }: { look: LockerLook; j
   return <div className="locker-preview">
     <div className="locker-stage" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       role="img" aria-label="내 곰 미리보기. 끌어서 돌려 볼 수 있어요.">
-      <Canvas dpr={[1, 1.5]} camera={{ position: [0, 1.05, 3.6], fov: 34, near: 0.1, far: 20 }}
-        gl={{ antialias: true, alpha: true, toneMapping: NeutralToneMapping }} onCreated={({ camera }) => camera.lookAt(0, 0.95, 0)}>
+      <Canvas dpr={[1, 1.5]} camera={{ position: [0, 1.15, 3.95], fov: 34, near: 0.1, far: 20 }}
+        gl={{ antialias: true, alpha: true, toneMapping: NeutralToneMapping }} onCreated={({ camera }) => camera.lookAt(0, 1.05, 0)}>
         <hemisphereLight args={['#dfe9ff', '#5d6c82', 1.5]}/>
         <directionalLight position={[2.5, 4, 3]} intensity={1.6}/>
         <directionalLight position={[-3, 2, -2]} intensity={0.6} color="#9fc3ff"/>
