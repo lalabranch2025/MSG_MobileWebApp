@@ -49,7 +49,7 @@ describe.each(['anfield', 'tottenham', 'old-trafford', 'emirates'])('%s pitch-si
   });
 });
 
-describe.each(['anfield', 'old-trafford', 'emirates'])('%s upper-tier LED ribbon', id => {
+describe.each(['anfield', 'old-trafford', 'emirates', 'tottenham'])('%s upper-tier LED ribbon', id => {
   const stadium = getStadium(id);
   const fascia = getUpperTierFascia(stadium);
   const modules = upperBandModules(fascia);
@@ -81,8 +81,10 @@ describe.each(['anfield', 'old-trafford', 'emirates'])('%s upper-tier LED ribbon
   });
 });
 
-it('Tottenham keeps its single tier and roof, so it has no upper ribbon', () => {
-  expect(getUpperTierFascia(getStadium('tottenham'))).toEqual([]);
+it('Tottenham has three ribbon tiers on each side stand and none on the single-tier South Stand', () => {
+  const fascia = getUpperTierFascia(getStadium('tottenham'));
+  for (const side of ['left', 'right']) expect(fascia.filter(span => span.terrace.id === side)).toHaveLength(3);
+  expect(fascia.filter(span => span.terrace.id === 'far')).toEqual([]);
 });
 
 it('rotates the Coupang Play creatives with the others', () => {

@@ -20,7 +20,7 @@ const options = {};
 for (let index = 2; index < process.argv.length; index++) {
   const key = process.argv[index];
   if (key === '--help') {
-    console.log('node scripts/benchmark-matchday.mjs --label NAME [--app-dir DIR] [--quality auto|low] [--seconds 15] [--counts 1,6,20] [--stadiums anfield,old-trafford] [--devices pc,mobile] [--port 4324] [--chrome PATH]');
+    console.log('node scripts/benchmark-matchday.mjs --label NAME [--app-dir DIR] [--quality auto|low] [--seconds 15] [--counts 1,6,20] [--stadiums anfield,old-trafford,tottenham,emirates] [--devices pc,mobile] [--port 4324] [--chrome PATH]');
     process.exit(0);
   }
   if (!key.startsWith('--') || !process.argv[index + 1] || process.argv[index + 1].startsWith('--')) throw new Error('Expected --option value: ' + key);
@@ -40,7 +40,8 @@ const port = Number(options.port || 4324);
 if (!['auto', 'low'].includes(quality)) throw new Error('--quality must be auto or low.');
 if (!Number.isFinite(seconds) || seconds < 5 || seconds > 120) throw new Error('--seconds must be between 5 and 120.');
 if (counts.some(value => !Number.isInteger(value) || value < 1 || value > 100)) throw new Error('--counts must contain integers from 1 to 100.');
-if (stadiums.some(value => !['anfield', 'old-trafford'].includes(value))) throw new Error('--stadiums supports anfield,old-trafford.');
+const STADIUM_IDS = ['anfield', 'old-trafford', 'tottenham', 'emirates'];
+if (stadiums.some(value => !STADIUM_IDS.includes(value))) throw new Error('--stadiums supports ' + STADIUM_IDS.join(',') + '.');
 if (devices.some(value => !['pc', 'mobile'].includes(value))) throw new Error('--devices supports pc,mobile.');
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid --port.');
 const chrome = options.chrome || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
