@@ -1,13 +1,16 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, MeshBasicMaterial, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type Mesh,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, MeshBasicMaterial, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type Mesh,
 } from 'three';
 import type { MatchDefinition } from '../../../../shared/match';
 import type { MatchdayPhase } from '../../../../shared/matchday';
 import type { Player, Pose } from '../../../../shared/protocol';
 import type { StadiumDefinition, StadiumField } from '../../../../shared/stadiums';
-import { AD_BOARD, adBoardModules, plazaBillboard, upperBandModules, type AdModule, type BandModule, type BillboardModule } from './adBoardLayout';
+import {
+  AD_BOARD, adBoardModules, cameraCarpets, carpetViewpoint, plazaBillboard, upperBandModules,
+  type AdModule, type BandModule, type BillboardModule, type CarpetModule,
+} from './adBoardLayout';
 import { AD_CAMPAIGNS } from './adCampaigns';
 import { AD_CREATIVES, AD_TILE, adRowHeight, createAdAtlas } from './adCreatives';
 import { AD_SLOTS, adPlaylist, adSchedule, surfaceOffset, takeoverCreative } from './adSchedule';
@@ -22,9 +25,10 @@ const HOUSING = new Color('#14181e');
  * in front of a dark housing) and the upper-tier ribbon panels (a face on the existing fascia
  * housing). `adPass` marks the faces people walk through; the ribbon and billboard never open.
  */
-function buildBoards(field: StadiumField, bands: readonly BandModule[], billboard: BillboardModule | null) {
+function buildBoards(field: StadiumField, bands: readonly BandModule[], billboard: BillboardModule | null,
+  carpets: readonly CarpetModule[]) {
   const positions: number[] = [], colors: number[] = [], uvs: number[] = [], faces: number[] = [], lengths: number[] = [];
-  // adSlot is the surface index in AD_SLOTS (0 pitch, 1 upper, 2 plaza): each keeps its own rotation.
+  // adSlot is the surface index in AD_SLOTS (0 pitch, 1 upper, 2 plaza, 3 floor): each keeps its own rotation.
   const passes: number[] = [], slots: number[] = [];
   for (const band of bands) {
     const along = new Vector3(Math.cos(band.yaw), 0, -Math.sin(band.yaw));
@@ -69,6 +73,17 @@ function buildBoards(field: StadiumField, bands: readonly BandModule[], billboar
   }
   for (const module of adBoardModules(field)) housedBoard(module, AD_BOARD, 0, 1);
   if (billboard) housedBoard(billboard, { base: billboard.base, height: billboard.height, depth: 0.22, tilt: 0 }, 2, 0);
+  // adQ is 1 everywhere except the camera carpets, whose uv is projective (uv·q, divided by q per pixel).
+  const qs = new Array<number>(positions.length / 3).fill(1);
+  for (const carpet of carpets) {
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const index of [0, 1, 2, 0, 2, 3]) {
+      const p = carpet.corners[index], q = carpet.q[index];
+      positions.push(p.x, p.y, p.z); colors.push(1, 1, 1);
+      uvs.push(uv[index][0] * q, uv[index][1] * q); qs.push(q);
+      faces.push(1); lengths.push(carpet.length); passes.push(0); slots.push(3);
+    }
+  }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
@@ -77,6 +92,7 @@ function buildBoards(field: StadiumField, bands: readonly BandModule[], billboar
   geometry.setAttribute('adLength', new BufferAttribute(new Float32Array(lengths), 1));
   geometry.setAttribute('adPass', new BufferAttribute(new Float32Array(passes), 1));
   geometry.setAttribute('adSlot', new BufferAttribute(new Float32Array(slots), 1));
+  geometry.setAttribute('adQ', new BufferAttribute(new Float32Array(qs), 1));
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -85,7 +101,7 @@ function createBoardMaterial(atlas: ReturnType<typeof createAdAtlas>) {
   const uniforms = {
     adAtlas: { value: atlas.texture }, adRows: { value: atlas.rows },
     // x: pitch-side boards, y: upper-tier ribbon, z: plaza billboard (AD_SLOTS order).
-    adCurrent: { value: new Vector3() }, adNext: { value: new Vector3() }, adProgress: { value: new Vector3(1, 1, 1) },
+    adCurrent: { value: new Vector4() }, adNext: { value: new Vector4() }, adProgress: { value: new Vector4(1, 1, 1, 1) },
     adPeople: { value: Array.from({ length: MAX_PEOPLE }, () => new Vector2(1e5, 1e5)) }, adPeopleCount: { value: 0 },
   };
   const material = new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide });
@@ -93,15 +109,15 @@ function createBoardMaterial(atlas: ReturnType<typeof createAdAtlas>) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec2 adUv; attribute float adFace; attribute float adLength; attribute float adPass; attribute float adSlot;
-varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying float vAdPass; varying float vAdSlot; varying vec3 vAdWorld;`)
+attribute vec2 adUv; attribute float adFace; attribute float adLength; attribute float adPass; attribute float adSlot; attribute float adQ;
+varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying float vAdPass; varying float vAdSlot; varying float vAdQ; varying vec3 vAdWorld;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vAdUv = adUv; vAdFace = adFace; vAdLength = adLength; vAdPass = adPass; vAdSlot = adSlot; vAdWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+vAdUv = adUv; vAdFace = adFace; vAdLength = adLength; vAdPass = adPass; vAdSlot = adSlot; vAdQ = adQ; vAdWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform sampler2D adAtlas; uniform float adRows; uniform vec3 adCurrent, adNext, adProgress;
+uniform sampler2D adAtlas; uniform float adRows; uniform vec4 adCurrent, adNext, adProgress;
 uniform vec2 adPeople[${MAX_PEOPLE}]; uniform int adPeopleCount;
-varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying float vAdPass; varying float vAdSlot; varying vec3 vAdWorld;
+varying vec2 vAdUv; varying float vAdFace; varying float vAdLength; varying float vAdPass; varying float vAdSlot; varying float vAdQ; varying vec3 vAdWorld;
 float adBayer(vec2 pixel) {
   const float matrix[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
   ivec2 cell = ivec2(mod(pixel, 4.0));
@@ -122,14 +138,16 @@ for (int i = 0; i < ${MAX_PEOPLE}; i++) {
       // Both rows and the dot grid are sampled outside any branch, so mipmap derivatives stay valid.
       .replace('#include <color_fragment>', `#include <color_fragment>
 // The current advert slides down as the next one drops in from above; each surface has its own rows.
-vec3 surface = vec3(step(vAdSlot, 0.5), step(0.5, vAdSlot) * step(vAdSlot, 1.5), step(1.5, vAdSlot));
-float shifted = vAdUv.y + dot(adProgress, surface);
-vec3 current = adTile(dot(adCurrent, surface), vec2(vAdUv.x, min(shifted, 1.0)));
-vec3 next = adTile(dot(adNext, surface), vec2(vAdUv.x, max(shifted - 1.0, 0.0)));
+vec4 surface = vec4(step(vAdSlot, 0.5), step(0.5, vAdSlot) * step(vAdSlot, 1.5), step(1.5, vAdSlot) * step(vAdSlot, 2.5), step(2.5, vAdSlot));
+// Carpet uv is projective; every other face has q = 1.
+vec2 adUvP = vAdUv / vAdQ;
+float shifted = adUvP.y + dot(adProgress, surface);
+vec3 current = adTile(dot(adCurrent, surface), vec2(adUvP.x, min(shifted, 1.0)));
+vec3 next = adTile(dot(adNext, surface), vec2(adUvP.x, max(shifted - 1.0, 0.0)));
 vec3 led = mix(current, next, step(1.0, shifted));
 // A fine LED dot grid that fades out with distance, before it can shimmer.
-float columns = vAdUv.x * vAdLength * 36.0;
-vec2 cell = fract(vec2(columns, vAdUv.y * 26.0));
+float columns = adUvP.x * vAdLength * 36.0;
+vec2 cell = fract(vec2(columns, adUvP.y * 26.0));
 float dots = mix(0.74 + 0.4 * smoothstep(0.5, 0.18, length(cell - 0.5)), 1.0, smoothstep(0.3, 0.9, fwidth(columns)));
 if (vAdFace > 0.5) diffuseColor.rgb = led * dots * 1.08;`);
   };
@@ -185,7 +203,12 @@ export default function AdBoards({ stadium, field, match, video, players, selfId
   }, [stadium.id]);
   const bands = useMemo(() => upperBandModules(getUpperTierFascia(stadium)), [stadium]);
   const billboard = useMemo(() => stadium.layout.cityDistrict ? plazaBillboard(stadium.layout.cityDistrict) : null, [stadium]);
-  const geometry = useMemo(() => buildBoards(field, bands, billboard), [field, bands, billboard]);
+  const carpets = useMemo(() => {
+    const mainStand = stadium.layout.terraces?.find(terrace => terrace.id === 'left');
+    const goal = stadium.layout.goals?.[0];
+    return mainStand && goal ? cameraCarpets(field, goal.width, carpetViewpoint(field, mainStand)) : [];
+  }, [stadium, field]);
+  const geometry = useMemo(() => buildBoards(field, bands, billboard, carpets), [field, bands, billboard, carpets]);
   const atlas = useMemo(() => createAdAtlas(match), [match]);
   const board = useMemo(() => createBoardMaterial(atlas), [atlas]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -251,5 +274,5 @@ export default function AdBoards({ stadium, field, match, video, players, selfId
       .finally(() => { reading.current = null; });
   }
   return <mesh ref={mesh} name="pitch-ad-boards" geometry={geometry} material={board.material} raycast={() => undefined}
-    userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true, upperBandPanels: bands.length, plazaBillboard: billboard?.buildingId ?? null }}/>;
+    userData={{ creatives: AD_CREATIVES.map(creative => creative.id), passThrough: true, upperBandPanels: bands.length, plazaBillboard: billboard?.buildingId ?? null, cameraCarpets: carpets.length }}/>;
 }
