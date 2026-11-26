@@ -3,7 +3,7 @@ import { getStadium } from '../../../../shared/stadiums';
 import { createStadiumCrew } from '../../../../shared/stadiumCrew';
 import { isWalkable, moveWithinWorld } from '../../../../shared/movement';
 import { terraceLocal } from '../../../../shared/terraces';
-import { AD_BOARD, adBoardModules, PLAZA_BILLBOARD, plazaBillboard, UPPER_BAND, upperBandModules } from './adBoardLayout';
+import { AD_BOARD, adBoardModules, CAMERA_CARPET, cameraCarpets, carpetUv, carpetViewpoint, PLAZA_BILLBOARD, plazaBillboard, UPPER_BAND, upperBandModules } from './adBoardLayout';
 import { AD_CREATIVES } from './adCreatives';
 import { FASCIA, getUpperTierFascia } from './decorativeStands';
 
@@ -129,5 +129,71 @@ describe.each(['anfield', 'tottenham', 'old-trafford', 'emirates'])('%s plaza bi
 
   it('adds nothing to walking: the wall in front of the billboard is still walkable up to the building', () => {
     expect(isWalkable(billboard.x - 0.6, billboard.z, layout)).toBe(true);
+  });
+});
+describe.each(['anfield', 'tottenham', 'old-trafford', 'emirates'])('%s camera carpets', id => {
+  const { layout } = getStadium(id);
+  const field = layout.field!, goal = layout.goals![0];
+  const main = layout.terraces!.find(terrace => terrace.id === 'left')!;
+  const view = carpetViewpoint(field, main);
+  const carpets = cameraCarpets(field, goal.width, view);
+
+  it('paints for the top row of the main stand on the halfway line', () => {
+    const back = main.x - main.rows * main.rowDepth;
+    expect(view.x).toBeLessThan(main.x);
+    expect(view.x).toBeGreaterThan(back);
+    expect(view.z).toBeCloseTo(field.centerZ, 6);
+    expect(view.y).toBeGreaterThan(8);
+  });
+
+  it('lies on the strip behind each goal line, beside the goal and clear of the boards', () => {
+    expect(carpets).toHaveLength(4);
+    for (const carpet of carpets) {
+      const line = carpet.goal === 'near' ? field.nearZ : field.farZ;
+      const post = field.centerX + carpet.side * goal.width / 2;
+      for (const corner of carpet.corners) {
+        const behind = (corner.z - line) * (carpet.goal === 'near' ? 1 : -1);
+        expect(behind).toBeGreaterThan(0.1);
+        expect(behind).toBeLessThan(AD_BOARD.offset - 0.3);
+        expect((corner.x - post) * carpet.side).toBeGreaterThanOrEqual(CAMERA_CARPET.postClear - 1e-9);
+        expect(Math.abs(corner.x - field.centerX)).toBeLessThan(field.width / 2);
+      }
+      // A readable board from the viewpoint: at least 0.4 m tall, LED tile proportions.
+      expect(carpet.height).toBeGreaterThan(0.4);
+      expect(carpet.length / carpet.height).toBeCloseTo(CAMERA_CARPET.aspect, 6);
+    }
+  });
+
+  it('maps every floor point to where the viewpoint sees it on the standing board', () => {
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const carpet of carpets) {
+      // The corners are the board corners exactly.
+      carpet.corners.forEach((corner, index) => {
+        const seen = carpetUv(carpet, view, corner);
+        expect(seen.u).toBeCloseTo(uv[index][0], 6);
+        expect(seen.v).toBeCloseTo(uv[index][1], 6);
+      });
+      // Inside each triangle the shader's (uv·q)/q interpolation is the true projection.
+      for (const triangle of [[0, 1, 2], [0, 2, 3]]) {
+        for (const [a, b] of [[0.2, 0.3], [0.6, 0.1], [0.25, 0.5], [1 / 3, 1 / 3]]) {
+          const w = [1 - a - b, a, b];
+          const mix = (pick: (index: number) => number) => triangle.reduce((sum, index, k) => sum + w[k] * pick(index), 0);
+          const q = mix(index => carpet.q[index]);
+          const shader = { u: mix(index => uv[index][0] * carpet.q[index]) / q, v: mix(index => uv[index][1] * carpet.q[index]) / q };
+          const point = { x: mix(index => carpet.corners[index].x), y: mix(index => carpet.corners[index].y), z: mix(index => carpet.corners[index].z) };
+          const seen = carpetUv(carpet, view, point);
+          expect(shader.u).toBeCloseTo(seen.u, 9);
+          expect(shader.v).toBeCloseTo(seen.v, 9);
+        }
+      }
+    }
+  });
+
+  it('adds nothing to walking: the strip stays walkable', () => {
+    for (const carpet of carpets) {
+      const c = carpet.corners;
+      const middle = { x: (c[0].x + c[1].x + c[2].x + c[3].x) / 4, z: (c[0].z + c[1].z + c[2].z + c[3].z) / 4 };
+      expect(isWalkable(middle.x, middle.z, layout)).toBe(true);
+    }
   });
 });
