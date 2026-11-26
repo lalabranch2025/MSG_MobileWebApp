@@ -153,6 +153,47 @@ describe('matchday rooms and shared props', () => {
     expect((await enter('아스널팬', { stadiumId: 'emirates' })).self.team).toBe('arsenal');
   });
 
+  it('dresses new guests in the team and prop chosen in the entry locker', async () => {
+    const host = await enter('원정곰', { stadiumId: 'anfield', team: 'tottenham', equipment: 'scarf' });
+    expect(host.self).toMatchObject({ team: 'tottenham', equipment: 'scarf' });
+    const neutral = await enter('중립곰', { roomId: host.watch.id, team: null });
+    expect(neutral.self).toMatchObject({ team: null, equipment: null });
+    await vi.waitFor(() => expect(neutral.state.players.find(player => player.id === host.self.id))
+      .toMatchObject({ team: 'tottenham', equipment: 'scarf' }));
+    // A club outside this match or a prop this stadium does not offer falls back quietly.
+    const stray = await enter('딴팀곰', { roomId: host.watch.id, team: 'arsenal', equipment: 'flag-checks' });
+    expect(stray.self).toMatchObject({ team: 'liverpool', equipment: null });
+    expect(stray.state.notices).toEqual([]);
+    // A reconnect keeps the room's saved look rather than the entry choice.
+    host.socket.disconnect();
+    const restored = await enter('복귀곰', { roomId: host.watch.id, resumeKey: host.key, team: null, equipment: null });
+    expect(restored.self).toMatchObject({ participantId: host.self.participantId, team: 'tottenham', equipment: 'scarf' });
+    // A venue has no props but still takes the team.
+    const pub = await enter('펍곰', { stadiumId: 'corner-flag', team: null, equipment: 'scarf' });
+    expect(pub.self.team).toBeNull();
+    expect(pub.self.equipment).toBeUndefined();
+  });
+
+  it('wears the chosen fur colour from entry and lets the bear change it in the room', async () => {
+    const cocoa = await enter('코코아곰', { stadiumId: 'anfield', look: { fur: 'cocoa' } });
+    expect(cocoa.self.look).toEqual({ fur: 'cocoa' });
+    const plain = await enter('기본곰', { roomId: cocoa.watch.id });
+    expect(plain.self.look).toEqual({ fur: 'honey' });
+    const odd = await enter('이상한곰', { roomId: cocoa.watch.id, look: { fur: 'pink' } as never });
+    expect(odd.self.look).toEqual({ fur: 'honey' });
+    const furOf = (state: { players: Player[] }) => state.players.find(player => player.id === cocoa.self.id)?.look?.fur;
+    cocoa.socket.emit('look', { fur: 'cream' });
+    await vi.waitFor(() => expect(furOf(plain.state)).toBe('cream'));
+    cocoa.socket.emit('look', { fur: 'pink' } as never);
+    await vi.waitFor(() => expect(cocoa.state.notices.at(-1)).toContain('털색'));
+    expect(furOf(plain.state)).toBe('cream');
+    cocoa.socket.disconnect();
+    const restored = await enter('복귀곰', { roomId: cocoa.watch.id, resumeKey: cocoa.key, look: { fur: 'grey' } });
+    expect(restored.self.look).toEqual({ fur: 'cream' });
+    // Venues dress the bear too.
+    expect((await enter('펍곰', { stadiumId: 'corner-flag', look: { fur: 'chocolate' } })).self.look).toEqual({ fur: 'chocolate' });
+  });
+
   it('transfers a snack only to a nearby empty-handed participant in the same room', async () => {
     const host = await enter('주는팬', { stadiumId: 'anfield' });
     const friend = await enter('받는팬', { roomId: host.watch.id });

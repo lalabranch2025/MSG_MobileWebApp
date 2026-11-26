@@ -20,13 +20,13 @@ const options = {};
 for (let index = 2; index < process.argv.length; index++) {
   const key = process.argv[index];
   if (key === '--help') {
-    console.log('node scripts/benchmark-matchday.mjs --label NAME [--app-dir DIR] [--quality auto|low] [--seconds 15] [--counts 1,6,20] [--stadiums anfield,old-trafford,tottenham,emirates] [--devices pc,mobile] [--port 4324] [--chrome PATH]');
+    console.log('node scripts/benchmark-matchday.mjs --label NAME [--app-dir DIR] [--quality auto|low] [--seconds 15] [--counts 1,6,20] [--stadiums anfield,old-trafford,tottenham,emirates] [--devices pc,mobile] [--port 4324] [--chrome PATH] [--furs same|mixed]');
     process.exit(0);
   }
   if (!key.startsWith('--') || !process.argv[index + 1] || process.argv[index + 1].startsWith('--')) throw new Error('Expected --option value: ' + key);
   options[key.slice(2)] = process.argv[++index];
 }
-const supported = new Set(['app-dir', 'label', 'quality', 'seconds', 'counts', 'stadiums', 'devices', 'port', 'chrome']);
+const supported = new Set(['app-dir', 'label', 'quality', 'seconds', 'counts', 'stadiums', 'devices', 'port', 'chrome', 'furs']);
 for (const key of Object.keys(options)) if (!supported.has(key)) throw new Error('Unknown option: --' + key);
 const label = options.label;
 if (!label || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(label)) throw new Error('--label must start with a letter/number and use letters, numbers, dots, underscores or hyphens.');
@@ -37,6 +37,10 @@ const counts = (options.counts || '1,6,20').split(',').map(Number);
 const stadiums = (options.stadiums || 'anfield,old-trafford').split(',');
 const devices = (options.devices || 'pc').split(',');
 const port = Number(options.port || 4324);
+// mixed: bots cycle through the six locker fur colours (one avatar batch per kit and fur).
+const furs = options.furs || 'same';
+const FUR_CYCLE = ['honey', 'cocoa', 'cream', 'grey', 'chocolate', 'cinnamon'];
+if (!['same', 'mixed'].includes(furs)) throw new Error('--furs must be same or mixed.');
 if (!['auto', 'low'].includes(quality)) throw new Error('--quality must be auto or low.');
 if (!Number.isFinite(seconds) || seconds < 5 || seconds > 120) throw new Error('--seconds must be between 5 and 120.');
 if (counts.some(value => !Number.isInteger(value) || value < 1 || value > 100)) throw new Error('--counts must contain integers from 1 to 100.');
@@ -173,7 +177,8 @@ async function joinBot(roomId, stadium, index, stats) {
       }
       resolvePromise(joined);
     });
-    socket.once('connect', () => socket.emit('join', { nickname: '측정팬' + (index + 1), roomId, direct: true }));
+    socket.once('connect', () => socket.emit('join', { nickname: '측정팬' + (index + 1), roomId, direct: true,
+      ...(furs === 'mixed' ? { look: { fur: FUR_CYCLE[(index + 1) % FUR_CYCLE.length] } } : {}) }));
     socket.connect();
   });
   return { socket, initialPose: { x: player.x, z: player.z, yaw: player.yaw } };

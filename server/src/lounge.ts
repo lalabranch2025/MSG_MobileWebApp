@@ -15,6 +15,8 @@ import { createHttpServer } from './http.js';
 import { createIceServers, RoomVoice } from './voice.js';
 import { selectableMatchIds } from '../../shared/venues.js';
 import { voiceHeight } from '../../shared/voice.js';
+import { chosenEquipment, chosenTeam } from '../../shared/avatarChoice.js';
+import { chosenLook, isFur } from '../../shared/avatarLook.js';
 import { RoomFootball } from '../../shared/football.js';
 import { CHICKEN_MENUS, ORDER_RATE, ORDER_RETENTION_MS, type TableOrder } from '../../shared/venueOrders.js';
 import { PubGames } from './pubGames.js';
@@ -240,6 +242,7 @@ export function createLounge(options: LoungeOptions = {}) {
     let standingPose: Pose | null = null;
     const canClock = withinRate(8, 1000);
     const canChangeTeam = withinRate(4, 2000);
+    const canChangeLook = withinRate(4, 2000);
     const notice = (message: string) => { if (canNotify()) socket.emit('notice', message); };
     // A visit is one socket's stay in a room; a resumed session starts a new one marked returning.
     const zones = new ZoneTracker();
@@ -359,12 +362,13 @@ export function createLounge(options: LoungeOptions = {}) {
         const start = request.direct === true ? terraceSpawn(room, slot) : room.layout.spawnPosition(slot);
         const yaw = request.direct && room.info.stadiumId !== 'north-end'
           ? Math.atan2(room.layout.board.x - start.x, room.layout.board.z - start.z) : Math.PI;
-        // New guests support the home side until they choose; the slot colour remains for
-        // the participant list and for guests who choose no team.
+        // New guests wear the team picked in the entry locker, or the home side by default;
+        // the slot colour remains for the participant list and for guests who choose no team.
         player = { id: socket.id, participantId: randomUUID(), nickname, ...start, yaw, jumpAt: null, seatId: null,
-          color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0, team: roomTeams(room.info)[0] };
+          color: jerseys[slot % jerseys.length], emote: null, emoteAt: 0, team: chosenTeam(request.team, roomTeams(room.info)),
+          look: chosenLook(request.look) };
         if (isMatchdayStadium(room.info.stadiumId)) Object.assign(player, {
-          equipment: null, snack: null, access: request.access ?? 'sports-pass',
+          equipment: chosenEquipment(request.equipment, room.info.stadiumId), snack: null, access: request.access ?? 'sports-pass',
         });
         if (room.pub) player.carry = null;
       }
@@ -584,6 +588,14 @@ export function createLounge(options: LoungeOptions = {}) {
       player.team = clubId;
       room.dirty = true;
       record('team_select', { club_id: clubId ?? 'none' });
+    });
+    socket.on('look', look => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !canChangeLook()) return;
+      if (!look || typeof look !== 'object' || !isFur(look.fur)) { notice('털색 목록에서 다시 골라 주세요.'); return; }
+      player.look = { fur: look.fur };
+      room.dirty = true;
+      record('look_select', { fur: look.fur });
     });
     socket.on('snackTake', snack => {
       const player = room?.players.get(socket.id);

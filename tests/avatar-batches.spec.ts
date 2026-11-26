@@ -47,7 +47,13 @@ test('같은 유니폼 팬이 늘어도 아바타 그리기 호출이 늘지 않
     expect(await settledCalls(canvas)).toBe(alone)
     guests[0].emit('team', 'tottenham')
     await expect(page.locator('[data-self="false"][data-team="tottenham"]')).toHaveCount(1)
-    expect(await settledCalls(canvas) - alone).toBeLessThanOrEqual(4)
+    const twoKits = await settledCalls(canvas)
+    expect(twoKits - alone).toBeLessThanOrEqual(4)
+    // A different fur colour in the same kit is one more batch of parts, not one per fan.
+    guests[1].emit('look', { fur: 'cocoa' })
+    guests[2].emit('look', { fur: 'cocoa' })
+    await expect(page.locator('[data-self="false"][data-fur="cocoa"]')).toHaveCount(2)
+    expect(await settledCalls(canvas) - twoKits).toBeLessThanOrEqual(4)
   } finally {
     for (const socket of guests) socket.disconnect()
   }
