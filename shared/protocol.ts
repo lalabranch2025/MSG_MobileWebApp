@@ -121,7 +121,8 @@ export interface ClientToServerEvents {
   emote: (kind: Emote) => void;
   equip: (equipment: Equipment | null) => void;
   team: (clubId: string | null) => void;
-  look: (look: AvatarLook) => void;
+  /** Changes the parts sent (fur, hat); parts left out stay as they are. */
+  look: (look: Partial<AvatarLook>) => void;
   snackTake: (snack: Snack) => void;
   snackGive: (targetParticipantId: string) => void;
   ritual: () => void;

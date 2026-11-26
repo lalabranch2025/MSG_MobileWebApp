@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { EQUIPMENT_LABELS, equipmentForStadium, fanPropsFor } from '../../../shared/matchday'
 import type { MatchDefinition } from '../../../shared/match'
 import { teamKit } from '../../../shared/teamKits'
-import { FURS, FUR_COLOURS } from '../../../shared/avatarLook'
+import { FURS, FUR_COLOURS, HATS, HAT_LABELS } from '../../../shared/avatarLook'
 import { Icon } from '../ClubGraphics'
 import { track } from '../analytics'
 import { LockerPreview, type LockerLook } from './LockerPreview'
 import './avatarLocker.css'
 
 export type { LockerLook }
-const TABS = [['team', '응원 팀'], ['fur', '털색'], ['props', '소품']] as const
+const TABS = [['team', '응원 팀'], ['fur', '털색'], ['hat', '모자'], ['props', '소품']] as const
 type Tab = (typeof TABS)[number][0]
 
 /**
@@ -38,17 +38,18 @@ export function AvatarLocker({ open, where, match, stadiumId, jersey, value, onC
   const offered = equipmentForStadium(stadiumId)
   const props = fanPropsFor(draft.team, stadiumId)
   const teams: [string | null, string][] = [[match.homeClubId, match.homeKo], [match.awayClubId, match.awayKo], [null, '팀 없음']]
-  // Random dresses the look only (fur and prop); the supported team is a choice other fans see.
+  // Random dresses the look only (fur, hat and prop); the supported team is a choice other fans see.
   function randomize() {
     const pick = <T,>(options: readonly T[], current: T) => {
       const others = options.filter(option => option !== current)
       return others[Math.floor(Math.random() * others.length)] ?? current
     }
-    setDraft({ ...draft, fur: pick(FURS, draft.fur), equipment: offered.length ? pick([null, ...offered], draft.equipment) : null })
+    setDraft({ ...draft, fur: pick(FURS, draft.fur), hat: pick(HATS, draft.hat),
+      equipment: offered.length ? pick([null, ...offered], draft.equipment) : null })
   }
   function save() {
     onSave(draft)
-    track('locker_save', { where, club_id: draft.team ?? 'none', item: draft.equipment ?? 'none', fur: draft.fur })
+    track('locker_save', { where, club_id: draft.team ?? 'none', item: draft.equipment ?? 'none', fur: draft.fur, hat: draft.hat })
     dialog.current?.close()
   }
   function step(event: KeyboardEvent, by: number) {
@@ -92,6 +93,16 @@ export function AvatarLocker({ open, where, match, stadiumId, jersey, value, onC
             </button>)}
           </div>
           <p className="locker-note">머리·귀·손발·꼬리의 털 색이에요. 응원 팀과 상관없이 어느 경기장에서든 같아요.</p>
+        </div> : tab === 'hat' ? <div role="tabpanel" id="locker-panel-hat" aria-labelledby="locker-tab-hat" className="locker-panel">
+          <div className="locker-grid">
+            {HATS.map(hat => <button key={hat} type="button" className="locker-item" aria-pressed={draft.hat === hat}
+              onClick={() => setDraft({ ...draft, hat })}>
+              <i aria-hidden="true" className={'locker-swatch' + (hat === 'none' ? ' empty' : '')}
+                style={hat === 'none' ? undefined : { background: props.prop, borderColor: props.trim }}/>
+              <span>{HAT_LABELS[hat]}</span>
+            </button>)}
+          </div>
+          <p className="locker-note">모자 색은 응원 팀 색을 따라요. 귀는 모자 밖으로 나와요.</p>
         </div> : <div role="tabpanel" id="locker-panel-props" aria-labelledby="locker-tab-props" className="locker-panel">
           {offered.length ? <>
             <div className="locker-grid">

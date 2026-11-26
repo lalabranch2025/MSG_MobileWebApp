@@ -119,6 +119,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.equipment = player.equipment ?? '';
       label.current.dataset.snack = player.snack ?? '';
       label.current.dataset.fur = lookOf(player).fur;
+      label.current.dataset.hat = lookOf(player).hat;
       label.current.dataset.carry = player.carry ?? '';
       anim.labelledAt = t;
     }
