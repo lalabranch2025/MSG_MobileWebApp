@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { KIT_REGIONS, neutralKit, type TeamKit } from '../../../shared/teamKits';
 import { DEFAULT_FUR, FUR_COLOURS, LOOK_REGIONS, type Fur, type Hat } from '../../../shared/avatarLook';
 import { loadModelGeometries } from '../world/modelGeometry';
+import { LOOK_REGION } from './avatarFur';
 
 /**
  * The Blender bear (assets/blender/avatars/bear.py) painted in a team kit. Parts stay in
@@ -30,14 +31,19 @@ export function paintRegions(source: BufferGeometry, kit: TeamKit, fur: Fur = DE
   const look = FUR_COLOURS[fur];
   const colours = [...KIT_REGIONS.map(name => kit[name]), ...LOOK_REGIONS.map(name => look[name])].map(hex => new Color(hex));
   const values = new Float32Array(region.count * 3);
+  // 1 = fur, 2 = muzzle (look regions follow the kit regions), else 0: see avatarFur.ts.
+  const looks = new Float32Array(region.count);
   for (let i = 0; i < region.count; i++) {
     const index = Math.round(region.getX(i)) - 1;
+    const look = index - KIT_REGIONS.length + 1;
+    looks[i] = look >= 1 && look <= LOOK_REGIONS.length ? look : 0;
     const colour = colours[index];
     values[i * 3] = colour ? colour.r : base.getX(i);
     values[i * 3 + 1] = colour ? colour.g : base.getY(i);
     values[i * 3 + 2] = colour ? colour.b : base.getZ(i);
   }
   geometry.setAttribute('color', new BufferAttribute(values, 3));
+  geometry.setAttribute(LOOK_REGION, new BufferAttribute(looks, 1));
   geometry.boundingSphere = source.boundingSphere;
   return geometry;
 }
