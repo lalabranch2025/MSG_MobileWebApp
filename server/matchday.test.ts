@@ -153,6 +153,27 @@ describe('matchday rooms and shared props', () => {
     expect((await enter('아스널팬', { stadiumId: 'emirates' })).self.team).toBe('arsenal');
   });
 
+  it('dresses new guests in the team and prop chosen in the entry locker', async () => {
+    const host = await enter('원정곰', { stadiumId: 'anfield', team: 'tottenham', equipment: 'scarf' });
+    expect(host.self).toMatchObject({ team: 'tottenham', equipment: 'scarf' });
+    const neutral = await enter('중립곰', { roomId: host.watch.id, team: null });
+    expect(neutral.self).toMatchObject({ team: null, equipment: null });
+    await vi.waitFor(() => expect(neutral.state.players.find(player => player.id === host.self.id))
+      .toMatchObject({ team: 'tottenham', equipment: 'scarf' }));
+    // A club outside this match or a prop this stadium does not offer falls back quietly.
+    const stray = await enter('딴팀곰', { roomId: host.watch.id, team: 'arsenal', equipment: 'flag-checks' });
+    expect(stray.self).toMatchObject({ team: 'liverpool', equipment: null });
+    expect(stray.state.notices).toEqual([]);
+    // A reconnect keeps the room's saved look rather than the entry choice.
+    host.socket.disconnect();
+    const restored = await enter('복귀곰', { roomId: host.watch.id, resumeKey: host.key, team: null, equipment: null });
+    expect(restored.self).toMatchObject({ participantId: host.self.participantId, team: 'tottenham', equipment: 'scarf' });
+    // A venue has no props but still takes the team.
+    const pub = await enter('펍곰', { stadiumId: 'corner-flag', team: null, equipment: 'scarf' });
+    expect(pub.self.team).toBeNull();
+    expect(pub.self.equipment).toBeUndefined();
+  });
+
   it('transfers a snack only to a nearby empty-handed participant in the same room', async () => {
     const host = await enter('주는팬', { stadiumId: 'anfield' });
     const friend = await enter('받는팬', { roomId: host.watch.id });

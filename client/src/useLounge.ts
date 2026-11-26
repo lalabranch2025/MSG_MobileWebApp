@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
 import { setAnalyticsContext, track } from './analytics'
+import { saveAvatarPrefs } from './player/avatarPrefs'
 import { ZoneTracker, zoneAt, type ZoneChange } from '../../shared/analytics'
 import { getStadium, type StadiumLayout } from '../../shared/stadiums'
 import { VENUE_MATCH_IDS } from '../../shared/venues'
@@ -283,7 +284,7 @@ export function useLounge() {
     }
   }, [])
 
-  function join(name: string, direct = false, options: Partial<Pick<JoinRequest, 'roomId' | 'visibility' | 'mood' | 'access'>> = {}) {
+  function join(name: string, direct = false, options: Partial<Pick<JoinRequest, 'roomId' | 'visibility' | 'mood' | 'access' | 'team' | 'equipment'>> = {}) {
     const connection = socket.current
     if (!connection?.connected || awaitingJoin.current) return
     const invited = invitedRoom()
@@ -367,11 +368,18 @@ export function useLounge() {
       track('stadium_select', { stadium_id: id })
     }
   }
+  // Explicit choices are remembered in this browser for the next visit (avatarPrefs.ts).
   function equip(equipment: Equipment | null) {
-    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('equip', equipment); track('equip', { item: equipment ?? 'none' }) }
+    if (socket.current?.connected && selfId) {
+      setError(''); socket.current.emit('equip', equipment); track('equip', { item: equipment ?? 'none' })
+      saveAvatarPrefs({ stadiumId: stadium.id, equipment })
+    }
   }
   function setTeam(clubId: string | null) {
-    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('team', clubId); track('team_select', { club_id: clubId ?? 'none' }) }
+    if (socket.current?.connected && selfId) {
+      setError(''); socket.current.emit('team', clubId); track('team_select', { club_id: clubId ?? 'none' })
+      saveAvatarPrefs({ team: clubId })
+    }
   }
   function snackTake(snack: Snack) {
     if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack); track('snack_take', { snack }) }

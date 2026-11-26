@@ -95,6 +95,13 @@ export interface JoinRequest {
   visibility?: RoomVisibility;
   mood?: MatchdayMood;
   access?: DemoAccess;
+  /**
+   * Look chosen in the entry locker, applied to a new guest only (a reconnect keeps the
+   * saved player). Team: one of the room match's clubs or null; anything else falls back to
+   * the home side. Equipment: one of the stadium's props; anything else is left off.
+   */
+  team?: string | null;
+  equipment?: Equipment | null;
 }
 
 export interface ClientToServerEvents {

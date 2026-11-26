@@ -1,0 +1,50 @@
+/* Bear locker (AvatarLocker.tsx) and the entry card that opens it. */
+.avatar-locker { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 18px; border: 1px solid #35475e; border-radius: 14px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 70px #0009; }
+.avatar-locker::backdrop { background: #040912c4; }
+.avatar-locker .card-head { margin-bottom: 12px; }
+.locker-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; }
+.locker-preview { display: flex; flex-direction: column; gap: 8px; min-height: 300px; }
+.locker-stage { flex: 1; min-height: 280px; border-radius: 12px; background: radial-gradient(circle at 50% 38%, #2a4566, #111a27 72%);
+  touch-action: none; cursor: grab; }
+.locker-stage:active { cursor: grabbing; }
+.locker-stage canvas { display: block; }
+.locker-preview-tools { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.locker-cheer { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--line);
+  border-radius: 18px; background: #1b2737; color: var(--ink); font-size: 12px; font-weight: 700; }
+.locker-cheer[aria-pressed="true"] { border-color: #99c6ff; background: #99c6ff26; }
+.locker-options { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.locker-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: #0f1723; }
+.locker-tabs [role="tab"] { flex: 1; min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; }
+.locker-tabs [role="tab"][aria-selected="true"] { background: #24354b; color: var(--ink); }
+.locker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.locker-item { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 9px; min-height: 58px; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 10px; background: #1b2737; color: var(--ink); text-align: left; font-size: 13px; font-weight: 700; }
+.locker-item small { grid-column: 2; color: var(--muted); font-size: 11px; font-weight: 600; }
+.locker-item i { grid-row: span 2; }
+.locker-item:not([aria-pressed="true"]):hover { background: #24354b; }
+.locker-item[aria-pressed="true"] { border-color: #99c6ff; background: #99c6ff26; }
+.locker-swatch { width: 22px; height: 22px; border-radius: 50%; border: 5px solid; box-sizing: border-box; }
+.locker-swatch.empty { border: 2px dashed #6f8197; background: transparent; }
+.locker-panel { display: flex; flex-direction: column; gap: 10px; }
+.locker-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.locker-actions { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 8px; margin-top: 16px; }
+.locker-actions button { margin-top: 0; }
+@media (max-width: 640px) {
+  .avatar-locker { padding: 14px; }
+  .locker-body { grid-template-columns: 1fr; gap: 12px; }
+  .locker-preview { min-height: 0; }
+  .locker-stage { min-height: 230px; max-height: 38dvh; }
+  .locker-actions { grid-template-columns: 1fr 1fr; }
+  .locker-actions .primary-button { grid-column: 1 / -1; }
+}
+
+/* Entry card summary of the current look. */
+.my-bear { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: #1b2737; }
+.my-bear-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.my-bear-text strong { font-size: 13px; }
+.my-bear-text small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-bear-edit, .team-picker .locker-open { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px;
+  border: 1px solid #4a6a92; border-radius: 8px; background: #23395a; color: #e3edfc; font-size: 12px; font-weight: 700; }
+.my-bear-edit:not(:disabled):hover, .team-picker .locker-open:not(:disabled):hover { background: #2c4a72; }
