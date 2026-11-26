@@ -2,7 +2,7 @@ import type { MatchdayPhase } from '../../../../shared/matchday';
 import type { AdCampaign } from './adCampaigns';
 
 /** Ad surfaces, in shader order. Each keeps its own rotation; a new surface adds a name here. */
-export const AD_SLOTS = ['pitch', 'upper', 'plaza'] as const;
+export const AD_SLOTS = ['pitch', 'upper', 'plaza', 'floor'] as const;
 export type AdSlot = (typeof AD_SLOTS)[number];
 
 export const AD_SLOT_MS = 10_000, AD_ROLL_MS = 600, GOAL_HOLD_SECONDS = 8;

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { adExposureLedger, shareOfVoice, surfaceTotals } from './world/stadiums/adExposure'
 import { AD_SLOTS, type AdSlot } from './world/stadiums/adSchedule'
 
-const SURFACE_LABELS: Record<AdSlot, string> = { pitch: '피치 사이드', upper: '상층 띠', plaza: '광장 빌보드' }
+const SURFACE_LABELS: Record<AdSlot, string> = { pitch: '피치 사이드', upper: '상층 띠', plaza: '광장 빌보드', floor: '바닥 카펫' }
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}초`
 const percent = (value: number, digits = 1) => `${(value * 100).toFixed(digits)}%`
 
