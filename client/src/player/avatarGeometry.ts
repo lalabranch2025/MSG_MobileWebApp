@@ -64,3 +64,29 @@ export function avatarGeometry(jersey: string, furId: Fur = DEFAULT_FUR) {
   palette.set(key, geometry);
   return geometry;
 }
+
+const codeHats = new Map<string, BufferGeometry>();
+
+/** Simple hats for the built-in bear (used only when the Blender model cannot load). */
+export function codeHat(hat: 'cap' | 'beanie' | 'bucket', colours: { prop: string; trim: string }) {
+  const key = hat + ':' + colours.prop + ':' + colours.trim;
+  let geometry = codeHats.get(key);
+  if (geometry) return geometry;
+  const { prop, trim } = colours;
+  const parts: Part[] = hat === 'cap' ? [
+    { at: [0, 1.62, 0.035], size: [0.38, 0.2, 0.32], color: prop },
+    { at: [0, 1.6, 0.36], size: [0.24, 0.02, 0.16], color: prop },
+    { at: [0, 1.81, 0.035], size: [0.04, 0.025, 0.04], color: trim },
+  ] : hat === 'beanie' ? [
+    { at: [0, 1.58, 0.035], size: [0.42, 0.25, 0.36], color: prop },
+    { at: [0, 1.57, 0.035], size: [0.44, 0.06, 0.38], color: trim },
+    { at: [0, 1.84, 0.035], size: [0.085, 0.08, 0.085], color: trim },
+  ] : [
+    { at: [0, 1.63, 0.035], size: [0.38, 0.2, 0.32], color: prop },
+    { at: [0, 1.6, 0.035], size: [0.6, 0.02, 0.52], color: prop },
+    { at: [0, 1.66, 0.035], size: [0.4, 0.04, 0.34], color: trim },
+  ];
+  geometry = mergeParts(parts);
+  codeHats.set(key, geometry);
+  return geometry;
+}

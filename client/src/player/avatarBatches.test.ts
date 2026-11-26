@@ -13,6 +13,17 @@ describe('avatar batches', () => {
     expect(plan.slots.get('b')).toEqual({ batch: 'tottenham', index: 0, shadow: 1 });
   });
 
+  it('gives hat wearers a slot in their hat batch and leaves the bare-headed out', () => {
+    const plan = planAvatarBatches([
+      { id: 'a', batch: 'liverpool', hat: 'cap:red' }, { id: 'b', batch: 'liverpool', hat: null },
+      { id: 'c', batch: 'tottenham', hat: 'cap:red' }, { id: 'd', batch: 'liverpool', hat: 'beanie:red' },
+    ]);
+    expect([...plan.hatSizes]).toEqual([['cap:red', 2], ['beanie:red', 1]]);
+    expect(plan.slots.get('c')?.hat).toEqual({ batch: 'cap:red', index: 1 });
+    expect(plan.slots.get('b')?.hat).toBeUndefined();
+    expect(plan.slots.get('d')).toEqual({ batch: 'liverpool', index: 2, shadow: 3, hat: { batch: 'beanie:red', index: 0 } });
+  });
+
   it('keys kits by club, and neutral kits by shirt colour', () => {
     expect(kitKey(TEAM_KITS.arsenal)).toBe('arsenal');
     expect(kitKey(neutralKit('#507cac'))).not.toBe(kitKey(neutralKit('#2a9778')));

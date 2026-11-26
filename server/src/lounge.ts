@@ -16,7 +16,7 @@ import { createIceServers, RoomVoice } from './voice.js';
 import { selectableMatchIds } from '../../shared/venues.js';
 import { voiceHeight } from '../../shared/voice.js';
 import { chosenEquipment, chosenTeam } from '../../shared/avatarChoice.js';
-import { chosenLook, isFur } from '../../shared/avatarLook.js';
+import { chosenLook, isFur, isHat, lookOf } from '../../shared/avatarLook.js';
 import { RoomFootball } from '../../shared/football.js';
 import { CHICKEN_MENUS, ORDER_RATE, ORDER_RETENTION_MS, type TableOrder } from '../../shared/venueOrders.js';
 import { PubGames } from './pubGames.js';
@@ -592,10 +592,14 @@ export function createLounge(options: LoungeOptions = {}) {
     socket.on('look', look => {
       const player = room?.players.get(socket.id);
       if (!room || !player || !canChangeLook()) return;
-      if (!look || typeof look !== 'object' || !isFur(look.fur)) { notice('털색 목록에서 다시 골라 주세요.'); return; }
-      player.look = { fur: look.fur };
+      // Each part sent must be known; a part left out keeps its current value.
+      const known = look && typeof look === 'object' && (look.fur !== undefined || look.hat !== undefined)
+        && (look.fur === undefined || isFur(look.fur)) && (look.hat === undefined || isHat(look.hat));
+      if (!known) { notice('털색과 모자 목록에서 다시 골라 주세요.'); return; }
+      const current = lookOf(player);
+      player.look = { fur: look.fur ?? current.fur, hat: look.hat ?? current.hat };
       room.dirty = true;
-      record('look_select', { fur: look.fur });
+      record('look_select', { ...player.look });
     });
     socket.on('snackTake', snack => {
       const player = room?.players.get(socket.id);

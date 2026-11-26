@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { KIT_REGIONS, type TeamKit } from '../../../shared/teamKits';
-import { DEFAULT_FUR, FUR_COLOURS, LOOK_REGIONS, type Fur } from '../../../shared/avatarLook';
+import { KIT_REGIONS, neutralKit, type TeamKit } from '../../../shared/teamKits';
+import { DEFAULT_FUR, FUR_COLOURS, LOOK_REGIONS, type Fur, type Hat } from '../../../shared/avatarLook';
 import { loadModelGeometries } from '../world/modelGeometry';
 
 /**
@@ -11,7 +11,7 @@ import { loadModelGeometries } from '../world/modelGeometry';
  * the floor, arm from the shoulder pivot, thigh from the hip, calf from the knee.
  */
 export const BEAR_MODEL = '/models/avatars/bear.glb';
-const MESHES = ['bear_body', 'bear_polo', 'bear_arm', 'bear_thigh', 'bear_calf'] as const;
+const MESHES = ['bear_body', 'bear_polo', 'bear_arm', 'bear_thigh', 'bear_calf', 'bear_hat_cap', 'bear_hat_beanie', 'bear_hat_bucket'] as const;
 
 export interface AvatarParts { body: BufferGeometry; arm: BufferGeometry; thigh: BufferGeometry; calf: BufferGeometry }
 export type BearFile = Record<(typeof MESHES)[number], BufferGeometry>;
@@ -59,6 +59,22 @@ export function bearParts(file: BearFile, kit: TeamKit, fur: Fur = DEFAULT_FUR):
     painted.set(key, parts);
   }
   return parts;
+}
+
+export type WornHat = Exclude<Hat, 'none'>;
+/** Main and accent colours of a hat: the supported club's prop colours, as for the scarf. */
+export interface HatColours { prop: string; trim: string }
+const paintedHats = new Map<string, BufferGeometry>();
+
+/** A hat in the body's space, its "cap" region in the main colour and "number" in the accent. */
+export function bearHat(file: BearFile, hat: WornHat, colours: HatColours) {
+  const key = hat + ':' + colours.prop + ':' + colours.trim;
+  let geometry = paintedHats.get(key);
+  if (!geometry) {
+    geometry = paintRegions(file[`bear_hat_${hat}`], { ...neutralKit(colours.prop), cap: colours.prop, number: colours.trim });
+    paintedHats.set(key, geometry);
+  }
+  return geometry;
 }
 
 let loaded: BearFile | null = null;

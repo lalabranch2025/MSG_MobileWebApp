@@ -53,7 +53,12 @@ test('같은 유니폼 팬이 늘어도 아바타 그리기 호출이 늘지 않
     guests[1].emit('look', { fur: 'cocoa' })
     guests[2].emit('look', { fur: 'cocoa' })
     await expect(page.locator('[data-self="false"][data-fur="cocoa"]')).toHaveCount(2)
-    expect(await settledCalls(canvas) - twoKits).toBeLessThanOrEqual(4)
+    const withFur = await settledCalls(canvas)
+    expect(withFur - twoKits).toBeLessThanOrEqual(4)
+    // Hats ride on the body: one style in one club's colours is one more draw call for all wearers.
+    for (const index of [3, 4, 5]) guests[index].emit('look', { fur: 'honey', hat: 'cap' })
+    await expect(page.locator('[data-self="false"][data-hat="cap"]')).toHaveCount(3)
+    expect(await settledCalls(canvas) - withFur).toBe(1)
   } finally {
     for (const socket of guests) socket.disconnect()
   }

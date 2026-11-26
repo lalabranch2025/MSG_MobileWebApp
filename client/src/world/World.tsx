@@ -165,7 +165,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
-    <AvatarBatches players={players} registry={avatarBatches}/>
+    <AvatarBatches players={players} registry={avatarBatches} stadiumId={stadium.id}/>
     <AvatarBatchContext.Provider value={avatarBatches}>
       {players.map(player => <Avatar layout={stadium.layout} kit={fanPropsFor(player.team, stadium.id)} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
         hidden={firstPerson && !overview && player.id === selfId}

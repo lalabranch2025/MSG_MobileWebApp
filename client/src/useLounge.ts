@@ -384,8 +384,8 @@ export function useLounge() {
   }
   function setLook(look: AvatarLook) {
     if (socket.current?.connected && selfId) {
-      setError(''); socket.current.emit('look', look); track('look_select', { fur: look.fur })
-      saveAvatarPrefs({ fur: look.fur })
+      setError(''); socket.current.emit('look', look); track('look_select', { fur: look.fur, hat: look.hat })
+      saveAvatarPrefs({ fur: look.fur, hat: look.hat })
     }
   }
   function snackTake(snack: Snack) {

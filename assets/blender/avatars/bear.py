@@ -150,14 +150,37 @@ def bear(kit, every=False):
     return {"body": body, "polo": polo, "arm": arm, "thigh": thigh, "calf": calf}
 
 
+# Headwear chosen in the locker, in the body's space and sized to the head; the ears poke
+# through. "cap" is the hat's main colour and "number" its accent; the game paints both
+# from the supported club's prop colours (client/src/player/bearModel.ts, hatParts).
+HAT_R = tuple(r * 1.04 for r in HEAD_R)
+
+
+def hats():
+    cap = (Shape()
+           .ellipsoid(HEAD_C, HAT_R, "cap", 20, 16, keep=lambda p: p.y >= 0.55)
+           .ellipsoid((0, 1.615, 0.37), (0.25, 0.022, 0.17), "cap", 16, 6)
+           .ellipsoid((0, 1.79, 0.035), (0.042, 0.026, 0.042), "number", 8, 4))
+    beanie = (Shape()
+              .ellipsoid(HEAD_C, HAT_R, "cap", 20, 16, keep=lambda p: p.y >= 0.38))
+    band(beanie, HEAD_C, HAT_R, 0.38, 0.56, "number", seg=24, grow=1.035)
+    beanie.ellipsoid((0, 1.83, 0.035), (0.085, 0.08, 0.085), "number", 10, 8)
+    bucket_r = tuple(r * 1.05 for r in HEAD_R)
+    bucket = (Shape()
+              .ellipsoid(HEAD_C, bucket_r, "cap", 20, 16, keep=lambda p: p.y >= 0.55)
+              .ellipsoid((0, 1.6, 0.035), (0.6, 0.02, 0.52), "cap", 24, 6))
+    band(bucket, HEAD_C, bucket_r, 0.56, 0.66, "number", seg=24, grow=1.03)
+    return {"hat_cap": cap, "hat_beanie": beanie, "hat_bucket": bucket}
+
+
 sv.reset()
 if args.out:
     # Game file: each part in its joint's own space (body from the floor, arm from the
     # shoulder pivot, thigh from the hip, calf from the knee), regions tagged, not posed.
     from mathutils import Matrix  # noqa: E402
-    parts = bear(av.NEUTRAL_KIT, every=True)
+    parts = {**bear(av.NEUTRAL_KIT, every=True), **hats()}
     objects = []
-    for name in ("body", "polo", "arm", "thigh", "calf"):
+    for name in ("body", "polo", "arm", "thigh", "calf", "hat_cap", "hat_beanie", "hat_bucket"):
         painter = av.Painter(av.NEUTRAL_KIT, tag_regions=True)
         painter.emit(parts[name], Matrix.Identity(4))
         objects.append(painter.finish("bear_" + name)[0])

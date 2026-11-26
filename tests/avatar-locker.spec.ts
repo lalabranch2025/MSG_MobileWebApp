@@ -35,17 +35,20 @@ test('입장 전에 고른 응원 팀과 소품으로 입장하고, 다음 방�
     await expect(item(page, /^토트넘/)).toHaveAttribute('aria-pressed', 'true')
     await locker(page).getByRole('tab', { name: '털색' }).click()
     await item(page, /^코코아/).click()
+    await locker(page).getByRole('tab', { name: '모자' }).click()
+    await item(page, /^비니/).click()
     await expect(locker(page).locator('.locker-stage')).toBeVisible()
     await locker(page).getByRole('tab', { name: '소품' }).click()
     await item(page, /응원 스카프/).click()
     await locker(page).getByRole('button', { name: '완료' }).click()
-    await expect(card).toContainText('토트넘 유니폼 · 응원 스카프 · 코코아 털')
+    await expect(card).toContainText('토트넘 유니폼 · 비니 · 응원 스카프 · 코코아 털')
 
     // Remembered in this browser for the next visit.
     await page.reload()
     await expect(page.locator('.my-bear')).toHaveAttribute('data-team', 'tottenham')
     await expect(page.locator('.my-bear')).toHaveAttribute('data-equipment', 'scarf')
     await expect(page.locator('.my-bear')).toHaveAttribute('data-fur', 'cocoa')
+    await expect(page.locator('.my-bear')).toHaveAttribute('data-hat', 'beanie')
 
     await page.getByLabel('닉네임', { exact: true }).fill('꾸미곰')
     await page.getByRole('button', { name: '바로 관람', exact: true }).click()
@@ -54,6 +57,7 @@ test('입장 전에 고른 응원 팀과 소품으로 입장하고, 다음 방�
     await expect(self).toHaveAttribute('data-team', 'tottenham')
     await expect(self).toHaveAttribute('data-equipment', 'scarf')
     await expect(self).toHaveAttribute('data-fur', 'cocoa')
+    await expect(self).toHaveAttribute('data-hat', 'beanie')
 
     // A friend on a fresh device sees the look from the start and has the default look.
     const friend = await other.newPage()
@@ -65,6 +69,7 @@ test('입장 전에 고른 응원 팀과 소품으로 입장하고, 다음 방�
     await expect(seen).toHaveAttribute('data-team', 'tottenham')
     await expect(seen).toHaveAttribute('data-equipment', 'scarf')
     await expect(seen).toHaveAttribute('data-fur', 'cocoa')
+    await expect(seen).toHaveAttribute('data-hat', 'beanie')
 
     // The same window inside the room changes the look for everyone and is remembered.
     await open(page, 'room')
@@ -72,14 +77,17 @@ test('입장 전에 고른 응원 팀과 소품으로 입장하고, 다음 방�
     await item(page, /^팀 없음/).click()
     await locker(page).getByRole('tab', { name: '털색' }).click()
     await item(page, /^크림/).click()
+    await locker(page).getByRole('tab', { name: '모자' }).click()
+    await item(page, /^모자 없음/).click()
     await locker(page).getByRole('tab', { name: '소품' }).click()
     await item(page, /빈손/).click()
     await locker(page).getByRole('button', { name: '완료' }).click()
     await expect(seen).toHaveAttribute('data-team', '')
     await expect(seen).toHaveAttribute('data-equipment', '')
     await expect(seen).toHaveAttribute('data-fur', 'cream')
+    await expect(seen).toHaveAttribute('data-hat', 'none')
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportverse.avatar.v1') ?? 'null')))
-      .toEqual({ team: null, fur: 'cream', equipment: { anfield: null } })
+      .toEqual({ team: null, fur: 'cream', hat: 'none', equipment: { anfield: null } })
     expect(errors).toEqual([])
   } finally {
     await other.close()
@@ -102,6 +110,7 @@ test('휴대폰에서 꾸미기 창이 화면 안에 들어오고 랜덤은 응�
     await locker(page).getByRole('button', { name: '완료' }).tap()
     await expect(page.locator('.my-bear')).toHaveAttribute('data-team', 'liverpool')
     await expect(page.locator('.my-bear')).not.toHaveAttribute('data-fur', 'honey')
+    await expect(page.locator('.my-bear')).not.toHaveAttribute('data-hat', 'none')
   } finally {
     await phone.close()
   }
