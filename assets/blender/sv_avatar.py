@@ -29,10 +29,15 @@ FUR, MUZZLE, INK = colour("#c99565"), colour("#f3d2a6"), colour("#373a39")
 SHOE, SOLE, WHITE = colour("#485d62"), colour("#e9edf0"), colour("#ffffff")
 
 # Paintable regions in the order of KIT_REGIONS in shared/teamKits.ts. In game files a
-# vertex stores 1 + its region index in the _REGION attribute (0 = fixed colour, e.g. fur)
-# and white in COLOR_0; the game paints the region from the player's kit.
+# vertex stores 1 + its region index in the _REGION attribute (0 = fixed colour, e.g. eyes)
+# and white in COLOR_0; the game paints the region from the player's kit or look.
 KIT_REGIONS = ("shirt", "sleeves", "sidePanel", "collar", "collarTrim", "cuff", "cuffTrim",
                "shorts", "shortsTrim", "socks", "sockBand", "number", "cap")
+# Regions the player's own look paints (LOOK_REGIONS in shared/avatarLook.ts), numbered
+# after the kit regions. Outside game files they keep the default honey bear colours.
+LOOK_REGIONS = ("fur", "muzzle")
+LOOK_DEFAULTS = {"fur": FUR, "muzzle": MUZZLE}
+REGIONS = KIT_REGIONS + LOOK_REGIONS
 
 NEUTRAL_KIT = {"shirt": "#c8323e", "sleeves": "#c8323e", "sidePanel": "#c8323e", "collarStyle": "crew",
                "collar": "#fff6de", "collarTrim": "#fff6de", "cuff": "#c8323e", "cuffTrim": "#fff6de",
@@ -111,7 +116,9 @@ class Painter:
 
     def tint(self, tint):
         if isinstance(tint, str):
-            return (1.0, 1.0, 1.0) if self.tag_regions else colour(self.kit[tint])
+            if self.tag_regions:
+                return (1.0, 1.0, 1.0)
+            return LOOK_DEFAULTS[tint] if tint in LOOK_DEFAULTS else colour(self.kit[tint])
         return tint
 
     def copy(self, source, matrix, tint, smooth, raw=False, keep=None):
@@ -119,7 +126,7 @@ class Painter:
         for vert in source.verts:
             mapping[vert] = [Vector(vert.co) if raw else Vector(sv.to_three(vert.co)), None]
         rgb = self.tint(tint)
-        region = float(KIT_REGIONS.index(tint) + 1) if isinstance(tint, str) else 0.0
+        region = float(REGIONS.index(tint) + 1) if isinstance(tint, str) else 0.0
         for face_verts in canonical_faces(source, mapping):
             if keep and not all(keep(mapping[v][0]) for v in face_verts):
                 continue

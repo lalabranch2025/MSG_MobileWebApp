@@ -1,11 +1,12 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, MeshStandardMaterial, SphereGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DEFAULT_FUR, FUR_COLOURS, type Fur } from '../../../shared/avatarLook';
 
 type Point = [number, number, number];
 type Part = { at: Point; size: Point; color: string; square?: boolean };
 const sphere = new SphereGeometry(1, 12, 9);
 const cube = new BoxGeometry(1, 1, 1);
-const fur = '#c99565', muzzle = '#f3d2a6', ink = '#373a39', ivory = '#fff6de';
+const ink = '#373a39', ivory = '#fff6de';
 
 // Bake only parts that move together. Vertex colours preserve the original
 // palette while each torso/limb needs one draw call instead of one per part.
@@ -28,7 +29,6 @@ function mergeParts(parts: Part[]) {
 }
 
 export const avatarMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
-const thigh = mergeParts([{ at: [0, -0.112, 0], size: [0.093, 0.14, 0.09], color: fur }]);
 const calf = mergeParts([
   { at: [0, -0.026, 0], size: [0.101, 0.113, 0.096], color: ivory },
   { at: [0, -0.159, 0.048], size: [0.127, 0.093, 0.182], color: '#485d62' },
@@ -37,9 +37,11 @@ const palette = new Map<string, { body: BufferGeometry; arm: BufferGeometry; thi
 
 // The server assigns a fixed jersey palette. Geometry is shared across players
 // and reconnects, just like the original shared sphere/cube and materials.
-export function avatarGeometry(jersey: string) {
-  let geometry = palette.get(jersey);
+export function avatarGeometry(jersey: string, furId: Fur = DEFAULT_FUR) {
+  const key = jersey + ':' + furId;
+  let geometry = palette.get(key);
   if (geometry) return geometry;
+  const { fur, muzzle } = FUR_COLOURS[furId];
   const body: Part[] = [
     { at: [0, 0.84, 0], size: [0.356, 0.371, 0.251], color: jersey },
     { at: [0, 1.088, 0], size: [0.24, 0.084, 0.17], color: ivory },
@@ -58,7 +60,7 @@ export function avatarGeometry(jersey: string) {
   geometry = { body: mergeParts(body), arm: mergeParts([
     { at: [0, -0.07, 0], size: [0.115, 0.147, 0.13], color: jersey },
     { at: [0, -0.203, 0.007], size: [0.099, 0.117, 0.102], color: fur },
-  ]), thigh, calf };
-  palette.set(jersey, geometry);
+  ]), thigh: mergeParts([{ at: [0, -0.112, 0], size: [0.093, 0.14, 0.09], color: fur }]), calf };
+  palette.set(key, geometry);
   return geometry;
 }

@@ -13,6 +13,7 @@ import { EQUIPMENT_LABELS, equipmentForStadium, isMatchdayStadium } from '../../
 import { chosenEquipment, chosenTeam } from '../../shared/avatarChoice'
 import { AvatarLocker, type LockerLook } from './player/AvatarLocker'
 import { loadAvatarPrefs, saveAvatarPrefs } from './player/avatarPrefs'
+import { DEFAULT_FUR, FUR_COLOURS, lookOf } from '../../shared/avatarLook'
 
 /** Kit colour for a guest the server has not dressed yet (the slot colour comes on joining). */
 const ENTRY_JERSEY = '#507cac'
@@ -52,7 +53,10 @@ export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }
   const look: LockerLook = {
     team: chosenTeam(prefs.team, [match.homeClubId, match.awayClubId]),
     equipment: chosenEquipment(prefs.equipment[lounge.stadium.id], lounge.stadium.id),
+    fur: prefs.fur ?? DEFAULT_FUR,
   }
+  // What the join request carries from the locker.
+  const dress = { team: look.team, equipment: look.equipment, look: { fur: look.fur } }
   const disabled = lounge.joining || lounge.inviteLoading || !ready || lounge.status !== 'online'
   const invite = new URLSearchParams(window.location.search).has('room')
   const matchday = isMatchdayStadium(lounge.stadium.id)
@@ -62,7 +66,7 @@ export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }
     if (disabled) return
     if (!name.trim()) { setValidation('사용할 닉네임을 입력하세요.'); return }
     const button = (event.nativeEvent as SubmitEvent).submitter
-    lounge.join(name.trim(), button instanceof HTMLButtonElement && button.value === 'direct', { ...(matchday ? choices : {}), ...look })
+    lounge.join(name.trim(), button instanceof HTMLButtonElement && button.value === 'direct', { ...(matchday ? choices : {}), ...dress })
   }
   if (lounge.expired) return <section className="card entry-card">
     <h2>관람방이 종료됐어요</h2><p className="card-description">새 관람방을 만들고 친구에게 링크를 보내세요.</p>
@@ -100,10 +104,10 @@ export function GuestEntry({ lounge, ready }: { lounge: Lounge; ready: boolean }
       <MyBear look={look} match={match} stadiumId={lounge.stadium.id} disabled={lounge.joining || lounge.inviteLoading} onEdit={() => setLocker(true)}/>
       <AvatarLocker open={locker} where="entry" match={match} stadiumId={lounge.stadium.id} jersey={ENTRY_JERSEY} value={look}
         onClose={() => setLocker(false)}
-        onSave={next => setPrefs(saveAvatarPrefs({ team: next.team, stadiumId: lounge.stadium.id, equipment: next.equipment }))}/>
+        onSave={next => setPrefs(saveAvatarPrefs({ team: next.team, stadiumId: lounge.stadium.id, equipment: next.equipment, fur: next.fur }))}/>
       <MatchdayEntry stadiumId={lounge.stadium.id} invited={invite} disabled={disabled} choices={choices} onChange={setChoices} onJoin={roomId => {
         if (!name.trim()) { setValidation('사용할 닉네임을 입력하세요.'); document.getElementById('nickname')?.focus(); return }
-        lounge.join(name.trim(), false, { ...choices, roomId, ...look })
+        lounge.join(name.trim(), false, { ...choices, roomId, ...dress })
       }}/>
       <button type="submit" value="tunnel" className="primary-button" disabled={disabled}>{matchday && !invite && choices.visibility === 'public' && !disabled ? '공개 모임 시작' : status} <Icon name="arrow" size={18}/></button>
       <button type="submit" value="direct" className="secondary-button" disabled={disabled}><Icon name="watch" size={16}/> 바로 관람</button>
@@ -118,9 +122,9 @@ function MyBear({ look, match, stadiumId, disabled, onEdit }: {
   const kit = teamKit(look.team, ENTRY_JERSEY)
   const team = look.team === match.homeClubId ? match.homeKo + ' 유니폼' : look.team === match.awayClubId ? match.awayKo + ' 유니폼' : '팀 없음'
   const prop = look.equipment ? EQUIPMENT_LABELS[look.equipment] : equipmentForStadium(stadiumId).length ? '소품 없음' : ''
-  return <div className="my-bear" data-team={look.team ?? ''} data-equipment={look.equipment ?? ''}>
+  return <div className="my-bear" data-team={look.team ?? ''} data-equipment={look.equipment ?? ''} data-fur={look.fur}>
     <i aria-hidden="true" className="locker-swatch" style={{ background: kit.shirt, borderColor: kit.sleeves === kit.shirt ? kit.collar : kit.sleeves }}/>
-    <span className="my-bear-text"><strong>내 곰</strong><small>{[team, prop].filter(Boolean).join(' · ')}</small></span>
+    <span className="my-bear-text"><strong>내 곰</strong><small>{[team, prop, FUR_COLOURS[look.fur].label + ' 털'].filter(Boolean).join(' · ')}</small></span>
     <button type="button" className="my-bear-edit" disabled={disabled} onClick={onEdit}><Icon name="shirt" size={15}/> 꾸미기</button>
   </div>
 }
@@ -166,9 +170,10 @@ function TeamPicker({ lounge, match }: { lounge: Lounge; match: MatchDefinition 
   const self = lounge.players.find(p => p.id === lounge.selfId)
   const current = self?.team ?? null
   const [locker, setLocker] = useState(false)
-  const worn: LockerLook = { team: current, equipment: self?.equipment ?? null }
+  const worn: LockerLook = { team: current, equipment: self?.equipment ?? null, fur: self ? lookOf(self).fur : DEFAULT_FUR }
   function save(next: LockerLook) {
     if (next.team !== worn.team) lounge.setTeam(next.team)
+    if (next.fur !== worn.fur) lounge.setLook({ fur: next.fur })
     if (next.equipment !== worn.equipment && isMatchdayStadium(lounge.stadium.id)) lounge.equip(next.equipment)
   }
   const options: [string | null, string][] = [[match.homeClubId, match.homeKo], [match.awayClubId, match.awayKo], [null, '팀 없음']]
