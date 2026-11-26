@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { getClub } from '../../shared/clubs'
 
-type SymbolName = 'world' | 'guide' | 'user' | 'users' | 'arrow' | 'enter' | 'keyboard' | 'chat' | 'expand' | 'shrink' | 'camera' | 'close' | 'ball' | 'pin' | 'send' | 'exit' | 'wave' | 'cheer' | 'heart' | 'up' | 'watch' | 'back' | 'volume' | 'muted' | 'mic' | 'micOff' | 'settings' | 'link' | 'check' | 'more'
+type SymbolName = 'world' | 'guide' | 'user' | 'users' | 'arrow' | 'enter' | 'keyboard' | 'chat' | 'expand' | 'shrink' | 'camera' | 'close' | 'ball' | 'pin' | 'send' | 'exit' | 'wave' | 'cheer' | 'heart' | 'up' | 'watch' | 'back' | 'volume' | 'muted' | 'mic' | 'micOff' | 'settings' | 'link' | 'check' | 'more' | 'shirt' | 'shuffle' | 'undo' | 'rotateLeft' | 'rotateRight'
 
 const paths: Record<SymbolName, ReactNode> = {
   world: <><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></>,
@@ -34,6 +34,11 @@ const paths: Record<SymbolName, ReactNode> = {
   link: <><path d="m9.5 14.5 5-5m-6.3 1.4-1.4 1.4a3.4 3.4 0 0 0 4.8 4.8l3.4-3.4m.8-.6 1.4-1.4a3.4 3.4 0 0 0-4.8-4.8L9 10.3"/></>,
   check: <path d="m4 12 5 5L20 6"/>,
   more: <><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></>,
+  shirt: <path d="M8 3 3.5 5.5 5 10l2.5-1V21h9V9l2.5 1 1.5-4.5L16 3c-.6 1.6-2.1 2.6-4 2.6S8.6 4.6 8 3Z"/>,
+  shuffle: <><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21m0 0-3-3m3 3-3 3"/><path d="M3 17h3.5c1.6 0 2.8-1.2 3.8-2.8m3.4-4.4c1-1.6 2.2-2.8 3.8-2.8H21m0 0-3-3m3 3-3 3"/></>,
+  undo: <><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -6)"/></>,
+  rotateLeft: <><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></>,
+  rotateRight: <><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></>,
 }
 
 export function Icon({ name, size = 18, style }: { name: SymbolName; size?: number; style?: CSSProperties }) {

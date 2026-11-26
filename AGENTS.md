@@ -10,7 +10,7 @@
 | --- | --- |
 | client/src/App.tsx, RoomPanels.tsx, WatchStage.tsx, styles.css | 화면 조립, 입장·초대·채팅, 관람 조작·터치 버튼, 반응형 레이아웃 |
 | client/src/world/ | 구장별로 불러오는 Three.js 외형, 조명·카메라, 공통 관람 구역과 장면 조립 |
-| client/src/player/ | 내 이동 입력과 서버 보정, 내 아바타와 다른 참가자의 자세 표현, Blender 곰 모형에 팀 유니폼 입히기(bearModel.ts) |
+| client/src/player/ | 내 이동 입력과 서버 보정, 내 아바타와 다른 참가자의 자세 표현, Blender 곰 모형에 팀 유니폼 입히기(bearModel.ts), 내 곰 꾸미기 창과 브라우저 저장(AvatarLocker.tsx, avatarPrefs.ts) |
 | client/public/models/, scripts/build-stands.mjs | 기존 North End 터널·응원석 GLB와 재생성용 원본 코드 |
 | assets/blender/, scripts/build-assets.mjs, scripts/export-layout.mjs | Blender 스크립트로 만드는 모형(의자 등)과 빌드·배치 밑그림 도구. 규칙은 [모형 작업 흐름](docs/ASSET-PIPELINE.md) |
 | client/src/useLounge.ts | Socket.IO 연결, 구장 선택·초대방 정보, 재입장, UI 상태 |

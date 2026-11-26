@@ -14,7 +14,9 @@ const material = (color: string) => {
 }
 const RED_KIT = { prop: '#c8323e', trim: '#fff4cf' }
 
-export function FanAccessories({ player, kit = RED_KIT }: { player: Player; kit?: Pick<FanKit, 'prop' | 'trim'> }) {
+export function FanAccessories({ player, kit = RED_KIT }: {
+  player: Pick<Player, 'equipment' | 'emote' | 'snack' | 'carry'>; kit?: Pick<FanKit, 'prop' | 'trim'>
+}) {
   const materials = { red: material(kit.prop), cream: material(kit.trim), dark: material('#302e31'),
     pole: material('#b9b5a8'), gold: material('#e6bb54'),
     // Pub items keep their own colours whatever the kit: paper, a glass and three soft drinks.
