@@ -5,13 +5,14 @@ import type { Player } from '../../../shared/protocol';
 import { teamKit, type TeamKit } from '../../../shared/teamKits';
 import { avatarGeometry, avatarMaterial, codeHat } from './avatarGeometry';
 import { bearHat, bearParts, useBearFile, type AvatarParts, type WornHat } from './bearModel';
-import { lookOf } from '../../../shared/avatarLook';
+import { lookOf, type Fur } from '../../../shared/avatarLook';
+import { avatarFurMaterial, furView, writeFurs } from './avatarFur';
 import { fanPropsFor } from '../../../shared/matchday';
 
 /**
- * Draws every avatar with a handful of instanced meshes: one batch per kit and fur colour in the room
- * (body, arm, thigh, calf), one single-mesh batch per hat style and colour, plus one batch of
- * ground shadows. Avatar.tsx still poses its joint groups as before and writes their world
+ * Draws every avatar with a handful of instanced meshes: one batch per kit in the room (body,
+ * arm, thigh, calf; each fan's fur colour is a per-instance attribute, see avatarFur.ts), one
+ * single-mesh batch per hat style and colour, plus one batch of ground shadows. Avatar.tsx still poses its joint groups as before and writes their world
  * matrices into its slots each frame, so draw calls no longer grow with the number of people
  * in the room. A hat rides on the body's matrix, so it adds one draw call, not four.
  */
@@ -71,9 +72,15 @@ function hideAll(mesh: InstancedMesh) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-function KitBatch({ id, parts, size, registry }: { id: string; parts: AvatarParts; size: number; registry: AvatarBatchRegistry }) {
+function KitBatch({ id, parts, size, furs, registry }: {
+  id: string; parts: AvatarParts; size: number; furs: readonly Fur[]; registry: AvatarBatchRegistry
+}) {
   const refs = useRef<Partial<Record<Part, InstancedMesh>>>({});
   const capacity = batchCapacity(size);
+  // This batch's own views of the shared parts, carrying its fans' fur colours.
+  const views = useMemo(() => Object.fromEntries(PARTS.map(part => [part, furView(parts[part], capacity * PER_AVATAR[part])])) as Record<Part, BufferGeometry>,
+    [parts, capacity]);
+  useLayoutEffect(() => { for (const part of PARTS) writeFurs(views[part], furs, PER_AVATAR[part]); }, [views, furs]);
   // Re-run when the meshes are recreated (capacity or model change) as well as on resize.
   useLayoutEffect(() => {
     for (const part of PARTS) prepare(refs.current[part]!, size * PER_AVATAR[part]);
@@ -82,7 +89,7 @@ function KitBatch({ id, parts, size, registry }: { id: string; parts: AvatarPart
   }, [id, size, capacity, parts, registry]);
   return <>{PARTS.map(part => <instancedMesh key={part + capacity} name={'avatar-' + part}
     ref={mesh => { if (mesh) { refs.current[part] = mesh; if (mesh.userData.capacity !== capacity) { mesh.userData.capacity = capacity; hideAll(mesh); } } }}
-    args={[parts[part], avatarMaterial, capacity * PER_AVATAR[part]]}/>)}</>;
+    args={[views[part], avatarFurMaterial, capacity * PER_AVATAR[part]]}/>)}</>;
 }
 
 function HatBatch({ id, geometry, size, registry }: { id: string; geometry: BufferGeometry; size: number; registry: AvatarBatchRegistry }) {
@@ -105,10 +112,10 @@ export function AvatarBatches({ players, registry, stadiumId }: { players: reado
   const shadow = useRef<InstancedMesh>(null!);
   const canvas = useThree(state => state.gl.domElement);
   useEffect(() => { canvas.dataset.avatarModel = file ? 'blender' : 'code'; }, [canvas, file]);
-  // One batch per kit and fur colour in the room.
+  // One batch per kit in the room; fur colours ride along per instance.
   const kits = useMemo(() => new Map(players.map(player => {
-    const kit = teamKit(player.team, player.color), fur = lookOf(player).fur;
-    return [player.id, { key: (file ? 'bear:' : 'code:') + kitKey(kit) + ':' + fur, kit, fur }];
+    const kit = teamKit(player.team, player.color);
+    return [player.id, { key: (file ? 'bear:' : 'code:') + kitKey(kit), kit }];
   })), [players, file]);
   // One hat batch per style and prop colours (the scarf colours of the supported club).
   const hats = useMemo(() => {
@@ -124,9 +131,20 @@ export function AvatarBatches({ players, registry, stadiumId }: { players: reado
   const plan = useMemo(() => planAvatarBatches(players.map(player => ({
     id: player.id, batch: kits.get(player.id)!.key, hat: hats.get(player.id)?.key ?? null,
   }))), [players, kits, hats]);
+  // Each batch's fur colours in slot order.
+  const furs = useMemo(() => {
+    const lists = new Map<string, Fur[]>();
+    for (const player of players) {
+      const slot = plan.slots.get(player.id)!;
+      const list = lists.get(slot.batch) ?? [];
+      list[slot.index] = lookOf(player).fur;
+      lists.set(slot.batch, list);
+    }
+    return lists;
+  }, [players, plan]);
   const batches = [...plan.sizes].map(([key, size]) => {
-    const { kit, fur } = [...kits.values()].find(entry => entry.key === key)!;
-    return { key, size, parts: file ? bearParts(file, kit, fur) : avatarGeometry(kit.shirt, fur) };
+    const { kit } = [...kits.values()].find(entry => entry.key === key)!;
+    return { key, size, parts: file ? bearParts(file, kit) : avatarGeometry(kit.shirt) };
   });
   const hatBatches = [...plan.hatSizes].map(([key, size]) => {
     const { hat, colours } = [...hats.values()].find(entry => entry.key === key)!;
@@ -140,7 +158,7 @@ export function AvatarBatches({ players, registry, stadiumId }: { players: reado
     registry.shadow = shadow.current;
   }, [plan, players.length, shadowCapacity, registry]);
   return <group name="avatar-batches">
-    {batches.map(batch => <KitBatch key={batch.key} id={batch.key} parts={batch.parts} size={batch.size} registry={registry}/>)}
+    {batches.map(batch => <KitBatch key={batch.key} id={batch.key} parts={batch.parts} size={batch.size} furs={furs.get(batch.key) ?? []} registry={registry}/>)}
     {hatBatches.map(batch => <HatBatch key={batch.key} id={batch.key} geometry={batch.geometry} size={batch.size} registry={registry}/>)}
     <instancedMesh key={shadowCapacity} name="avatar-shadows" ref={mesh => { if (mesh && mesh.userData.capacity !== shadowCapacity) { mesh.userData.capacity = shadowCapacity; hideAll(mesh); } if (mesh) shadow.current = mesh; }}
       args={[shadowGeometry, shadowMaterial, shadowCapacity]}/>

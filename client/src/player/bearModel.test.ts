@@ -115,5 +115,7 @@ describe('Blender bear model', () => {
     const cocoa = paintRegions(source, TEAM_KITS.liverpool, 'cocoa').getAttribute('color');
     expect(cocoa.getX(0)).toBeCloseTo(new Color(FUR_COLOURS.cocoa.fur).r, 5);
     expect(cocoa.getY(1)).toBeCloseTo(new Color(FUR_COLOURS.cocoa.muzzle).g, 5);
+    // Batched avatars swap these per instance, so the vertices say which is which.
+    expect(Array.from(paintRegions(source, TEAM_KITS.liverpool).getAttribute('lookRegion').array)).toEqual([1, 2]);
   });
 });

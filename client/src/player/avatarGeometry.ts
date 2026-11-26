@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, MeshStandardMaterial, SphereGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DEFAULT_FUR, FUR_COLOURS, type Fur } from '../../../shared/avatarLook';
+import { LOOK_REGION, LOOK_REGION_FUR, LOOK_REGION_MUZZLE } from './avatarFur';
 
 type Point = [number, number, number];
 type Part = { at: Point; size: Point; color: string; square?: boolean };
@@ -10,16 +11,19 @@ const ink = '#373a39', ivory = '#fff6de';
 
 // Bake only parts that move together. Vertex colours preserve the original
 // palette while each torso/limb needs one draw call instead of one per part.
-function mergeParts(parts: Part[]) {
+// `looks` marks parts of a colour as fur or muzzle for the batched fur swap (avatarFur.ts).
+function mergeParts(parts: Part[], looks: Record<string, number> = {}) {
   const transformed = parts.map(part => {
     const geometry = (part.square ? cube : sphere).clone();
     geometry.scale(...part.size).translate(...part.at);
     const color = new Color(part.color);
-    const colors = new Float32Array(geometry.getAttribute('position').count * 3);
+    const count = geometry.getAttribute('position').count;
+    const colors = new Float32Array(count * 3);
     for (let i = 0; i < colors.length; i += 3) {
       colors[i] = color.r; colors[i + 1] = color.g; colors[i + 2] = color.b;
     }
     geometry.setAttribute('color', new BufferAttribute(colors, 3));
+    geometry.setAttribute(LOOK_REGION, new BufferAttribute(new Float32Array(count).fill(looks[part.color] ?? 0), 1));
     return geometry;
   });
   const geometry = mergeGeometries(transformed)!;
@@ -57,10 +61,10 @@ export function avatarGeometry(jersey: string, furId: Fur = DEFAULT_FUR) {
     { at: [side * 0.327, 1.686, 0.092], size: [0.075, 0.073, 0.04], color: muzzle },
     { at: [side * 0.165, 1.462, 0.344], size: [0.039, 0.049, 0.025], color: ink },
   );
-  geometry = { body: mergeParts(body), arm: mergeParts([
+  geometry = { body: mergeParts(body, { [fur]: LOOK_REGION_FUR, [muzzle]: LOOK_REGION_MUZZLE }), arm: mergeParts([
     { at: [0, -0.07, 0], size: [0.115, 0.147, 0.13], color: jersey },
     { at: [0, -0.203, 0.007], size: [0.099, 0.117, 0.102], color: fur },
-  ]), thigh: mergeParts([{ at: [0, -0.112, 0], size: [0.093, 0.14, 0.09], color: fur }]), calf };
+  ], { [fur]: LOOK_REGION_FUR }), thigh: mergeParts([{ at: [0, -0.112, 0], size: [0.093, 0.14, 0.09], color: fur }], { [fur]: LOOK_REGION_FUR }), calf };
   palette.set(key, geometry);
   return geometry;
 }
