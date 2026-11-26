@@ -43,6 +43,10 @@ describe.each(['anfield', 'tottenham', 'old-trafford', 'emirates'])('%s pitch-si
       const along = Math.abs(Math.sin(module.yaw)) > 0.5 ? { x: 0, z: 0 } : { x: module.x > field.centerX ? 1.5 : -1.5, z: 0 };
       const start = { x: module.x + along.x - inward.x * 0.6, z: module.z - inward.z * 0.6 };
       if (!isWalkable(start.x, start.z, layout) || Math.abs(start.x - field.centerX) < 6) continue;
+      // Behind the boards beside halfway the dugouts are solid; there the bench, not the board, stops a walker.
+      const target = { x: start.x + inward.x * 1.5, z: start.z + inward.z * 1.5 };
+      if ((layout.dugouts ?? []).some(dugout => Math.abs(target.x - dugout.x) < dugout.width / 2 + 0.4
+        && Math.abs(target.z - dugout.z) < dugout.depth / 2 + 0.4)) continue;
       const end = moveWithinWorld(start.x, start.z, inward.x * 1.5, inward.z * 1.5, layout);
       expect(Math.hypot(end.x - start.x - inward.x * 1.5, end.z - start.z - inward.z * 1.5)).toBeLessThan(1e-6);
     }
