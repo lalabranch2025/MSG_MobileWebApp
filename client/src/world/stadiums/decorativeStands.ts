@@ -151,6 +151,40 @@ export function getDecorativeRoofs(stadium: StadiumDefinition): readonly Decorat
   return description(stadium).roofs;
 }
 
+/** Inner arc of a decorative corner: its first riser, which stands on the ground. */
+export interface DecorativeCornerEdge { x: number; z: number; radiusX: number; radiusZ: number }
+
+/** Keyed `${end}-${sideId}`, e.g. `far-left`; lower corner seating stops inside these arcs. */
+export function getDecorativeCornerEdges(stadium: StadiumDefinition): ReadonlyMap<string, DecorativeCornerEdge> {
+  const edges = new Map<string, DecorativeCornerEdge>();
+  for (const row of description(stadium).corners) {
+    const [, sideId, end, index] = row.id.split('-');
+    if (index === '0') edges.set(`${end}-${sideId}`, { x: row.x, z: row.z, radiusX: row.radiusX, radiusZ: row.radiusZ });
+  }
+  return edges;
+}
+
+/** A big screen standing over a far corner's seating, facing the pitch centre. */
+export interface CornerScreen { x: number; y: number; z: number; yaw: number; width: number; height: number }
+
+/**
+ * An enclosed bowl (Tottenham) carries a big screen over each far corner, as the real South
+ * Stand does at both its ends. Each stands on the middle row of the corner, half way round,
+ * set 1.5 m toward the pitch so the flat screen clears the curved rows either side of it.
+ */
+export function getCornerScreens(stadium: StadiumDefinition): readonly CornerScreen[] {
+  const field = stadium.layout.field;
+  if (!field || !getStadiumAtmosphere(stadium.id)?.enclosed) return [];
+  const { corners } = description(stadium);
+  return ['left', 'right'].flatMap(sideId => {
+    const rows = corners.filter(row => row.id.startsWith(`corner-${sideId}-far-`));
+    if (!rows.length) return [];
+    const p = cornerPoint(rows[Math.floor(rows.length / 2)], Math.PI / 4), width = 15, height = 8.4;
+    const yaw = Math.atan2(field.centerX - p.x, field.centerZ - p.z);
+    return [{ x: p.x + Math.sin(yaw) * 1.5, y: p.y + 1.2 + height / 2, z: p.z + Math.cos(yaw) * 1.5, yaw, width, height }];
+  });
+}
+
 /** New geometry is visual only. Camera obstructions are separate from walking collision. */
 export function getDecorativeCameraObstructions(stadium: StadiumDefinition): readonly DecorativeObstacle[] {
   const { rows, roofs, fascia, corners } = description(stadium);
@@ -192,8 +226,11 @@ export function getDecorativeCrowdPoints(stadium: StadiumDefinition): readonly D
   return points;
 }
 
-/** A single merged, vertex-coloured extension; no selectable chairs are created. */
-export function createDecorativeStands(stadium: StadiumDefinition) {
+/**
+ * A single merged, vertex-coloured extension; no selectable chairs are created. `floorAt`
+ * gives the lower corner seating's height under a point; corner walls stand on it there.
+ */
+export function createDecorativeStands(stadium: StadiumDefinition, floorAt?: (x: number, z: number) => number | undefined) {
   const config = getStadiumAtmosphere(stadium.id);
   const { rows, fascia, corners } = description(stadium);
   const shades = seatingShades(stadium.id);
@@ -241,6 +278,12 @@ export function createDecorativeStands(stadium: StadiumDefinition) {
         const p = points[index]; vertices.push(p.x, p.y, p.z); colors.push(color.r, color.g, color.b);
       }
     }
+    const base = (p: { x: number; y: number; z: number }) => ({ ...p, y: Math.max(0.04, floorAt?.(p.x, p.z) ?? 0.04) });
+    // Over lower corner seats the corner overhangs like a compact upper tier: its front is a
+    // fascia-deep face and its ends stay open, so the rows below run on underneath.
+    const overSeats = (...points: { x: number; z: number }[]) => points.some(p => floorAt?.(p.x, p.z) !== undefined);
+    const fascia = (p: { x: number; y: number; z: number }) => overSeats(p)
+      ? { ...p, y: Math.max(base(p).y, p.y - FASCIA.below - FASCIA.above) } : base(p);
     for (let segment = 0; segment < 12; segment++) {
       const a = segment / 12 * Math.PI / 2, b = (segment + 1) / 12 * Math.PI / 2;
       const points = [cornerPoint(row, a), cornerPoint(row, a, 1), cornerPoint(row, b, 1), cornerPoint(row, b)];
@@ -248,15 +291,15 @@ export function createDecorativeStands(stadium: StadiumDefinition) {
       // Close each vertical step at the unchanged inner arc. The first riser
       // reaches the ground; subsequent ones meet the previous row precisely.
       quad([points[0], points[3],
-        { ...points[3], y: previous ? cornerPoint(previous, b).y : 0.04 },
-        { ...points[0], y: previous ? cornerPoint(previous, a).y : 0.04 }], riserShade);
+        previous ? { ...points[3], y: cornerPoint(previous, b).y } : fascia(points[3]),
+        previous ? { ...points[0], y: cornerPoint(previous, a).y } : fascia(points[0])], riserShade);
       if (outermost) {
-        quad([points[1], { ...points[1], y: 0.04 }, { ...points[2], y: 0.04 }, points[2]], wallShade);
+        quad([points[1], base(points[1]), base(points[2]), points[2]], wallShade);
       }
       // Ends join the straight stands as solid stepped supports, rather than
       // leaving a view through the undersides of the curved seating ribbons.
-      if (segment === 0) quad([points[0], { ...points[0], y: 0.04 }, { ...points[1], y: 0.04 }, points[1]], wallShade);
-      if (segment === 11) quad([points[3], points[2], { ...points[2], y: 0.04 }, { ...points[3], y: 0.04 }], wallShade);
+      if (segment === 0 && !overSeats(points[0], points[1])) quad([points[0], base(points[0]), base(points[1]), points[1]], wallShade);
+      if (segment === 11 && !overSeats(points[2], points[3])) quad([points[3], points[2], base(points[2]), base(points[3])], wallShade);
     }
     const part = new BufferGeometry();
     part.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));

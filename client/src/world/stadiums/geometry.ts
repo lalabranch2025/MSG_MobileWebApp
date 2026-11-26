@@ -5,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
+import { createCornerStandGeometry, getCornerFloorAt } from './cornerStands';
 import { createDecorativeStands, getDecorativeRoofs, type DecorativeRoof } from './decorativeStands';
 import type { EntranceFacade } from './StadiumEntrance';
 
@@ -148,6 +149,11 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     }
     beam(point(-width / 2, depth, top + 1), point(width / 2, depth, top + 1), 0.045, steel);
     for (let u = -width / 2; u <= width / 2; u += 2) beam(point(u, depth, top), point(u, depth, top + 1), 0.045, steel);
+  }
+  // The lower tier continues round every corner in the same concrete, between the stands.
+  if (layout.terraces?.length) {
+    parts.push(createCornerStandGeometry(stadium, { tread: concrete, riser: concrete,
+      wall: '#' + new Color(concrete).multiplyScalar(0.8).getHexString(), aisle: '#c5c0b2', edge: '#e5debf' }));
   }
   /**
    * One continuous ring roof with translucent panels, white tubular ribs and two
@@ -363,7 +369,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   if (tiers) {
     // Keep the lower authored bowl intact. Only the visual tiers and their roofs
     // grow; near-side floors and roofs finish at z=22, leaving the city open.
-    const addition = createDecorativeStands(stadium);
+    const addition = createDecorativeStands(stadium, getCornerFloorAt(stadium));
     parts.push(addition.geometry);
     if (emirates) ringRoof();
     else if (theme.modern) continuousRoof();
