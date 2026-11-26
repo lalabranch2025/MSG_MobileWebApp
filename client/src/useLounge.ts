@@ -3,6 +3,7 @@ import { io, type Socket } from 'socket.io-client'
 import { useProximityVoice } from './useProximityVoice'
 import { setAnalyticsContext, track } from './analytics'
 import { saveAvatarPrefs } from './player/avatarPrefs'
+import type { AvatarLook } from '../../shared/avatarLook'
 import { ZoneTracker, zoneAt, type ZoneChange } from '../../shared/analytics'
 import { getStadium, type StadiumLayout } from '../../shared/stadiums'
 import { VENUE_MATCH_IDS } from '../../shared/venues'
@@ -284,7 +285,7 @@ export function useLounge() {
     }
   }, [])
 
-  function join(name: string, direct = false, options: Partial<Pick<JoinRequest, 'roomId' | 'visibility' | 'mood' | 'access' | 'team' | 'equipment'>> = {}) {
+  function join(name: string, direct = false, options: Partial<Pick<JoinRequest, 'roomId' | 'visibility' | 'mood' | 'access' | 'team' | 'equipment' | 'look'>> = {}) {
     const connection = socket.current
     if (!connection?.connected || awaitingJoin.current) return
     const invited = invitedRoom()
@@ -381,6 +382,12 @@ export function useLounge() {
       saveAvatarPrefs({ team: clubId })
     }
   }
+  function setLook(look: AvatarLook) {
+    if (socket.current?.connected && selfId) {
+      setError(''); socket.current.emit('look', look); track('look_select', { fur: look.fur })
+      saveAvatarPrefs({ fur: look.fur })
+    }
+  }
   function snackTake(snack: Snack) {
     if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackTake', snack); track('snack_take', { snack }) }
   }
@@ -410,5 +417,5 @@ export function useLounge() {
   }
   function travel(to: TravelTarget) { if (socket.current?.connected && selfId) { setError(''); setTravelPrompt(null); socket.current.emit('travel', to) } }
   return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, setLook, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
 }

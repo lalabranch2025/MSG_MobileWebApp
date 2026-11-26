@@ -2,6 +2,7 @@ import type { VoicePeer, VoiceSignal } from './voice.js';
 import type { DemoAccess, Equipment, MatchdayMood, MatchdayPhase, RoomVisibility, Snack } from './matchday.js';
 import type { ChickenMenu, TableOrder } from './venueOrders.js';
 import type { PubItem, PubState } from './pubGames.js';
+import type { AvatarLook } from './avatarLook.js';
 
 export const NICKNAME_MAX = 16;
 export const JUMP_DURATION_MS = 650;
@@ -36,6 +37,8 @@ export interface Player extends Pose {
   carry?: PubItem | null;
   /** Supported club (home or away of the room's match); its kit is worn. Null = no team. */
   team?: string | null;
+  /** The bear's own look (fur colour); missing means the default honey bear. */
+  look?: AvatarLook;
 }
 
 export interface ChatMessage {
@@ -102,6 +105,8 @@ export interface JoinRequest {
    */
   team?: string | null;
   equipment?: Equipment | null;
+  /** Fur colour from the locker; unknown values become the default. */
+  look?: AvatarLook;
 }
 
 export interface ClientToServerEvents {
@@ -116,6 +121,7 @@ export interface ClientToServerEvents {
   emote: (kind: Emote) => void;
   equip: (equipment: Equipment | null) => void;
   team: (clubId: string | null) => void;
+  look: (look: AvatarLook) => void;
   snackTake: (snack: Snack) => void;
   snackGive: (targetParticipantId: string) => void;
   ritual: () => void;

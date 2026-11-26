@@ -5,9 +5,10 @@ import type { Player } from '../../../shared/protocol';
 import { teamKit, type TeamKit } from '../../../shared/teamKits';
 import { avatarGeometry, avatarMaterial } from './avatarGeometry';
 import { bearParts, useBearFile, type AvatarParts } from './bearModel';
+import { lookOf } from '../../../shared/avatarLook';
 
 /**
- * Draws every avatar with a handful of instanced meshes: one batch per kit in the room
+ * Draws every avatar with a handful of instanced meshes: one batch per kit and fur colour in the room
  * (body, arm, thigh, calf) plus one batch of ground shadows. Avatar.tsx still poses its
  * joint groups as before and writes their world matrices into its slots each frame, so
  * draw calls no longer grow with the number of people in the room.
@@ -77,14 +78,15 @@ export function AvatarBatches({ players, registry }: { players: readonly Player[
   const shadow = useRef<InstancedMesh>(null!);
   const canvas = useThree(state => state.gl.domElement);
   useEffect(() => { canvas.dataset.avatarModel = file ? 'blender' : 'code'; }, [canvas, file]);
+  // One batch per kit and fur colour in the room.
   const kits = useMemo(() => new Map(players.map(player => {
-    const kit = teamKit(player.team, player.color);
-    return [player.id, { key: (file ? 'bear:' : 'code:') + kitKey(kit), kit }];
+    const kit = teamKit(player.team, player.color), fur = lookOf(player).fur;
+    return [player.id, { key: (file ? 'bear:' : 'code:') + kitKey(kit) + ':' + fur, kit, fur }];
   })), [players, file]);
   const plan = useMemo(() => planAvatarBatches(players.map(player => ({ id: player.id, batch: kits.get(player.id)!.key }))), [players, kits]);
   const batches = [...plan.sizes].map(([key, size]) => {
-    const kit = [...kits.values()].find(entry => entry.key === key)!.kit;
-    return { key, size, parts: file ? bearParts(file, kit) : avatarGeometry(kit.shirt) };
+    const { kit, fur } = [...kits.values()].find(entry => entry.key === key)!;
+    return { key, size, parts: file ? bearParts(file, kit, fur) : avatarGeometry(kit.shirt, fur) };
   });
   const shadowCapacity = batchCapacity(players.length);
   // Slots are swapped in before the next frame, so every avatar writes to its new place.

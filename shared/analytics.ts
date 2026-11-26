@@ -12,7 +12,7 @@ import type { StadiumLayout } from './stadiums.js';
 export const ANALYTICS_EVENTS = [
   'stadium_select', 'room_join', 'room_leave', 'zone_enter', 'zone_exit',
   'chat_send', 'emote', 'jump', 'seat_sit', 'seat_stand', 'equip', 'team_select',
-  'snack_take', 'snack_give', 'ritual', 'phase_change', 'voice_on', 'voice_off', 'locker_open', 'locker_save',
+  'snack_take', 'snack_give', 'ritual', 'phase_change', 'voice_on', 'voice_off', 'locker_open', 'locker_save', 'look_select',
 ] as const;
 export type AnalyticsEvent = typeof ANALYTICS_EVENTS[number];
 export type AnalyticsParams = Record<string, string | number | boolean | undefined>;

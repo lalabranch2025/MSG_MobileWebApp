@@ -4,7 +4,7 @@ shorts hem, sock bands, back number. No crests, sponsors or maker marks.
 
 Game file (npm run build:assets -- bear): body, polo collar, arm, thigh and calf as separate
 meshes in their joint's space, every optional garment piece included, kit regions numbered
-in _REGION so the game paints any team's kit (client/src/player/bearModel.ts).
+in _REGION so the game paints any team's kit and the player's fur colour (client/src/player/bearModel.ts).
 
 Preview renders:
   npm run export:kits
@@ -27,7 +27,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sv_avatar as av  # noqa: E402
 import sv_assets as sv  # noqa: E402
-from sv_avatar import FUR, INK, MUZZLE, SHOE, SOLE, WHITE, Shape  # noqa: E402
+from sv_avatar import INK, SHOE, SOLE, WHITE, Shape  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 parser = argparse.ArgumentParser()
@@ -125,22 +125,22 @@ def bear(kit, every=False):
     if wanted("shortsTrim", "shorts"):
         band(body, SHORTS_C, SHORTS_R, -0.72, -0.56, "shortsTrim", seg=20)
     # Head and face (concept A).
-    body.ellipsoid(HEAD_C, HEAD_R, FUR, 20, 12)
+    body.ellipsoid(HEAD_C, HEAD_R, "fur", 20, 12)
     for s in (-1, 1):
-        body.ellipsoid((s * 0.2, 1.285, 0.17), (0.14, 0.115, 0.13), FUR, 10, 6)
-        body.ellipsoid((s * 0.315, 1.675, 0.0), (0.145, 0.145, 0.11), FUR, 12, 8)
-        body.ellipsoid((s * 0.32, 1.68, 0.085), (0.08, 0.078, 0.04), MUZZLE, 8, 6)
-    body.ellipsoid((0, 1.295, 0.3), (0.2, 0.135, 0.125), MUZZLE, 12, 8)
+        body.ellipsoid((s * 0.2, 1.285, 0.17), (0.14, 0.115, 0.13), "fur", 10, 6)
+        body.ellipsoid((s * 0.315, 1.675, 0.0), (0.145, 0.145, 0.11), "fur", 12, 8)
+        body.ellipsoid((s * 0.32, 1.68, 0.085), (0.08, 0.078, 0.04), "muzzle", 8, 6)
+    body.ellipsoid((0, 1.295, 0.3), (0.2, 0.135, 0.125), "muzzle", 12, 8)
     face(body)
-    body.ellipsoid((0, 0.56, -0.215), (0.07, 0.065, 0.06), FUR, 8, 6)
+    body.ellipsoid((0, 0.56, -0.215), (0.07, 0.065, 0.06), "fur", 8, 6)
 
     # Arm: sleeve, cuff band at the sleeve end with an edge line above, paw with pad.
     arm = Shape().ellipsoid(SLEEVE_C, SLEEVE_R, "sleeves", 10, 8)
     arm.torus((0, -0.15, 0.002), (0.094, 0.106), 0.017, "cuff", 12, 4)
     if wanted("cuffTrim", "cuff"):
         arm.torus((0, -0.126, 0.0), (0.106, 0.12), 0.007, "cuffTrim", 12, 3)
-    arm.ellipsoid(PAW_C, PAW_R, FUR, 10, 6).ellipsoid((0, -0.235, 0.09), (0.05, 0.05, 0.02), MUZZLE, 6, 4)
-    thigh = Shape().ellipsoid((0, -0.11, 0), (0.093, 0.14, 0.09), FUR, 8, 6)
+    arm.ellipsoid(PAW_C, PAW_R, "fur", 10, 6).ellipsoid((0, -0.235, 0.09), (0.05, 0.05, 0.02), "muzzle", 6, 4)
+    thigh = Shape().ellipsoid((0, -0.11, 0), (0.093, 0.14, 0.09), "fur", 8, 6)
     # Sock with a top band; boot with a light sole.
     calf = Shape().ellipsoid(SOCK_C, SOCK_R, "socks", 8, 8)
     if wanted("sockBand", "socks"):

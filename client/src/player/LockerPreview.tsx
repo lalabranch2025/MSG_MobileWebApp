@@ -3,12 +3,13 @@ import { useRef, useState, type MutableRefObject, type PointerEvent as ReactPoin
 import { MathUtils, NeutralToneMapping, type Group } from 'three'
 import { fanPropsFor, type Equipment } from '../../../shared/matchday'
 import { teamKit } from '../../../shared/teamKits'
+import type { Fur } from '../../../shared/avatarLook'
 import { Icon } from '../ClubGraphics'
 import { avatarGeometry, avatarMaterial } from './avatarGeometry'
 import { bearParts, useBearFile } from './bearModel'
 import { FanAccessories } from './FanAccessories'
 
-export interface LockerLook { team: string | null; equipment: Equipment | null }
+export interface LockerLook { team: string | null; equipment: Equipment | null; fur: Fur }
 
 /**
  * One bear on a turntable, built from the same parts and joint offsets as the in-game
@@ -20,7 +21,7 @@ function PreviewBear({ look, jersey, stadiumId, cheer, turn }: {
 }) {
   const file = useBearFile()
   const kit = teamKit(look.team, jersey)
-  const parts = file ? bearParts(file, kit) : avatarGeometry(kit.shirt)
+  const parts = file ? bearParts(file, kit, look.fur) : avatarGeometry(kit.shirt, look.fur)
   const spin = useRef<Group>(null!)
   const arms = useRef<Group[]>([])
   useFrame(({ clock }, dt) => {
@@ -33,7 +34,7 @@ function PreviewBear({ look, jersey, stadiumId, cheer, turn }: {
       arm.rotation.z = MathUtils.damp(arm.rotation.z, side * (cheer ? 2.5 : 0.19), 12, dt)
     })
   })
-  return <group ref={spin} name="locker-bear" userData={{ kit: kit.clubId || 'neutral', equipment: look.equipment ?? 'none' }}>
+  return <group ref={spin} name="locker-bear" userData={{ kit: kit.clubId || 'neutral', equipment: look.equipment ?? 'none', fur: look.fur }}>
     <mesh geometry={parts.body} material={avatarMaterial}/>
     <FanAccessories player={{ equipment: look.equipment, emote: cheer ? 'cheer' : null, snack: null, carry: null }} kit={fanPropsFor(look.team, stadiumId)}/>
     {([-1, 1] as const).map((side, index) => <group key={side}>
