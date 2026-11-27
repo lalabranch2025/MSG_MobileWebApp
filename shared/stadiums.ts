@@ -42,6 +42,24 @@ export interface StadiumField {
   apron: number;
 }
 
+/**
+ * A team bench beside the halfway line, set into the stand front behind the pitch-side
+ * boards. `width` runs across the touchline (x) and `depth` along it (z), as in footprints.
+ */
+export interface StadiumDugout extends Footprint {
+  id: 'home' | 'away';
+  /** -1 for the left (west) touchline, 1 for the right. The bench faces the pitch. */
+  side: -1 | 1;
+}
+
+/**
+ * Dugout placement measured from the touchline and the halfway line. They sit behind the
+ * boards (2.85 m) against the stand (5 m), far enough back to keep the 3 m walking lane
+ * around the pitch open for a walker (radius 0.33). They stop 2.2 m short of halfway so the
+ * stand's central stair stays open; the outer end leaves the next stair (about 13.8 m) clear.
+ */
+export const DUGOUT = { front: 3.4, back: 4.95, inner: 2.2, outer: 10.5, height: 1.75 } as const;
+
 export interface StadiumLayout {
   tunnel: typeof TUNNEL;
   gatePosts?: readonly Footprint[];
@@ -52,6 +70,8 @@ export interface StadiumLayout {
   entranceBuildings?: readonly DistrictSolid[];
   field?: StadiumField;
   goals?: readonly StadiumGoal[];
+  /** Solid for walkers and the camera; drawn by the club stadium scene. */
+  dugouts?: readonly StadiumDugout[];
   walkBoundary?: readonly Point[];
   terraces?: readonly Terrace[];
   groundHeight?: (x: number, z: number) => number;
@@ -167,6 +187,15 @@ function clubLayout(style: TerraceStyle, length: number, width: number): Stadium
     return onField || onDeck || insideClubTunnel(x, z);
   };
   const goals = createGoals(field.centerX, field.nearZ, field.farZ);
+  // The benches face the main camera: below Anfield's Main Stand and the West Stands of the
+  // London grounds, and in front of Old Trafford's Sir Bobby Charlton Stand (south side).
+  const dugoutSide: -1 | 1 = style === 'old-trafford' ? 1 : -1;
+  const dugouts: StadiumDugout[] = (['home', 'away'] as const).map((id, index) => ({
+    id, side: dugoutSide,
+    x: field.centerX + dugoutSide * (width / 2 + (DUGOUT.front + DUGOUT.back) / 2),
+    z: field.centerZ + (index ? 1 : -1) * (DUGOUT.inner + DUGOUT.outer) / 2,
+    width: DUGOUT.back - DUGOUT.front, depth: DUGOUT.outer - DUGOUT.inner,
+  }));
   const seats = terraceSeats(terraces);
   const firstStand = terraces.find(terrace => terrace.id === 'near-left')!;
   // The first friends share one side of the stair aisle so nearest-seat admission
@@ -187,13 +216,14 @@ function clubLayout(style: TerraceStyle, length: number, width: number): Stadium
   };
   const cheerZone = { x: 1.75, z: 0.7, halfWidth: 7.5, halfDepth: 3.7 };
   return {
-    ...LEGACY_LAYOUT, board, plaza, field, goals, worldLimits, walkBoundary, tunnel, gatePosts, terraces, groundHeight, walkableAt,
+    ...LEGACY_LAYOUT, board, plaza, field, goals, dugouts, worldLimits, walkBoundary, tunnel, gatePosts, terraces, groundHeight, walkableAt,
     cheerStands: [], benches: [], seats, seatById: new Map(seats.map(seat => [seat.id, seat])),
     insideGround: insideClubGround, insideTunnel: insideClubTunnel,
     trees: [], treeTrunks: [],
     // The centre-hung screen has no ground supports; all plaza markings are flush with the paving.
     obstacles: [...tunnelWalls, ...gatePosts.map(post => [post.x, post.z, post.width / 2, post.depth / 2]),
-      [KIOSK.x, KIOSK.z, KIOSK.width / 2 + 0.12, KIOSK.depth / 2 + 0.15], ...goals.flatMap(goalObstacles)],
+      [KIOSK.x, KIOSK.z, KIOSK.width / 2 + 0.12, KIOSK.depth / 2 + 0.15], ...goals.flatMap(goalObstacles),
+      ...dugouts.map(dugout => [dugout.x, dugout.z, dugout.width / 2, dugout.depth / 2])],
     terraceSpawn, terraceSpawnCount: 20, cheerZone,
     inCheerZone: (x, z) => Math.abs(x - cheerZone.x) <= cheerZone.halfWidth && Math.abs(z - cheerZone.z) <= cheerZone.halfDepth,
   };

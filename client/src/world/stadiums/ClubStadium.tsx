@@ -12,6 +12,7 @@ import type { Seat } from '../../../../shared/seats';
 import ClubPlaza from './ClubPlaza';
 import HangingScoreboard from './HangingScoreboard';
 import StadiumEntrance from './StadiumEntrance';
+import Dugouts from './Dugouts';
 import { hasSeatMosaic, seatMosaicIndices } from './seatMosaic';
 import { CHAIR, type Terrace } from '../../../../shared/terraces';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
@@ -189,6 +190,7 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
         <meshBasicMaterial map={broadcast ?? textures.poster} toneMapped={false}/></mesh>
     </group>)}
     <ClubPlaza stadium={stadium} theme={theme}/>
+    {layout.dugouts && <Dugouts dugouts={layout.dugouts} homeColor={theme.primary}/>}
     {layout.entranceBuildings && theme.facade && <StadiumEntrance layout={layout} facade={theme.facade}/>}
     <HangingScoreboard stadium={stadium} match={match} theme={theme} video={video}
       broadcast={broadcast} poster={textures.poster}/>
