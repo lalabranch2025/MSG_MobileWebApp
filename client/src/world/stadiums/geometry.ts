@@ -67,6 +67,13 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     ground.closePath();
     add(new ShapeGeometry(ground), '#b7b2a5', 0, 0.04, 0, -Math.PI / 2);
   }
+  // Grass runs on past the lines to just inside the pitch-side boards, then artificial turf
+  // reaches the stand fronts (3.7 m, where the concrete walkways begin). Both sit just above
+  // the walking ground and below the mown stripes.
+  if (field) {
+    box(cx, 0.041, cz, pitch.width + 7.4, 0.008, pitch.length + 7.4, '#3b6650');
+    box(cx, 0.043, cz, pitch.width + 5.4, 0.008, pitch.length + 5.4, '#4b865f');
+  }
   for (let stripe = 0; stripe < 14; stripe++) {
     box(cx, 0.0525, far + (stripe + 0.5) * pitch.length / 14, pitch.width, 0.025, pitch.length / 14,
       stripe % 2 ? '#467e5c' : '#538e66');
@@ -86,6 +93,40 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     const a = step / 64 * Math.PI * 2, b = (step + 1) / 64 * Math.PI * 2;
     beam([cx + Math.cos(a) * 9.15, 0.075, cz + Math.sin(a) * 9.15],
       [cx + Math.cos(b) * 9.15, 0.075, cz + Math.sin(b) * 9.15], 0.035, chalk);
+  }
+  /** A chalk arc of `radius` around (x, z) from angle `from` to `to` (radians, x = cos, z = sin). */
+  function arc(x: number, z: number, radius: number, from: number, to: number, steps: number) {
+    for (let step = 0; step < steps; step++) {
+      const a = from + (to - from) * step / steps, b = from + (to - from) * (step + 1) / steps;
+      beam([x + Math.cos(a) * radius, 0.075, z + Math.sin(a) * radius],
+        [x + Math.cos(b) * radius, 0.075, z + Math.sin(b) * radius], 0.035, chalk);
+    }
+  }
+  const spot = (x: number, z: number) => add(new CylinderGeometry(0.15, 0.15, 0.018, 16), chalk, x, 0.076, z);
+  spot(cx, cz);
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? far : near, direction = side < 0 ? 1 : -1;
+    // Penalty mark 11 m out; its 9.15 m arc shows only beyond the 16.5 m box (about 53 degrees each way).
+    const penaltyZ = end + direction * 11, open = Math.acos(5.5 / 9.15);
+    spot(cx, penaltyZ);
+    arc(cx, penaltyZ, 9.15, direction * Math.PI / 2 - open, direction * Math.PI / 2 + open, 16);
+    for (const flank of [-1, 1]) {
+      // A 1 m quarter circle inside each corner, and a 1.5 m flag post on the corner itself.
+      const x = cx + flank * halfWidth;
+      const inward = Math.atan2(direction, -flank);
+      arc(x, end, 1, inward - Math.PI / 4, inward + Math.PI / 4, 6);
+      beam([x, 0.05, end], [x, 1.55, end], 0.022, '#f2f2ee');
+      // A light flag with a club-colour edge reads against the crowd behind it.
+      box(x - flank * 0.21, 1.38, end, 0.4, 0.28, 0.012, theme.secondary);
+      box(x - flank * 0.39, 1.38, end, 0.06, 0.28, 0.016, theme.primary);
+    }
+  }
+  // Technical areas: 1 m beyond each dugout's ends and up to 1 m from the touchline.
+  for (const dugout of layout.dugouts ?? []) {
+    const inner = cx + dugout.side * (halfWidth + 1), outer = dugout.x - dugout.side * dugout.width / 2;
+    const zMin = dugout.z - dugout.depth / 2 - 1, zMax = dugout.z + dugout.depth / 2 + 1;
+    line(inner, (zMin + zMax) / 2, 0.1, zMax - zMin);
+    for (const z of [zMin, zMax]) line((inner + outer) / 2, z, Math.abs(outer - inner), 0.1);
   }
 
   // Shared row and aisle coordinates keep visible stair treads under the server-authoritative feet.
