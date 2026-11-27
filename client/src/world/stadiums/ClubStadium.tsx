@@ -14,7 +14,10 @@ import HangingScoreboard from './HangingScoreboard';
 import StadiumEntrance from './StadiumEntrance';
 import Dugouts from './Dugouts';
 import { hasSeatMosaic, seatMosaicIndices } from './seatMosaic';
-import type { Terrace } from '../../../../shared/terraces';
+import { CHAIR, type Terrace } from '../../../../shared/terraces';
+import type { StadiumDefinition } from '../../../../shared/stadiums';
+import { getCornerSeats } from './cornerStands';
+import { getCornerScreens } from './decorativeStands';
 
 function lettering(text: string, background: string, foreground: string, secondary?: string) {
   const canvas = document.createElement('canvas');
@@ -66,21 +69,23 @@ function clockFace() {
 /** Blender-built chair (assets/blender/props/seat.py); origin at the seat point, facing +Z. */
 const SEAT_MODEL = '/models/props/seat.glb';
 
+// Built-in chair, shown until the model loads and kept if it fails. White vertex colours
+// keep the instance colour unchanged, matching the model's material setup.
+function chairFallback() {
+  const cushion = new BoxGeometry(0.62, 0.09, 0.46).translate(0, -0.025, 0);
+  const back = new BoxGeometry(0.62, 0.46, 0.075).translate(0, 0.23, -0.20);
+  const support = new BoxGeometry(0.08, 0.42, 0.08).translate(0, -0.26, 0);
+  const merged = mergeGeometries([cushion, back, support])!;
+  cushion.dispose(); back.dispose(); support.dispose();
+  merged.setAttribute('color', new BufferAttribute(new Float32Array(merged.getAttribute('position').count * 3).fill(1), 3));
+  return merged;
+}
+
 function BowlSeats({ stadiumId, seats, terraces, theme, onSit }: {
   stadiumId: string; seats: readonly Seat[]; terraces: readonly Terrace[]; theme: StadiumTheme; onSit?: (id: string) => void;
 }) {
   const mesh = useRef<InstancedMesh>(null!);
-  // Built-in chair, shown until the model loads and kept if it fails. White vertex colours
-  // keep the instance colour unchanged, matching the model's material setup.
-  const fallback = useMemo(() => {
-    const cushion = new BoxGeometry(0.62, 0.09, 0.46).translate(0, -0.025, 0);
-    const back = new BoxGeometry(0.62, 0.46, 0.075).translate(0, 0.23, -0.20);
-    const support = new BoxGeometry(0.08, 0.42, 0.08).translate(0, -0.26, 0);
-    const merged = mergeGeometries([cushion, back, support])!;
-    cushion.dispose(); back.dispose(); support.dispose();
-    merged.setAttribute('color', new BufferAttribute(new Float32Array(merged.getAttribute('position').count * 3).fill(1), 3));
-    return merged;
-  }, []);
+  const fallback = useMemo(chairFallback, []);
   const { geometry, source } = useModelGeometry(SEAT_MODEL, 'prop_seat', fallback);
   const canvas = useThree(state => state.gl.domElement);
   useEffect(() => { canvas.dataset.seatModel = source; }, [canvas, source]);
@@ -116,6 +121,38 @@ function BowlSeats({ stadiumId, seats, terraces, theme, onSit }: {
   </instancedMesh>;
 }
 
+/**
+ * Chairs in the lower corner bowls. They match the stands either side (club colour, a
+ * stripe every nine rows) but are scenery: no seat IDs, never selectable or occupied.
+ */
+function CornerChairs({ stadium, theme, blockClicks }: { stadium: StadiumDefinition; theme: StadiumTheme; blockClicks: boolean }) {
+  const mesh = useRef<InstancedMesh>(null!);
+  const seats = useMemo(() => getCornerSeats(stadium), [stadium]);
+  const fallback = useMemo(chairFallback, []);
+  const { geometry } = useModelGeometry(SEAT_MODEL, 'prop_seat', fallback);
+  useLayoutEffect(() => {
+    if (!mesh.current) return;
+    const matrix = new Matrix4(), rotation = new Quaternion(), axis = new Vector3(0, 1, 0);
+    const position = new Vector3(), scale = new Vector3(1, 1, 1), color = new Color();
+    const striped = theme.variant !== 'old-trafford';
+    for (const [index, seat] of seats.entries()) {
+      matrix.compose(position.set(seat.x, seat.y + CHAIR.seatHeight, seat.z), rotation.setFromAxisAngle(axis, seat.yaw), scale);
+      mesh.current.setMatrixAt(index, matrix);
+      mesh.current.setColorAt(index, color.set(striped && seat.row % 9 === 0 ? theme.secondary : theme.primary));
+    }
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+  }, [seats, theme, geometry]);
+  useEffect(() => () => fallback.dispose(), [fallback]);
+  if (!seats.length) return null;
+  // Like the stadium shell, a click on these chairs never reaches a selectable chair behind them.
+  return <instancedMesh name="corner-chairs" ref={mesh} args={[geometry, undefined, seats.length]}
+    onClick={blockClicks ? event => event.stopPropagation() : undefined}>
+    <meshStandardMaterial roughness={0.88} vertexColors/>
+  </instancedMesh>;
+}
+
 export default function ClubStadium({ stadium, match, video, inRoom, onSit, previewSeat, theme }: LoungeProps & { theme: StadiumTheme }) {
   const { layout } = stadium;
   const structure = useMemo(() => buildStadium(stadium, theme), [stadium, theme]);
@@ -134,6 +171,7 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
     return texture;
   }, [video, inRoom]);
   useEffect(() => () => broadcast?.dispose(), [broadcast]);
+  const cornerScreens = useMemo(() => getCornerScreens(stadium), [stadium]);
   useEffect(() => () => structure.geometry.dispose(), [structure]);
   useEffect(() => () => Object.values(textures).forEach(texture => texture?.dispose()), [textures]);
   const { tunnel, kiosk } = layout;
@@ -142,6 +180,15 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
       <meshStandardMaterial vertexColors roughness={0.94} flatShading side={DoubleSide}/>
     </mesh>
     <BowlSeats stadiumId={stadium.id} seats={layout.seats} terraces={layout.terraces ?? []} theme={theme} onSit={onSit}/>
+    <CornerChairs stadium={stadium} theme={theme} blockClicks={!!onSit}/>
+    {/* The corner screens show the same match as the centre screen, or its poster before joining. */}
+    {cornerScreens.map((screen, index) => <group key={index} name="corner-screen"
+      position={[screen.x, screen.y, screen.z]} rotation-y={screen.yaw}>
+      <mesh position-z={-0.3}><boxGeometry args={[screen.width + 0.9, screen.height + 0.9, 0.5]}/>
+        <meshStandardMaterial color="#151b24" roughness={0.8}/></mesh>
+      <mesh><planeGeometry args={[screen.width, screen.height]}/>
+        <meshBasicMaterial map={broadcast ?? textures.poster} toneMapped={false}/></mesh>
+    </group>)}
     <ClubPlaza stadium={stadium} theme={theme}/>
     {layout.dugouts && <Dugouts dugouts={layout.dugouts} homeColor={theme.primary}/>}
     {layout.entranceBuildings && theme.facade && <StadiumEntrance layout={layout} facade={theme.facade}/>}

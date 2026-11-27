@@ -5,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
+import { createCornerStandGeometry, getCornerFloorAt } from './cornerStands';
 import { createDecorativeStands, getDecorativeRoofs, type DecorativeRoof } from './decorativeStands';
 import type { EntranceFacade } from './StadiumEntrance';
 
@@ -190,6 +191,11 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     beam(point(-width / 2, depth, top + 1), point(width / 2, depth, top + 1), 0.045, steel);
     for (let u = -width / 2; u <= width / 2; u += 2) beam(point(u, depth, top), point(u, depth, top + 1), 0.045, steel);
   }
+  // The lower tier continues round every corner in the same concrete, between the stands.
+  if (layout.terraces?.length) {
+    parts.push(createCornerStandGeometry(stadium, { tread: concrete, riser: concrete,
+      wall: '#' + new Color(concrete).multiplyScalar(0.8).getHexString(), aisle: '#c5c0b2', edge: '#e5debf' }));
+  }
   /**
    * One continuous ring roof with translucent panels, white tubular ribs and two
    * primary trusses. It is visual only: nothing reaches the walkable bowl, and the
@@ -341,6 +347,61 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
     }
   }
 
+  /**
+   * Tottenham's continuous rounded roof. As at the real stadium, a glazed inner ring lets
+   * light reach the pitch and white radial ribs run from the inner edge across the opaque
+   * outer roof. With the enclosed decorative bowl, its height and outer edge follow the
+   * stand roofs (decorative roof boxes are layout data only here); otherwise it keeps the
+   * original low roof raised over the South Stand.
+   */
+  function continuousRoof() {
+    const roofOf = (id: string) => decorativeRoofs.find(roof => roof.terraceId === id);
+    const left = roofOf('left'), right = roofOf('right'), farRoof = roofOf('far');
+    const nearRoof = roofOf('near-left') ?? roofOf('near-right');
+    const sideY = left?.y ?? 25, endY = farRoof?.y ?? 35;
+    // Outer radii reach just past the backs of the stands and corners; a squarer curve
+    // (exponent 0.5) covers the tall corners that a rounder one would leave open.
+    const outerX = left && right ? Math.max(cx - (left.x - left.width / 2), right.x + right.width / 2 - cx) + 1.5 : halfWidth + 33;
+    const outerFar = farRoof ? cz - (farRoof.z - farRoof.depth / 2) + 1.5 : pitch.length / 2 + 35;
+    const outerNear = nearRoof ? nearRoof.z + nearRoof.depth / 2 - cz : pitch.length / 2 + 35;
+    const exponent = tiers ? 0.5 : 0.65;
+    const glass: number[] = [], solid: number[] = [];
+    const segments = 96, glassEdge = 0.32;
+    function roofPoint(angle: number, fraction: number) {
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      const radiusX = halfWidth + 4 + (outerX - halfWidth - 4) * fraction;
+      const radiusZ = pitch.length / 2 + 4 + ((sine > 0 ? outerNear : outerFar) - pitch.length / 2 - 4) * fraction;
+      return [cx + Math.sign(cosine) * Math.pow(Math.abs(cosine), exponent) * radiusX,
+        sideY + Math.max(0, -sine) * (endY - sideY) + fraction * 1.1,
+        cz + Math.sign(sine) * Math.pow(Math.abs(sine), exponent) * radiusZ];
+    }
+
+    for (let segment = 0; segment < segments; segment++) {
+      const a = segment / segments * Math.PI * 2, b = (segment + 1) / segments * Math.PI * 2;
+      for (const [from, to, target] of [[0, glassEdge, glass], [glassEdge, 1, solid]] as const) {
+        const innerA = roofPoint(a, from), outerA = roofPoint(a, to);
+        const innerB = roofPoint(b, from), outerB = roofPoint(b, to);
+        target.push(...innerA, ...outerB, ...outerA, ...innerA, ...innerB, ...outerB);
+      }
+      beam(roofPoint(a, 0), roofPoint(b, 0), 0.16, '#f0f4f2');
+      beam(roofPoint(a, glassEdge), roofPoint(b, glassEdge), 0.12, '#e4ecee');
+      if (segment % 2 === 0) {
+        // Each rib arches slightly above the roof skin, highest over the glass edge.
+        const lift = (fraction: number) => {
+          const point = roofPoint(a, fraction);
+          return [point[0], point[1] + 0.25 + Math.sin(fraction * Math.PI) * 0.9, point[2]];
+        };
+        for (const [from, to] of [[0, glassEdge], [glassEdge, 0.66], [0.66, 1]]) beam(lift(from), lift(to), 0.1, '#f3f6f4');
+      }
+    }
+    for (const [vertices, color] of [[glass, '#a9c6d3'], [solid, '#9fb0bf']] as const) {
+      const roof = new BufferGeometry();
+      roof.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
+      roof.computeVertexNormals();
+      add(roof, color, 0, 0, 0);
+    }
+  }
+
   const atmosphere = getStadiumAtmosphere(stadium.id);
   const tiers = !!atmosphere?.visualStands.length;
   const decorativeRoofs = tiers ? getDecorativeRoofs(stadium) : [];
@@ -349,9 +410,10 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   if (tiers) {
     // Keep the lower authored bowl intact. Only the visual tiers and their roofs
     // grow; near-side floors and roofs finish at z=22, leaving the city open.
-    const addition = createDecorativeStands(stadium);
+    const addition = createDecorativeStands(stadium, getCornerFloorAt(stadium));
     parts.push(addition.geometry);
     if (emirates) ringRoof();
+    else if (theme.modern) continuousRoof();
     else {
       for (const roof of decorativeRoofs) exposedTrussRoof(roof);
       cornerRoofs();
@@ -402,44 +464,7 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
       }
     }
   } else if (theme.modern) {
-    // Continuous rounded roof, raised over the single-tier South Stand. As at the real
-    // stadium, a glazed inner ring lets light reach the pitch and white radial ribs run
-    // from the inner edge across the opaque outer roof.
-    const glass: number[] = [], solid: number[] = [];
-    const segments = 96, glassEdge = 0.32;
-    function roofPoint(angle: number, fraction: number) {
-      const cosine = Math.cos(angle), sine = Math.sin(angle);
-      const exponent = 0.65;
-      const radiusX = halfWidth + 4 + 29 * fraction;
-      const radiusZ = pitch.length / 2 + 4 + 31 * fraction;
-      return [cx + Math.sign(cosine) * Math.pow(Math.abs(cosine), exponent) * radiusX,
-        25 + Math.max(0, -sine) * 10 + fraction * 1.1,
-        cz + Math.sign(sine) * Math.pow(Math.abs(sine), exponent) * radiusZ];
-    }
-    for (let segment = 0; segment < segments; segment++) {
-      const a = segment / segments * Math.PI * 2, b = (segment + 1) / segments * Math.PI * 2;
-      for (const [from, to, target] of [[0, glassEdge, glass], [glassEdge, 1, solid]] as const) {
-        const innerA = roofPoint(a, from), outerA = roofPoint(a, to);
-        const innerB = roofPoint(b, from), outerB = roofPoint(b, to);
-        target.push(...innerA, ...outerB, ...outerA, ...innerA, ...innerB, ...outerB);
-      }
-      beam(roofPoint(a, 0), roofPoint(b, 0), 0.16, '#f0f4f2');
-      beam(roofPoint(a, glassEdge), roofPoint(b, glassEdge), 0.12, '#e4ecee');
-      if (segment % 2 === 0) {
-        // Each rib arches slightly above the roof skin, highest over the glass edge.
-        const lift = (fraction: number) => {
-          const point = roofPoint(a, fraction);
-          return [point[0], point[1] + 0.25 + Math.sin(fraction * Math.PI) * 0.9, point[2]];
-        };
-        for (const [from, to] of [[0, glassEdge], [glassEdge, 0.66], [0.66, 1]]) beam(lift(from), lift(to), 0.1, '#f3f6f4');
-      }
-    }
-    for (const [vertices, color] of [[glass, '#a9c6d3'], [solid, '#9fb0bf']] as const) {
-      const roof = new BufferGeometry();
-      roof.setAttribute('position', new BufferAttribute(new Float32Array(vertices), 3));
-      roof.computeVertexNormals();
-      add(roof, color, 0, 0, 0);
-    }
+    continuousRoof();
   } else {
     box(cx, farRoofY, far - 17, pitch.width + 27, 0.65, 31, '#5a6271', -0.035);
     box(cx - halfWidth - 19, 28, cz, 32, 0.7, pitch.length + 25, '#778088', 0, 0);

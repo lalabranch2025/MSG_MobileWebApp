@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { getStadium } from '../../../../shared/stadiums';
 import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
 import { canStepBetween, isWalkable } from '../../../../shared/movement';
-import { createDecorativeStands, getDecorativeRoofs } from '../stadiums/decorativeStands';
+import { createDecorativeStands, getDecorativeCameraObstructions, getDecorativeCrowdPoints, getDecorativeRoofs } from '../stadiums/decorativeStands';
 
 const TIERS: Record<string, { far: number; left: number; right: number }> = {
   anfield: { far: 1, left: 3, right: 2 },
   'old-trafford': { far: 2, left: 3, right: 1 },
   emirates: { far: 3, left: 3, right: 3 },
+  tottenham: { far: 1, left: 4, right: 4 },
 };
 
-describe.each([...Object.keys(TIERS), 'tottenham'])('%s atmosphere boundaries', id => {
+describe.each(Object.keys(TIERS))('%s atmosphere boundaries', id => {
   it('keeps staff, walking loops and stationary groups clear of authored obstacles', () => {
     const stadium = getStadium(id), config = getStadiumAtmosphere(id)!;
     for (const staff of config.staff) expect(isWalkable(staff.x, staff.z, stadium.layout), staff.id).toBe(true);
@@ -45,16 +46,34 @@ describe.each([...Object.keys(TIERS), 'tottenham'])('%s atmosphere boundaries', 
   });
 });
 
-describe('tottenham crowd without decorative tiers', () => {
-  it('keeps its own roof and stands: no added rows, roofs, corners or silhouettes', () => {
-    const stadium = getStadium('tottenham');
-    expect(getStadiumAtmosphere('tottenham')!.visualStands).toEqual([]);
-    const extension = createDecorativeStands(stadium);
-    try {
-      expect(getDecorativeRoofs(stadium)).toEqual([]);
-      expect(extension.crowdPoints).toEqual([]);
-      expect(extension.cameraObstructions).toEqual([]);
-      expect(extension.geometry.getAttribute('position')).toBeUndefined();
-    } finally { extension.geometry.dispose(); }
+describe('tottenham enclosed bowl', () => {
+  const stadium = getStadium('tottenham');
+  const points = getDecorativeCrowdPoints(stadium);
+  const top = (prefix: string) => Math.max(...points.filter(point => point.id.startsWith(prefix)).map(point => point.y));
+
+  it('raises the stands to the real heights: about 34 m South Stand, about 33.8 m East and West', () => {
+    expect(getStadiumAtmosphere('tottenham')!.enclosed).toBe(true);
+    // Crowd points stand on the top seat row; the stand back reaches about 1.35 m above it.
+    expect(top('decor-far-')).toBeGreaterThan(31);
+    expect(top('decor-left-')).toBeGreaterThan(31.5);
+    expect(top('decor-right-')).toBeGreaterThan(31.5);
+    for (const roof of getDecorativeRoofs(stadium)) expect(roof.y).toBeGreaterThan(top('decor-left-') + 2);
+  });
+
+  it('closes the far corners up to the top rows of the stands either side', () => {
+    expect(top('corner-left-far-')).toBeGreaterThan(top('decor-left-') - 0.5);
+    expect(top('corner-right-far-')).toBeGreaterThan(top('decor-right-') - 0.5);
+    // Near corners keep the default six rows and stay clear of the gate and city.
+    expect(points.filter(point => point.id.startsWith('corner-left-near-')).every(point => point.z < 22)).toBe(true);
+  });
+
+  it('carries the stand backs up to the roof for the camera as well as the eye', () => {
+    const roofs = getDecorativeRoofs(stadium);
+    const walls = getDecorativeCameraObstructions(stadium).filter(part => part.height > 20 && (part.width < 0.2 || part.depth < 0.2));
+    expect(walls.length).toBeGreaterThanOrEqual(3);
+    for (const wall of walls) {
+      const roof = roofs.find(candidate => Math.abs(candidate.y - (wall.y + wall.height / 2)) < 0.5);
+      expect(roof, JSON.stringify(wall)).toBeDefined();
+    }
   });
 });

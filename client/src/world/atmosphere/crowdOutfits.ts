@@ -74,6 +74,8 @@ const MIX: Readonly<Record<CrowdSection, Readonly<Partial<Record<Outfit, number>
  * columns nearest the pitch centre) beside a family area on its outer side.
  */
 export function crowdSection(point: CrowdSlot, stadium: StadiumDefinition): CrowdSection {
+  // Lower corner chairs (scenery, no seat ID) take the section of the end they wrap into.
+  if (isCornerSeat(point)) return point.id.startsWith('corner-low-far-') ? 'home' : 'general';
   if (!point.seatId) return point.id.startsWith('decor-far-') ? 'home' : 'general';
   const seat = stadium.layout.seatById.get(point.seatId);
   const terrace = stadium.layout.terraces?.find(item => item.id === seat?.terraceId);
@@ -95,9 +97,14 @@ function seatX(terrace: { x: number; yaw: number; columns: number; columnSpacing
   return terrace.x + Math.cos(terrace.yaw) * (column - (terrace.columns - 1) / 2) * terrace.columnSpacing;
 }
 
+function isCornerSeat(point: CrowdSlot) {
+  return point.id.startsWith('corner-low-');
+}
+
 export function crowdDensity(point: CrowdSlot, stadium: StadiumDefinition) {
   const section = crowdSection(point, stadium);
-  if (!point.seatId) return section === 'home' ? UPPER_DENSITY.home : UPPER_DENSITY.other;
+  // Corner chairs sit beside the walkable stands, so they fill like those seats, not the upper tiers.
+  if (!point.seatId && !isCornerSeat(point)) return section === 'home' ? UPPER_DENSITY.home : UPPER_DENSITY.other;
   return SECTION_DENSITY[section];
 }
 

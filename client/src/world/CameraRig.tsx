@@ -11,6 +11,7 @@ import { districtCanopy, insideCityDistrict } from '../../../shared/cityDistrict
 import { avatarEyeY } from '../player/Avatar';
 import { usePointerLook } from './usePointerLook';
 import { followFloor } from './followFloor';
+import { getCornerCameraObstructions } from './stadiums/cornerStands';
 import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
 import { FAN_TABLE } from '../../../shared/matchdayPlaces';
 import { tableDepth, tableHeight, tableWidth } from '../../../shared/venues';
@@ -146,6 +147,11 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const layout = stadium.layout;
   const legacy = stadium.id === 'north-end';
   const { stands, obstructions } = useMemo(() => cameraObstacles(layout), [layout]);
+  // Lower corner seating is solid for the camera too, but not part of the overview framing.
+  const cornerObstructions = useMemo(() => getCornerCameraObstructions(stadium).map(part => new Box3(
+    new Vector3(part.x - part.width / 2, part.y - part.height / 2, part.z - part.depth / 2),
+    new Vector3(part.x + part.width / 2, part.y + part.height / 2, part.z + part.depth / 2),
+  )), [stadium]);
   const decorativeObstructions = useMemo(() => getDecorativeCameraObstructions(stadium).map(part => new Box3(
     new Vector3(part.x - part.width / 2, part.y - part.height / 2, part.z - part.depth / 2),
     new Vector3(part.x + part.width / 2, part.y + part.height / 2, part.z + part.depth / 2),
@@ -195,9 +201,10 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
   const barriers = useMemo(() => [
     ...obstructions,
     ...decorativeObstructions,
+    ...cornerObstructions,
     ...(layout.cityDistrict ? [obstacle(FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width, FAN_TABLE.depth, FAN_TABLE.height)] : []),
     ...stands.flatMap(stand => seat && stand.inside(seat) ? stand.rows : [stand.block]),
-  ], [seat, stands, obstructions, decorativeObstructions, layout.cityDistrict]);
+  ], [seat, stands, obstructions, decorativeObstructions, cornerObstructions, layout.cityDistrict]);
   const rig = useRef({
     mode: '', heading: Math.PI, pitch: 0, elevation: defaultElevation, distance: armLength, lastSample: -Infinity,
     desiredZoom: 1, zoom: 1, boardDistance: 0, floor: { y: Number.NaN, velocity: 0 },

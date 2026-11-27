@@ -4,6 +4,7 @@ import { DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshStanda
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { ATMOSPHERE_BUDGETS, getStadiumAtmosphere, type AtmospherePhase } from '../../../../shared/stadiumAtmosphere';
+import { getCornerSeats } from '../stadiums/cornerStands';
 import { createStaticCrowdGeometry, getDecorativeCrowdPoints } from '../stadiums/decorativeStands';
 import { createAttachmentGeometry, FAR_ATTACHMENTS } from './crowdAttachments';
 import { crowdDensity, crowdTeams, dressFan } from './crowdOutfits';
@@ -46,7 +47,7 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
     }));
     // Seating areas set how full each block is: the home end is packed, the away block is its own colour.
     const density = (point: CrowdSlot) => crowdDensity(point, stadium);
-    const points = populateCrowd<CrowdSlot>([...seats, ...getDecorativeCrowdPoints(stadium)], seed, false, density);
+    const points = populateCrowd<CrowdSlot>([...seats, ...getCornerSeats(stadium), ...getDecorativeCrowdPoints(stadium)], seed, false, density);
     const lowIds = new Set(populateCrowd(points, seed, true, density).map(point => point.id));
     const all = points.map((_, index) => index);
     const teams = crowdTeams(stadium);

@@ -297,7 +297,7 @@ export const STADIUMS: readonly StadiumDefinition[] = [
   { id: 'anfield', kind: 'stadium', name: '안필드', clubId: 'liverpool', matchId: 'anfield-demo',
     pitch: { length: 101, width: 68 }, layout: withCityDistrict(clubLayout('anfield', 101, 68), ANFIELD_DISTRICT) },
   { id: 'tottenham', kind: 'stadium', name: '토트넘 홋스퍼 스타디움', clubId: 'tottenham', matchId: 'tottenham-demo',
-    pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('tottenham', 105, 68), TOTTENHAM_DISTRICT, 9.3) },
+    pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('tottenham', 105, 68), TOTTENHAM_DISTRICT) },
   { id: 'old-trafford', kind: 'stadium', name: '올드 트래퍼드', clubId: 'manchester-united', matchId: 'old-trafford-demo',
     pitch: { length: 105, width: 68 }, layout: withCityDistrict(clubLayout('old-trafford', 105, 68), MANCHESTER_DISTRICT) },
   { id: 'emirates', kind: 'stadium', name: '에미레이츠 스타디움', clubId: 'arsenal', matchId: 'emirates-demo',

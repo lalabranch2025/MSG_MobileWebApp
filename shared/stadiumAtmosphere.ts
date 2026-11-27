@@ -12,10 +12,12 @@ export interface WalkerRoute {
 export interface VisualStandSpec {
   terraceId: string;
   /** Includes the unchanged, walkable lower tier. One means a continuous rake. */
-  tierCount: 1 | 2 | 3;
+  tierCount: 1 | 2 | 3 | 4;
   addedRows: readonly number[];
   roofY: number;
   compact?: boolean;
+  /** Height gained per added 1.4 m row; 0.78 (about 29 degrees) unless a steeper real rake is drawn. */
+  rowRise?: number;
 }
 export interface StadiumAtmosphereConfig {
   seed: number;
@@ -23,6 +25,11 @@ export interface StadiumAtmosphereConfig {
   routes: readonly WalkerRoute[];
   gatherings: readonly AtmospherePoint[];
   visualStands: readonly VisualStandSpec[];
+  /**
+   * An enclosed bowl: the far corners climb to the top rows of the stands either side and
+   * the stand backs rise to the roof, so no sky shows between the seating and the roof.
+   */
+  enclosed?: boolean;
 }
 /**
  * `near` is how many of the closest fans are drawn with full detail; all other
@@ -66,8 +73,16 @@ const configs: Readonly<Record<string, StadiumAtmosphereConfig>> = {
     { terraceId: 'near-left', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
     { terraceId: 'near-right', tierCount: 2, addedRows: [7], roofY: 22, compact: true },
   ] },
-  // Fans fill the existing single-tier seats; no decorative tiers, so the continuous roof stays.
-  tottenham: { seed: 1882, staff, routes, gatherings, visualStands: [] },
+  // A closed bowl after the real stadium: the single-tier South Stand climbs at 34 degrees to
+  // about 34 m, the East and West Stands rise in four tiers (two small premium tiers) to about
+  // 33.8 m, and the far corners close up to the same height under one continuous roof.
+  tottenham: { seed: 1882, staff, routes, gatherings, enclosed: true, visualStands: [
+    { terraceId: 'far', tierCount: 1, addedRows: [16], roofY: 37, rowRise: 0.95 },
+    { terraceId: 'left', tierCount: 4, addedRows: [6, 3, 8], roofY: 36, rowRise: 0.9 },
+    { terraceId: 'right', tierCount: 4, addedRows: [6, 3, 8], roofY: 36, rowRise: 0.9 },
+    { terraceId: 'near-left', tierCount: 2, addedRows: [7], roofY: 36, compact: true },
+    { terraceId: 'near-right', tierCount: 2, addedRows: [7], roofY: 36, compact: true },
+  ] },
   // An even three-tier bowl under one ring roof; the Clock End stays lower above the entrance.
   emirates: { seed: 1886, staff, routes, gatherings, visualStands: [
     { terraceId: 'far', tierCount: 3, addedRows: [5, 5], roofY: 32 },
