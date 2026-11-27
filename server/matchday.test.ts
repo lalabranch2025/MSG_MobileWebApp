@@ -153,6 +153,57 @@ describe('matchday rooms and shared props', () => {
     expect((await enter('아스널팬', { stadiumId: 'emirates' })).self.team).toBe('arsenal');
   });
 
+  it('dresses new guests in the team and prop chosen in the entry locker', async () => {
+    const host = await enter('원정곰', { stadiumId: 'anfield', team: 'tottenham', equipment: 'scarf' });
+    expect(host.self).toMatchObject({ team: 'tottenham', equipment: 'scarf' });
+    const neutral = await enter('중립곰', { roomId: host.watch.id, team: null });
+    expect(neutral.self).toMatchObject({ team: null, equipment: null });
+    await vi.waitFor(() => expect(neutral.state.players.find(player => player.id === host.self.id))
+      .toMatchObject({ team: 'tottenham', equipment: 'scarf' }));
+    // A club outside this match or a prop this stadium does not offer falls back quietly.
+    const stray = await enter('딴팀곰', { roomId: host.watch.id, team: 'arsenal', equipment: 'flag-checks' });
+    expect(stray.self).toMatchObject({ team: 'liverpool', equipment: null });
+    expect(stray.state.notices).toEqual([]);
+    // A reconnect keeps the room's saved look rather than the entry choice.
+    host.socket.disconnect();
+    const restored = await enter('복귀곰', { roomId: host.watch.id, resumeKey: host.key, team: null, equipment: null });
+    expect(restored.self).toMatchObject({ participantId: host.self.participantId, team: 'tottenham', equipment: 'scarf' });
+    // A venue has no props but still takes the team.
+    const pub = await enter('펍곰', { stadiumId: 'corner-flag', team: null, equipment: 'scarf' });
+    expect(pub.self.team).toBeNull();
+    expect(pub.self.equipment).toBeUndefined();
+  });
+
+  it('wears the chosen fur colour and hat from entry and lets the bear change them in the room', async () => {
+    const cocoa = await enter('코코아곰', { stadiumId: 'anfield', look: { fur: 'cocoa', hat: 'beanie' } });
+    expect(cocoa.self.look).toEqual({ fur: 'cocoa', hat: 'beanie' });
+    const plain = await enter('기본곰', { roomId: cocoa.watch.id });
+    expect(plain.self.look).toEqual({ fur: 'honey', hat: 'none' });
+    const odd = await enter('이상한곰', { roomId: cocoa.watch.id, look: { fur: 'pink', hat: 'crown' } as never });
+    expect(odd.self.look).toEqual({ fur: 'honey', hat: 'none' });
+    const lookOfCocoa = (state: { players: Player[] }) => state.players.find(player => player.id === cocoa.self.id)?.look;
+    cocoa.socket.emit('look', { fur: 'cream', hat: 'bucket' });
+    await vi.waitFor(() => expect(lookOfCocoa(plain.state)).toEqual({ fur: 'cream', hat: 'bucket' }));
+    cocoa.socket.emit('look', { fur: 'pink', hat: 'cap' } as never);
+    await vi.waitFor(() => expect(cocoa.state.notices.at(-1)).toContain('털색'));
+    cocoa.socket.emit('look', {});
+    await vi.waitFor(() => expect(cocoa.state.notices.filter(text => text.includes('모자')).length).toBe(2));
+    expect(lookOfCocoa(plain.state)).toEqual({ fur: 'cream', hat: 'bucket' });
+    // One part alone changes only that part (older clients send the fur only).
+    cocoa.socket.emit('look', { fur: 'grey' });
+    await vi.waitFor(() => expect(lookOfCocoa(plain.state)).toEqual({ fur: 'grey', hat: 'bucket' }));
+    // Four changes per two seconds: wait out the window before the next one.
+    await new Promise(resolve => setTimeout(resolve, 2100));
+    cocoa.socket.emit('look', { hat: 'cap' });
+    await vi.waitFor(() => expect(lookOfCocoa(plain.state)).toEqual({ fur: 'grey', hat: 'cap' }));
+    cocoa.socket.disconnect();
+    const restored = await enter('복귀곰', { roomId: cocoa.watch.id, resumeKey: cocoa.key, look: { fur: 'honey', hat: 'none' } });
+    expect(restored.self.look).toEqual({ fur: 'grey', hat: 'cap' });
+    // Venues dress the bear too.
+    expect((await enter('펍곰', { stadiumId: 'corner-flag', look: { fur: 'chocolate', hat: 'cap' } })).self.look)
+      .toEqual({ fur: 'chocolate', hat: 'cap' });
+  });
+
   it('transfers a snack only to a nearby empty-handed participant in the same room', async () => {
     const host = await enter('주는팬', { stadiumId: 'anfield' });
     const friend = await enter('받는팬', { roomId: host.watch.id });

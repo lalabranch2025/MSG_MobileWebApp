@@ -4,7 +4,7 @@ shorts hem, sock bands, back number. No crests, sponsors or maker marks.
 
 Game file (npm run build:assets -- bear): body, polo collar, arm, thigh and calf as separate
 meshes in their joint's space, every optional garment piece included, kit regions numbered
-in _REGION so the game paints any team's kit (client/src/player/bearModel.ts).
+in _REGION so the game paints any team's kit and the player's fur colour (client/src/player/bearModel.ts).
 
 Preview renders:
   npm run export:kits
@@ -27,7 +27,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sv_avatar as av  # noqa: E402
 import sv_assets as sv  # noqa: E402
-from sv_avatar import FUR, INK, MUZZLE, SHOE, SOLE, WHITE, Shape  # noqa: E402
+from sv_avatar import INK, SHOE, SOLE, WHITE, Shape  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 parser = argparse.ArgumentParser()
@@ -125,22 +125,22 @@ def bear(kit, every=False):
     if wanted("shortsTrim", "shorts"):
         band(body, SHORTS_C, SHORTS_R, -0.72, -0.56, "shortsTrim", seg=20)
     # Head and face (concept A).
-    body.ellipsoid(HEAD_C, HEAD_R, FUR, 20, 12)
+    body.ellipsoid(HEAD_C, HEAD_R, "fur", 20, 12)
     for s in (-1, 1):
-        body.ellipsoid((s * 0.2, 1.285, 0.17), (0.14, 0.115, 0.13), FUR, 10, 6)
-        body.ellipsoid((s * 0.315, 1.675, 0.0), (0.145, 0.145, 0.11), FUR, 12, 8)
-        body.ellipsoid((s * 0.32, 1.68, 0.085), (0.08, 0.078, 0.04), MUZZLE, 8, 6)
-    body.ellipsoid((0, 1.295, 0.3), (0.2, 0.135, 0.125), MUZZLE, 12, 8)
+        body.ellipsoid((s * 0.2, 1.285, 0.17), (0.14, 0.115, 0.13), "fur", 10, 6)
+        body.ellipsoid((s * 0.315, 1.675, 0.0), (0.145, 0.145, 0.11), "fur", 12, 8)
+        body.ellipsoid((s * 0.32, 1.68, 0.085), (0.08, 0.078, 0.04), "muzzle", 8, 6)
+    body.ellipsoid((0, 1.295, 0.3), (0.2, 0.135, 0.125), "muzzle", 12, 8)
     face(body)
-    body.ellipsoid((0, 0.56, -0.215), (0.07, 0.065, 0.06), FUR, 8, 6)
+    body.ellipsoid((0, 0.56, -0.215), (0.07, 0.065, 0.06), "fur", 8, 6)
 
     # Arm: sleeve, cuff band at the sleeve end with an edge line above, paw with pad.
     arm = Shape().ellipsoid(SLEEVE_C, SLEEVE_R, "sleeves", 10, 8)
     arm.torus((0, -0.15, 0.002), (0.094, 0.106), 0.017, "cuff", 12, 4)
     if wanted("cuffTrim", "cuff"):
         arm.torus((0, -0.126, 0.0), (0.106, 0.12), 0.007, "cuffTrim", 12, 3)
-    arm.ellipsoid(PAW_C, PAW_R, FUR, 10, 6).ellipsoid((0, -0.235, 0.09), (0.05, 0.05, 0.02), MUZZLE, 6, 4)
-    thigh = Shape().ellipsoid((0, -0.11, 0), (0.093, 0.14, 0.09), FUR, 8, 6)
+    arm.ellipsoid(PAW_C, PAW_R, "fur", 10, 6).ellipsoid((0, -0.235, 0.09), (0.05, 0.05, 0.02), "muzzle", 6, 4)
+    thigh = Shape().ellipsoid((0, -0.11, 0), (0.093, 0.14, 0.09), "fur", 8, 6)
     # Sock with a top band; boot with a light sole.
     calf = Shape().ellipsoid(SOCK_C, SOCK_R, "socks", 8, 8)
     if wanted("sockBand", "socks"):
@@ -150,14 +150,37 @@ def bear(kit, every=False):
     return {"body": body, "polo": polo, "arm": arm, "thigh": thigh, "calf": calf}
 
 
+# Headwear chosen in the locker, in the body's space and sized to the head; the ears poke
+# through. "cap" is the hat's main colour and "number" its accent; the game paints both
+# from the supported club's prop colours (client/src/player/bearModel.ts, hatParts).
+HAT_R = tuple(r * 1.04 for r in HEAD_R)
+
+
+def hats():
+    cap = (Shape()
+           .ellipsoid(HEAD_C, HAT_R, "cap", 20, 16, keep=lambda p: p.y >= 0.55)
+           .ellipsoid((0, 1.615, 0.37), (0.25, 0.022, 0.17), "cap", 16, 6)
+           .ellipsoid((0, 1.79, 0.035), (0.042, 0.026, 0.042), "number", 8, 4))
+    beanie = (Shape()
+              .ellipsoid(HEAD_C, HAT_R, "cap", 20, 16, keep=lambda p: p.y >= 0.38))
+    band(beanie, HEAD_C, HAT_R, 0.38, 0.56, "number", seg=24, grow=1.035)
+    beanie.ellipsoid((0, 1.83, 0.035), (0.085, 0.08, 0.085), "number", 10, 8)
+    bucket_r = tuple(r * 1.05 for r in HEAD_R)
+    bucket = (Shape()
+              .ellipsoid(HEAD_C, bucket_r, "cap", 20, 16, keep=lambda p: p.y >= 0.55)
+              .ellipsoid((0, 1.6, 0.035), (0.6, 0.02, 0.52), "cap", 24, 6))
+    band(bucket, HEAD_C, bucket_r, 0.56, 0.66, "number", seg=24, grow=1.03)
+    return {"hat_cap": cap, "hat_beanie": beanie, "hat_bucket": bucket}
+
+
 sv.reset()
 if args.out:
     # Game file: each part in its joint's own space (body from the floor, arm from the
     # shoulder pivot, thigh from the hip, calf from the knee), regions tagged, not posed.
     from mathutils import Matrix  # noqa: E402
-    parts = bear(av.NEUTRAL_KIT, every=True)
+    parts = {**bear(av.NEUTRAL_KIT, every=True), **hats()}
     objects = []
-    for name in ("body", "polo", "arm", "thigh", "calf"):
+    for name in ("body", "polo", "arm", "thigh", "calf", "hat_cap", "hat_beanie", "hat_bucket"):
         painter = av.Painter(av.NEUTRAL_KIT, tag_regions=True)
         painter.emit(parts[name], Matrix.Identity(4))
         objects.append(painter.finish("bear_" + name)[0])

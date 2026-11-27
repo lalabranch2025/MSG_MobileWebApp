@@ -9,6 +9,7 @@ import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
 import { AvatarBatchContext, writeAvatar, type Part } from './avatarBatches';
 import './chatBubble.css';
 import { FanAccessories } from './FanAccessories';
+import { lookOf } from '../../../shared/avatarLook';
 import type { FanKit } from '../../../shared/matchday';
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
@@ -117,6 +118,8 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
       label.current.dataset.equipment = player.equipment ?? '';
       label.current.dataset.snack = player.snack ?? '';
+      label.current.dataset.fur = lookOf(player).fur;
+      label.current.dataset.hat = lookOf(player).hat;
       label.current.dataset.carry = player.carry ?? '';
       anim.labelledAt = t;
     }

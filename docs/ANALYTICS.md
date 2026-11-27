@@ -38,6 +38,8 @@
 | `jump`, `seat_sit`, `seat_stand` | 점프, 앉기, 일어서기 | | ○ | ○ |
 | `equip` | 팀 소품 장착 | `item` (`none`은 벗기) | ○ | ○ |
 | `team_select` | 응원 팀 고르기 | `club_id` | ○ | ○ |
+| `locker_open` / `locker_save` | 내 곰 꾸미기 창 열기·완료 | `where`(`entry` 입장 화면·`room` 관람방), 완료 때 `club_id`·`item`·`fur`·`hat` | ○ | |
+| `look_select` | 관람방 안에서 털색·모자 바꾸기 | `fur`, `hat` | ○ | ○ |
 | `snack_take` / `snack_give` | 가상 간식 받기·건네기 | `snack` | ○ | ○ |
 | `ritual` | 입장 의식 참여 | 서버: `started`(새로 시작했는지) | ○ | ○ |
 | `phase_change` | 경기일 시연 단계 변경 | `phase` | ○ | ○ |
