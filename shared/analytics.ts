@@ -1,5 +1,5 @@
 import { cityDistrictArea } from './cityDistrict.js';
-import { FAN_MEETING, MEMORY_SPOT } from './matchdayPlaces.js';
+import { MEMORY_SPOT } from './matchdayPlaces.js';
 import { terraceAt } from './terraces.js';
 import type { StadiumLayout } from './stadiums.js';
 
@@ -20,7 +20,7 @@ export type AnalyticsEvent = typeof ANALYTICS_EVENTS[number];
 export type AnalyticsParams = Record<string, string | number | boolean | undefined>;
 
 export const ZONES = [
-  'pitch', 'stands', 'tunnel', 'photo-spot', 'meet-spot', 'cheer-zone', 'fan-table', 'memory-spot',
+  'pitch', 'stands', 'tunnel', 'photo-spot', 'meet-spot', 'cheer-zone', 'memory-spot',
   'district-approach', 'district-square', 'district-left', 'district-right', 'district-waterfront', 'ground',
 ] as const;
 export type Zone = typeof ZONES[number];
@@ -35,7 +35,6 @@ const within = (x: number, z: number, spot: { x: number; z: number }, radius: nu
 export function zoneAt(layout: StadiumLayout, x: number, z: number): Zone {
   const district = layout.cityDistrict;
   if (district) {
-    if (within(x, z, FAN_MEETING, 3.5)) return 'fan-table';
     if (within(x, z, MEMORY_SPOT, 2.5)) return 'memory-spot';
     const area = cityDistrictArea(district, x, z);
     if (area) return `district-${area}`;

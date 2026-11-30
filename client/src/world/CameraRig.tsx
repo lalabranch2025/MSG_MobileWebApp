@@ -13,7 +13,6 @@ import { usePointerLook } from './usePointerLook';
 import { followFloor } from './followFloor';
 import { getCornerCameraObstructions } from './stadiums/cornerStands';
 import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
-import { FAN_TABLE } from '../../../shared/matchdayPlaces';
 import { PLAZA_STALLS, truckAwningBounds } from '../../../shared/plazaStalls';
 import { tableDepth, tableHeight, tableWidth } from '../../../shared/venues';
 
@@ -207,7 +206,7 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
     ...obstructions,
     ...decorativeObstructions,
     ...cornerObstructions,
-    ...(layout.cityDistrict ? [obstacle(FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width, FAN_TABLE.depth, FAN_TABLE.height),
+    ...(layout.cityDistrict ? [
       // Canopy edges and bunting reach a little past each footprint; the truck's awning is overhead only.
       ...PLAZA_STALLS.map(stall => obstacle(stall.x, stall.z, stall.width, stall.depth, stall.height + 0.3, 0.35)),
       awningBox()] : []),

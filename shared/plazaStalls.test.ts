@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_TRUCK, MERCH_STALL, PLAZA_STALLS, STALL_REACH, plazaStallNear, stallCounter } from './plazaStalls.js';
-import { FAN_TABLE, MEMORY_SPOT } from './matchdayPlaces.js';
+import { MEMORY_SPOT } from './matchdayPlaces.js';
 import { PLAYER_RADIUS } from './northEnd.js';
 import { canStepBetween, isWalkable } from './movement.js';
 import { getStadium } from './stadiums.js';
@@ -14,12 +14,12 @@ const overlaps = (a: Box, b: Box) =>
 describe.each(CITY_STADIUMS)('%s square stalls', id => {
   const { layout } = getStadium(id), district = layout.cityDistrict!;
 
-  it('stand inside the square, clear of buildings, the pub, the fan table and the photo spot', () => {
+  it('stand inside the square, clear of buildings, the pub and the photo spot', () => {
     const { square } = district;
     for (const stall of PLAZA_STALLS) {
       expect(Math.abs(stall.x - square.x) + stall.width / 2).toBeLessThan(square.width / 2);
       expect(Math.abs(stall.z - square.z) + stall.depth / 2).toBeLessThan(square.depth / 2);
-      for (const solid of [...district.buildings, district.pubDoor, FAN_TABLE]) expect(overlaps(stall, solid), stall.id).toBe(false);
+      for (const solid of [...district.buildings, district.pubDoor]) expect(overlaps(stall, solid), stall.id).toBe(false);
       expect(Math.hypot(stall.x - MEMORY_SPOT.x, stall.z - MEMORY_SPOT.z)).toBeGreaterThan(10);
     }
     expect(overlaps(FOOD_TRUCK, MERCH_STALL)).toBe(false);

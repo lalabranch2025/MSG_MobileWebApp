@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { cityDistrictLocation, nearPubDoor, PUB_DOOR_LABEL, PUB_DOOR_REACH } from './cityDistrict.js';
-import { FAN_TABLE } from './matchdayPlaces.js';
 import { isWalkable, moveWithinWorld } from './movement.js';
 import { PLAYER_RADIUS } from './northEnd.js';
 import { getStadiumAtmosphere } from './stadiumAtmosphere.js';
@@ -17,8 +16,8 @@ describe('the pub door in every stadium city', () => {
 
   for (const stadium of cities) {
     const layout = stadium.layout, district = layout.cityDistrict!, pub = district.pubDoor, door = pub.door;
-    it(`${stadium.id}: fits the gap between the right-hand buildings, clear of rails, the fan table, staff and walkers`, () => {
-      for (const solid of [...district.buildings, ...district.barriers, FAN_TABLE]) expect(overlaps(pub, solid), JSON.stringify(solid)).toBe(false);
+    it(`${stadium.id}: fits the gap between the right-hand buildings, clear of rails, staff and walkers`, () => {
+      for (const solid of [...district.buildings, ...district.barriers]) expect(overlaps(pub, solid), JSON.stringify(solid)).toBe(false);
       const square = district.square;
       expect(pub.x + pub.width / 2).toBeLessThan(square.x + square.width / 2);
       const atmosphere = getStadiumAtmosphere(stadium.id);

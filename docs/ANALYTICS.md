@@ -60,7 +60,7 @@
 | `photo-spot`, `meet-spot` | 입구 앞 포토존, 친구 만남 광장 |
 | `cheer-zone` | 피치 앞 응원 구역 |
 | `district-approach`, `-square`, `-left`, `-right`, `-waterfront` | 도시 광장의 진입로, 중앙, 왼쪽·오른쪽 거리, 수변 |
-| `fan-table`, `memory-spot` | 광장의 팬 테이블, 수변 포토존 |
+| `memory-spot` | 수변 포토존 |
 | `ground` | 그 밖의 바닥 |
 
 ## 확인하는 방법

@@ -3,15 +3,15 @@ import type { Lounge } from '../useLounge'
 import type { MatchDefinition } from '../../../shared/match'
 import { isMatchdayStadium, PHASE_LABELS, EQUIPMENT_LABELS, SNACK_LABELS, equipmentForStadium, type MatchdayPhase } from '../../../shared/matchday'
 import { getStadiumAtmosphere, type StaffRole, type AtmosphereQuality } from '../../../shared/stadiumAtmosphere'
-import { FAN_MEETING, MEMORY_SPOT } from '../../../shared/matchdayPlaces'
+import { MEMORY_SPOT } from '../../../shared/matchdayPlaces'
 import { getPlazaStall, isPlazaStallId, plazaStallNear, stallCounter, type PlazaStallId } from '../../../shared/plazaStalls'
 import MemoryPanel from './MemoryPanel'
 import { StallOrderDialog } from './StallOrderDialog'
 import './matchday.css'
 
-export type Activity = StaffRole | 'table' | 'memory' | PlazaStallId
+export type Activity = StaffRole | 'memory' | PlazaStallId
 export interface Destination { x: number; z: number; label: string }
-const LABELS: Record<Activity, string> = { guide: '함께 입장', shop: '서포터 스토어', food: '경기일 카페', club: '팬 제작소', table: '팬 테이블', memory: '수변 포토존',
+const LABELS: Record<Activity, string> = { guide: '함께 입장', shop: '서포터 스토어', food: '경기일 카페', club: '팬 제작소', memory: '수변 포토존',
   truck: '쿠팡이츠 푸드트럭', stall: '굿즈 가판대' }
 const RITUAL_INVITES: Record<string, string> = {
   anfield: '스카프를 들고 오늘의 안필드를 함께 채워요.',
@@ -19,9 +19,8 @@ const RITUAL_INVITES: Record<string, string> = {
   emirates: '빨간 스카프를 두르고 노스 뱅크를 바라보며 함께 입장해요.',
   tottenham: '남색 스카프를 두르고 사우스 스탠드를 바라보며 함께 입장해요.',
 }
-const ICONS: Record<Activity, string> = { guide: '⚑', shop: '▤', food: '☕', club: '✦', table: '◉', memory: '▣', truck: '⛟', stall: '⛱' }
+const ICONS: Record<Activity, string> = { guide: '⚑', shop: '▤', food: '☕', club: '✦', memory: '▣', truck: '⛟', stall: '⛱' }
 export function activityDestination(stadiumId: string, role: Activity): Destination | undefined {
-  if (role === 'table') return FAN_MEETING
   if (role === 'memory') return MEMORY_SPOT
   if (isPlazaStallId(role)) return { ...stallCounter(getPlazaStall(role)), label: LABELS[role] }
   const staff = getStadiumAtmosphere(stadiumId)?.staff.find(item => item.role === role)
@@ -71,7 +70,7 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
     <div className="matchday-hub-head"><div><p className="matchday-eyebrow">YOUR MATCHDAY</p><h2>킥오프 전부터, 마지막 이야기까지</h2></div><span className="matchday-phase">{PHASE_LABELS[room.phase ?? 'pre']}</span></div>
     <p>게이트 뒤 연결로를 따라 팬 광장으로 오세요. 광장 입구의 푸드트럭과 굿즈 가판대에서 음식과 팀 소품을 준비하고, 함께 입장해요.</p>
     <div className="matchday-destinations">
-      {(['truck', 'stall', 'table', 'food', 'shop', 'club', 'memory'] as const).map(role => {
+      {(['truck', 'stall', 'food', 'shop', 'club', 'memory'] as const).map(role => {
         const target = activityDestination(lounge.stadium.id, role)
         return <button className="matchday-destination" key={role} type="button" aria-pressed={destination?.label === target?.label} onClick={() => visit(role)}>
           <span aria-hidden="true">{ICONS[role]}</span><strong>{LABELS[role]}</strong><small>{inReach(role) ? '이용하기' : '위치 안내'}</small>
@@ -113,8 +112,7 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
           <button type="button" disabled={!canAct} onClick={() => lounge.snackTake('popcorn')}>가상 팝콘 받기<small>무료 가상 간식</small></button><button type="button" disabled={!canAct} onClick={() => lounge.snackTake('drink')}>가상 음료 받기<small>무료 가상 간식</small></button></div>
           <div className="matchday-mock"><strong>쿠팡이츠 × 경기 준비 제안</strong>경기 전 음식을 함께 고르고 각자의 주소로 주문하는 흐름입니다. 지역·영업시간·도착 시간은 실제 서비스 연동 후 확인합니다.<p><button type="button" className="matchday-secondary" onClick={() => setOrder(true)}>모의 음식 주문 살펴보기</button></p>{order && <p role="status">치킨과 음료 · 주문 체험 완료. 실제 주문·결제·배달은 발생하지 않았습니다.</p>}</div>
         </>}
-        {activity === 'table' && <><p>오늘 같은 경기를 보는 동행들입니다. 테이블 주위에서 만나고, 원할 때 음성을 켜세요.</p><ul className="matchday-people">{lounge.players.map(player => <li key={player.participantId}>{player.nickname}{player.id === lounge.selfId ? ' · 나' : ''}</li>)}</ul><p>함께 관람할 때는 게이트로 돌아가 입구 왼쪽 관중석으로 이동하세요.</p></>}
-        {(activity === 'food' || activity === 'table') && <><p>내 간식: {self?.snack ? SNACK_LABELS[self.snack] : '아직 없어요'}</p><div className="matchday-item-list">{giftTargets.map(player => <button type="button" key={player.participantId} disabled={!canAct || !self?.snack || Boolean(player.snack)} onClick={() => lounge.snackGive(player.participantId)}>{player.nickname}에게 간식 건네기{player.snack && <small>이미 간식을 들고 있어요</small>}</button>)}</div>{!giftTargets.length && <p>4m 안의 동행에게 간식을 건넬 수 있어요.</p>}</>}
+        {activity === 'food' && <><p>내 간식: {self?.snack ? SNACK_LABELS[self.snack] : '아직 없어요'}</p><div className="matchday-item-list">{giftTargets.map(player => <button type="button" key={player.participantId} disabled={!canAct || !self?.snack || Boolean(player.snack)} onClick={() => lounge.snackGive(player.participantId)}>{player.nickname}에게 간식 건네기{player.snack && <small>이미 간식을 들고 있어요</small>}</button>)}</div>{!giftTargets.length && <p>4m 안의 동행에게 간식을 건넬 수 있어요.</p>}</>}
         {lounge.error && <p role="status">{lounge.error}</p>}
     </dialog>
   </section>
