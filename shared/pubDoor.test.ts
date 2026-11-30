@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cityDistrictLocation, nearPubDoor, PUB_DOOR_LABEL, PUB_DOOR_REACH } from './cityDistrict.js';
 import { isWalkable, moveWithinWorld } from './movement.js';
 import { PLAYER_RADIUS } from './northEnd.js';
+import { PLAZA_PEOPLE } from './plazaPeople.js';
 import { getStadiumAtmosphere } from './stadiumAtmosphere.js';
 import { STADIUM_BY_ID } from './stadiums.js';
 
@@ -22,8 +23,8 @@ describe('the pub door in every stadium city', () => {
       expect(pub.x + pub.width / 2).toBeLessThan(square.x + square.width / 2);
       const atmosphere = getStadiumAtmosphere(stadium.id);
       for (const person of atmosphere?.staff ?? []) expect(Math.hypot(person.x - door.x, person.z - door.z), person.id).toBeGreaterThan(PUB_DOOR_REACH);
-      for (const route of atmosphere?.routes ?? []) for (const point of route.points) {
-        expect(point.x < pub.x - pub.width / 2 - 1 || Math.abs(point.z - pub.z) > pub.depth / 2 + 1, route.id).toBe(true);
+      for (const walker of PLAZA_PEOPLE) for (const stop of walker.stops) for (const point of [stop, ...stop.via ?? []]) {
+        expect(point.x < pub.x - pub.width / 2 - 1 || Math.abs(point.z - pub.z) > pub.depth / 2 + 1, walker.id).toBe(true);
       }
     });
 

@@ -28,6 +28,10 @@ export const MERCH_STALL: PlazaStall = { id: 'stall', label: '굿즈 가판대',
 
 export const PLAZA_STALLS: readonly PlazaStall[] = [FOOD_TRUCK, MERCH_STALL];
 
+/** Where the stall's vendor stands, behind the table, and the heading that faces the counter. */
+export const STALL_VENDOR = { x: MERCH_STALL.x - MERCH_STALL.facing * 0.25, z: MERCH_STALL.z - MERCH_STALL.facing * 0.25,
+  yaw: MERCH_STALL.facing * Math.PI / 2 } as const;
+
 /**
  * The truck's hatch awning, in the truck model's own space (nose toward +z, hatch on -x; the
  * scene turns the model so the hatch is on the `facing` side): hinged

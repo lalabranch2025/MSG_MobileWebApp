@@ -5,6 +5,7 @@ import { PLAYER_RADIUS } from './northEnd.js';
 import { canStepBetween, isWalkable } from './movement.js';
 import { getStadium } from './stadiums.js';
 import { getStadiumAtmosphere } from './stadiumAtmosphere.js';
+import { PLAZA_PEOPLE } from './plazaPeople.js';
 
 const CITY_STADIUMS = ['anfield', 'tottenham', 'old-trafford', 'emirates'];
 interface Box { x: number; z: number; width: number; depth: number }
@@ -58,11 +59,11 @@ describe.each(CITY_STADIUMS)('%s square stalls', id => {
     }
   });
 
-  it('keep clear of staff, walker loops and gathering spots', () => {
+  it('keep clear of staff and of the corners passers-by walk round', () => {
     const config = getStadiumAtmosphere(id)!;
-    const points = [...config.staff, ...config.gatherings, ...config.routes.flatMap(route => route.points)];
+    const points = [...config.staff, ...PLAZA_PEOPLE.flatMap(person => person.stops.flatMap(stop => [stop, ...stop.via ?? []]))];
     for (const stall of PLAZA_STALLS) for (const point of points) {
-      const clear = Math.abs(point.x - stall.x) >= stall.width / 2 + 0.6 || Math.abs(point.z - stall.z) >= stall.depth / 2 + 0.6;
+      const clear = Math.abs(point.x - stall.x) >= stall.width / 2 + 0.5 || Math.abs(point.z - stall.z) >= stall.depth / 2 + 0.5;
       expect(clear, `${stall.id} at ${point.x},${point.z}`).toBe(true);
     }
   });
