@@ -17,7 +17,7 @@
 .matchday-eyebrow { font-size: 10px; letter-spacing: 1.6px; font-weight: 750; color: #91b7e4; margin: 0; }
 .matchday-hub p { font-size: 12px; line-height: 1.65; }
 .matchday-phase { background: #20354e; color: #abd0ff; padding: 6px 10px; border-radius: 20px; font-size: 11px; white-space: nowrap; }
-.matchday-destinations { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.matchday-destinations { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .matchday-destination { border: 1px solid #34475c; background: #192738; border-radius: 9px; padding: 14px 8px; color: #eef5fd; display: grid; text-align: left; gap: 7px; cursor: pointer; min-width: 0; }
 .matchday-destination:hover, .matchday-destination[aria-pressed=true] { border-color: #4294ff; background: #213750; }
 .matchday-destination span { font-size: 18px; }
@@ -47,6 +47,7 @@
 .matchday-mock { background: #262c39; border-radius: 9px; padding: 12px; font-size: 12px; line-height: 1.65; }
 .matchday-mock strong { display: block; margin-bottom: 5px; }
 .matchday-people { padding-left: 18px; font-size: 13px; line-height: 1.9; }
+.matchday-place-label[data-near=true] { background: #fff; color: #0a6ea3; box-shadow: 0 0 0 2px #0aa5ef; }
 .matchday-place-label { pointer-events: none; white-space: nowrap; border-radius: 8px; background: #f9f8e9ee; color: #2d5745; padding: 5px 10px; font-size: 12px; font-weight: 700; }
 @media (max-width: 650px) {
   .matchday-hub { padding: 15px; }

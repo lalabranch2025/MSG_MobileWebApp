@@ -7,6 +7,7 @@ import { createGoals, goalObstacles, type StadiumGoal } from './goals.js';
 import type { Pose } from './protocol.js';
 import { ANFIELD_DISTRICT } from './anfieldDistrict.js';
 import { FAN_TABLE } from './matchdayPlaces.js';
+import { PLAZA_STALLS } from './plazaStalls.js';
 import { MANCHESTER_DISTRICT } from './manchesterDistrict.js';
 import { LONDON_DISTRICT } from './londonDistrict.js';
 import { TOTTENHAM_DISTRICT } from './tottenhamDistrict.js';
@@ -286,6 +287,7 @@ function withCityDistrict(layout: StadiumLayout, district: CityDistrict, tower =
     worldLimits: { ...layout.worldLimits, maxZ: square.z + square.depth / 2 },
     insideGround: (x, z) => layout.insideGround(x, z) || insideCityDistrict(district, x, z),
     obstacles: [...layout.obstacles, ...tunnelWalls, [FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width / 2, FAN_TABLE.depth / 2],
+      ...PLAZA_STALLS.map(stall => [stall.x, stall.z, stall.width / 2, stall.depth / 2]),
       ...[...district.buildings, ...district.barriers, district.pubDoor].map(solidObstacle)],
   };
   return district.enclosedApproach ? withEntranceBuildings(joined, entranceBuildings(joined, tower)) : joined;

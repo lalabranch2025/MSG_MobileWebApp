@@ -11,7 +11,8 @@ export const MATCHDAY_PHASES = ['pre', 'live', 'halftime', 'post'] as const;
 export type MatchdayPhase = (typeof MATCHDAY_PHASES)[number];
 export const EQUIPMENT = ['scarf', 'flag-stripes', 'flag-checks', 'flag-diagonal'] as const;
 export type Equipment = (typeof EQUIPMENT)[number];
-export const SNACKS = ['popcorn', 'drink'] as const;
+// 'chicken' is the box a fan carries after ordering at the square's food truck.
+export const SNACKS = ['popcorn', 'drink', 'chicken'] as const;
 export type Snack = (typeof SNACKS)[number];
 
 export const PUBLIC_ROOM_CAPACITY = 6;
@@ -26,7 +27,7 @@ export const PHASE_LABELS: Record<MatchdayPhase, string> = {
 export const EQUIPMENT_LABELS: Record<Equipment, string> = {
   scarf: '응원 스카프', 'flag-stripes': '줄무늬 깃발', 'flag-checks': '체크 깃발', 'flag-diagonal': '사선 깃발',
 };
-export const SNACK_LABELS: Record<Snack, string> = { popcorn: '팝콘', drink: '음료' };
+export const SNACK_LABELS: Record<Snack, string> = { popcorn: '팝콘', drink: '음료', chicken: '치킨 상자' };
 
 export function isMatchdayStadium(stadiumId: string) {
   return stadiumId === 'anfield' || stadiumId === 'old-trafford' || stadiumId === 'emirates' || stadiumId === 'tottenham';

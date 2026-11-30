@@ -13,6 +13,8 @@ export const ANALYTICS_EVENTS = [
   'stadium_select', 'room_join', 'room_leave', 'zone_enter', 'zone_exit',
   'chat_send', 'emote', 'jump', 'seat_sit', 'seat_stand', 'equip', 'team_select',
   'snack_take', 'snack_give', 'ritual', 'phase_change', 'voice_on', 'voice_off', 'locker_open', 'locker_save', 'look_select',
+  // Square food truck and merchandise stall: opening the order, each step reached, the hand-off.
+  'stall_open', 'stall_step', 'stall_handoff',
 ] as const;
 export type AnalyticsEvent = typeof ANALYTICS_EVENTS[number];
 export type AnalyticsParams = Record<string, string | number | boolean | undefined>;

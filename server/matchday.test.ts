@@ -204,6 +204,20 @@ describe('matchday rooms and shared props', () => {
       .toEqual({ fur: 'chocolate', hat: 'cap' });
   });
 
+  it('lets a fan carry the food truck\'s chicken box and hand it on like any snack, and rejects unknown snacks', async () => {
+    const host = await enter('치킨팬', { stadiumId: 'anfield' });
+    const friend = await enter('받는팬', { roomId: host.watch.id });
+    host.socket.emit('snackTake', 'beer' as never);
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('가상 간식 메뉴'));
+    host.socket.emit('snackTake', 'chicken');
+    await vi.waitFor(() => expect(friend.state.players.find(player => player.id === host.self.id)?.snack).toBe('chicken'));
+    host.socket.emit('snackGive', friend.self.participantId);
+    await vi.waitFor(() => {
+      expect(host.state.players.find(player => player.id === friend.self.id)?.snack).toBe('chicken');
+      expect(host.state.players.find(player => player.id === host.self.id)?.snack).toBeNull();
+    });
+  });
+
   it('transfers a snack only to a nearby empty-handed participant in the same room', async () => {
     const host = await enter('주는팬', { stadiumId: 'anfield' });
     const friend = await enter('받는팬', { roomId: host.watch.id });
