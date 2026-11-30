@@ -181,7 +181,8 @@ export function stallBoardArt() {
 /**
  * The stall in its own space: counter toward +z, 3.2 m wide, 2.4 m deep. A timber frame under
  * a pitched candy-striped canopy with a scalloped valance, bunting and festoon bulbs, a
- * cloth-skirted trestle table, scarves on the front rail and shirts on the back cloth.
+ * cloth-skirted trestle table, scarves on the front rail and shirts on the back cloth. The
+ * vendor stands at STALL_VENDOR (shared/plazaStalls.ts), 0.25 m right of centre behind the table.
  * `colours` are the home club's prop colours, so every ground gets its own stall.
  */
 export function buildMarketStall(colours: StallColours) {
@@ -260,15 +261,9 @@ export function buildMarketStall(colours: StallColours) {
     solid.box(x, 1.62, -halfD + 0.04, 0.1, 0.24, 0.01, mark);
     solid.box(x, 2.08, -halfD + 0.02, 0.56, 0.025, 0.025, M.iron);
   }
-  // Stock crates, the vendor in a flat cap, and the A-board at the front corner.
+  // Stock crates and the A-board at the front corner. The vendor is one of the square's people (CityNpcs).
   solid.box(-1.05, 0.2, -0.45, 0.6, 0.4, 0.45, M.crate);
   solid.box(-1.0, 0.56, -0.48, 0.5, 0.3, 0.4, '#a17a49');
-  solid.box(0.25, 0.42, -0.25, 0.3, 0.84, 0.22, '#33415c');
-  solid.box(0.25, 1.14, -0.25, 0.46, 0.6, 0.26, '#6b7a55');
-  solid.box(0.25, 1.1, -0.11, 0.34, 0.5, 0.02, M.cloth);
-  solid.add(new SphereGeometry(0.16, 10, 8), '#d9a57f', 0.25, 1.62, -0.25);
-  solid.box(0.25, 1.75, -0.25, 0.32, 0.07, 0.32, '#5a5248');
-  solid.box(0.25, 1.73, -0.07, 0.24, 0.03, 0.12, '#5a5248');
   for (const lean of [1, -1]) solid.add(new BoxGeometry(0.52, 0.86, 0.03), M.timberDark, BOARD_X, 0.42, 1.3 + lean * 0.09, lean * -0.2);
   return { solid: solid.finish(), glow: glow.finish() };
 }
