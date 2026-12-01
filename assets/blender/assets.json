@@ -101,10 +101,11 @@
     "script": "props/food_truck.py",
     "output": "client/public/models/props/food_truck.glb",
     "meshes": [
-      "prop_food_truck"
+      "prop_food_truck",
+      "prop_food_truck_glow"
     ],
-    "maxTriangles": 750,
-    "maxBytes": 40000
+    "maxTriangles": 1200,
+    "maxBytes": 60000
   },
   "cola_bottle": {
     "script": "props/cola_bottle.py",
