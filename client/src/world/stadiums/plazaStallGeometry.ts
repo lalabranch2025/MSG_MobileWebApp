@@ -147,35 +147,105 @@ function triangle(a: readonly number[], b: readonly number[], c: readonly number
   return geometry;
 }
 
+/** A Victorian pub's woods and metals, matching the room (PubGeometry.ts). */
+const PUB_SHOP = { mahogany: '#4a2c1a', dark: '#2e1b10', panel: '#5a3722', brass: '#c9a045', green: '#1f4a3a', baize: '#245c46',
+  cream: '#e9dfc6', tweed: '#6b6456', lamp: '#ffe2a6' };
+
 /**
- * The pub's merchandise shelf in its own space: front toward +z, 2.2 m wide, 0.5 m deep.
- * Dark timber with folded scarves, caps, and shirts on a rail, in the club's colours.
+ * The pub's club shop in its own space: front toward +z, 2.2 m wide, 0.5 m deep. A mahogany
+ * dresser as in a Victorian pub: a panelled cupboard with brass knobs, a worktop with a green
+ * baize runner, an upper hutch under a stepped cornice, and a gilt-lettered sign board with a
+ * brass picture lamp. It carries bar scarves on brass hooks, shirts on a brass rail, flat
+ * caps on stands and rosettes, in the club's colours.
  */
 export function buildMerchShelf(colours: StallColours) {
-  const solid = geometryBatch(), M = MARKET, { main, trim } = colours, wood = '#4a2f1e';
-  solid.box(0, 1.0, -0.22, 2.2, 2.0, 0.05, wood);
-  for (const x of [-1.08, 1.08]) solid.box(x, 1.0, 0, 0.05, 2.0, 0.5, wood);
-  for (const y of [0.05, 0.62, 1.12]) solid.box(0, y, 0, 2.14, 0.05, 0.48, wood);
-  solid.box(0, 1.98, 0, 2.2, 0.05, 0.5, wood);
-  // Lower shelves: stacks of folded scarves and a row of caps.
-  for (let stack = 0; stack < 5; stack++) for (let layer = 0; layer < 3 - (stack % 2); layer++) {
-    const x = -0.8 + stack * 0.4;
-    solid.box(x, 0.12 + layer * 0.06, 0.02, 0.32, 0.055, 0.4, (stack + layer) % 2 ? trim : main);
+  const solid = geometryBatch(), glow = geometryBatch(), P = PUB_SHOP, { main, trim } = colours;
+  const front = 0.25, back = -0.25;
+  // Cupboard: plinth, carcass and three panelled doors with brass knobs.
+  solid.box(0, 0.05, 0, 2.24, 0.1, 0.54, P.dark);
+  solid.box(0, 0.48, 0, 2.2, 0.76, 0.5, P.mahogany);
+  for (const x of [-0.72, 0, 0.72]) {
+    solid.box(x, 0.48, front + 0.005, 0.62, 0.62, 0.02, P.dark);
+    solid.box(x, 0.48, front + 0.012, 0.5, 0.5, 0.02, P.panel);
+    solid.add(new SphereGeometry(0.025, 8, 6), P.brass, x + 0.26, 0.5, front + 0.04);
   }
-  for (let index = 0; index < 5; index++) {
-    const x = -0.8 + index * 0.4, colour = index % 2 ? trim : main;
-    solid.add(new SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), colour, x, 0.66, 0);
-    solid.box(x, 0.67, 0.13, 0.2, 0.02, 0.12, colour);
-  }
-  // Top bay: shirts on a rail.
-  solid.box(0, 1.9, 0.08, 2.1, 0.025, 0.025, M.iron);
-  for (const [x, colour] of [[-0.7, main], [0, trim], [0.7, main]] as const) {
+  // Worktop with a moulded edge and a green baize runner.
+  solid.box(0, 0.885, 0.02, 2.28, 0.05, 0.58, P.dark);
+  solid.box(0, 0.855, front + 0.045, 2.28, 0.02, 0.03, P.brass);
+  solid.box(0, 0.913, 0.04, 2.0, 0.008, 0.42, P.baize);
+  // Hutch: green-painted back, uprights, a shelf with a brass gallery rail, and the cornice.
+  solid.box(0, 1.46, back + 0.025, 2.2, 1.1, 0.05, P.green);
+  for (const x of [-1.07, 1.07]) solid.box(x, 1.46, back + 0.14, 0.06, 1.1, 0.28, P.mahogany);
+  solid.box(0, 1.4, back + 0.14, 2.14, 0.04, 0.28, P.mahogany);
+  solid.box(0, 1.44, back + 0.27, 2.08, 0.012, 0.012, P.brass);
+  solid.box(0, 2.03, back + 0.16, 2.26, 0.06, 0.34, P.mahogany);
+  solid.box(0, 2.09, back + 0.18, 2.36, 0.06, 0.4, P.dark);
+  solid.box(0, 2.055, back + 0.335, 2.26, 0.012, 0.012, P.brass);
+  // Sign board over the cornice (its lettering is a plane in the scene) and a brass picture lamp.
+  solid.box(0, 2.31, back + 0.1, 1.9, 0.38, 0.05, P.green);
+  for (const y of [2.13, 2.49]) solid.box(0, y, back + 0.1, 1.96, 0.03, 0.07, P.brass);
+  solid.box(0, 2.56, back + 0.2, 0.03, 0.03, 0.24, P.brass);
+  solid.cylinder(0, 2.55, back + 0.33, 0.035, 0.5, P.brass, 0, Math.PI / 2);
+  glow.box(0, 2.525, back + 0.33, 0.44, 0.012, 0.04, P.lamp);
+  // Upper bay: shirts on a brass rail.
+  solid.cylinder(0, 1.96, back + 0.2, 0.012, 2.06, P.brass, 0, Math.PI / 2);
+  for (const [x, colour] of [[-0.68, main], [0, trim], [0.68, main]] as const) {
     const mark = colour === main ? trim : main;
-    solid.box(x, 1.52, 0.08, 0.46, 0.6, 0.03, colour);
-    for (const s of [-1, 1]) solid.add(new BoxGeometry(0.22, 0.17, 0.03), colour, x + s * 0.3, 1.73, 0.08, 0, 0, s * -0.5);
-    solid.box(x, 1.5, 0.1, 0.1, 0.22, 0.01, mark);
+    solid.box(x, 1.68, back + 0.2, 0.4, 0.46, 0.03, colour);
+    for (const s of [-1, 1]) solid.add(new BoxGeometry(0.19, 0.15, 0.03), colour, x + s * 0.26, 1.84, back + 0.2, 0, 0, s * -0.5);
+    solid.box(x, 1.67, back + 0.22, 0.09, 0.19, 0.01, mark);
   }
-  return solid.finish();
+  // Lower bay: bar scarves (bands across) hanging from brass hooks under the shelf.
+  for (let index = 0; index < 7; index++) {
+    const x = -0.84 + index * 0.28, drop = 0.4 - (index % 2) * 0.05;
+    solid.add(new SphereGeometry(0.018, 6, 5), P.brass, x, 1.36, back + 0.1);
+    for (let band = 0; band < 5; band++)
+      solid.box(x, 1.34 - drop * (band + 0.5) / 5, back + 0.09, 0.16, drop / 5, 0.02, (band + index) % 2 ? trim : main);
+    solid.box(x, 1.33 - drop, back + 0.09, 0.16, 0.025, 0.022, P.cream);
+  }
+  // On the baize: folded scarves, flat caps on stands (one tweed, as on a market barrow), a tin of badges.
+  for (let stack = 0; stack < 2; stack++) for (let layer = 0; layer < 4 - stack; layer++)
+    solid.box(-0.8 + stack * 0.34, 0.945 + layer * 0.055, 0.06, 0.28, 0.05, 0.36, (stack + layer) % 2 ? trim : main);
+  for (const [x, colour] of [[0.05, main], [0.42, P.tweed], [0.79, trim]] as const) {
+    solid.cylinder(x, 0.97, 0.06, 0.03, 0.1, P.dark);
+    solid.add(new SphereGeometry(0.13, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), colour, x, 1.02, 0.05);
+    solid.box(x, 1.03, 0.2, 0.2, 0.02, 0.1, colour);
+  }
+  solid.cylinder(-0.22, 0.94, 0.14, 0.07, 0.05, P.brass);
+  // Rosettes pinned to the uprights.
+  for (const [x, colour] of [[-1.07, main], [1.07, trim]] as const) {
+    solid.cylinder(x, 1.72, back + 0.3, 0.085, 0.02, colour, Math.PI / 2);
+    solid.cylinder(x, 1.72, back + 0.315, 0.04, 0.02, P.cream, Math.PI / 2);
+    for (const s of [-1, 1]) solid.add(new BoxGeometry(0.035, 0.16, 0.012), colour, x + s * 0.03, 1.6, back + 0.3, 0, 0, s * 0.2);
+  }
+  return { solid: solid.finish(), glow: glow.finish() };
+}
+
+/** The club shop's sign board: gilt serif lettering on pub green, as on the pub's own fascia. */
+export function clubShopSignArt() {
+  return canvasTexture(1024, 192, c => {
+    c.fillStyle = PUB_SHOP.green; c.fillRect(0, 0, 1024, 192);
+    c.strokeStyle = PUB_SHOP.brass; c.lineWidth = 5; c.strokeRect(14, 14, 996, 164);
+    c.fillStyle = '#d9b45a'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `800 92px Georgia, "Times New Roman", ${FONT}`; c.fillText('THE CLUB SHOP', 512, 84, 920);
+    c.fillStyle = PUB_SHOP.cream; c.font = `600 30px Georgia, ${FONT}`; c.fillText('SCARVES  ·  SHIRTS  ·  CAPS', 512, 150, 920);
+  });
+}
+
+/** A cream price card in a brass frame on the worktop. */
+export function clubShopPriceArt() {
+  return canvasTexture(384, 448, c => {
+    c.fillStyle = PUB_SHOP.brass; c.fillRect(0, 0, 384, 448);
+    c.fillStyle = PUB_SHOP.cream; c.fillRect(16, 16, 352, 416);
+    c.fillStyle = PUB_SHOP.green; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `800 46px Georgia, ${FONT}`; c.fillText('Price List', 192, 66);
+    c.fillRect(70, 100, 244, 3);
+    c.font = `700 34px Georgia, ${FONT}`; c.fillStyle = '#2e1b10';
+    [['머플러', '25,000'], ['유니폼', '89,000'], ['모자', '32,000']].forEach(([name, price], index) => {
+      c.textAlign = 'left'; c.fillText(name, 44, 160 + index * 70); c.textAlign = 'right'; c.fillText(price, 340, 160 + index * 70);
+    });
+    c.textAlign = 'center'; c.fillStyle = PUB_SHOP.green; c.font = `700 28px ${FONT}`; c.fillText('쿠팡 로켓배송', 192, 392);
+  });
 }
 
 /** Hand-painted fascia above the stall front. */

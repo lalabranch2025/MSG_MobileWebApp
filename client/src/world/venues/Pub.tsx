@@ -15,7 +15,7 @@ import { buildPubStreet } from './PubStreetGeometry';
 import { canvasTexture, FONT, hangingSign, signBoard } from './pubArt';
 import { MERCH_SHELF, PUB } from '../../../../shared/pub';
 import { fanPropsFor } from '../../../../shared/matchday';
-import { buildMerchShelf, stallFasciaArt } from '../stadiums/plazaStallGeometry';
+import { buildMerchShelf, clubShopPriceArt, clubShopSignArt } from '../stadiums/plazaStallGeometry';
 import type { Seat } from '../../../../shared/seats';
 import { tableDepth, tableHeight, tableWidth, type VenueTable } from '../../../../shared/venues';
 
@@ -112,7 +112,7 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
   const shelf = part(MERCH_SHELF);
   const merch = useMemo(() => {
     const kit = fanPropsFor(match.homeClubId, stadium.id), colours = { main: kit.prop, trim: kit.trim };
-    return { shelf: buildMerchShelf(colours), sign: stallFasciaArt(colours) };
+    return { ...buildMerchShelf(colours), sign: clubShopSignArt(), prices: clubShopPriceArt() };
   }, [match.homeClubId, stadium.id]);
   useEffect(() => () => Object.values(merch).forEach(item => item.dispose()), [merch]);
   const doorLeft = spec.door.x - spec.door.width / 2;
@@ -132,8 +132,11 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
       <mesh name="pub-glow" geometry={decor.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
       {shelf && <HideInCutaway>
         <group name="pub-merch-shelf" position={[shelf.x, 0, shelf.z]} rotation-y={Math.PI}>
-          <mesh geometry={merch.shelf}><meshStandardMaterial vertexColors roughness={0.85}/></mesh>
-          <mesh position={[0, 2.22, 0.2]}><planeGeometry args={[2.0, 0.37]}/><meshBasicMaterial map={merch.sign} toneMapped={false}/></mesh>
+          <mesh geometry={merch.solid}><meshStandardMaterial vertexColors roughness={0.7}/></mesh>
+          <mesh geometry={merch.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+          <mesh position={[0, 2.31, -0.122]}><planeGeometry args={[1.84, 0.33]}/><meshBasicMaterial map={merch.sign} toneMapped={false}/></mesh>
+          <mesh position={[-0.4, 1.09, 0.2]} rotation-x={-0.18}><planeGeometry args={[0.26, 0.3]}/><meshBasicMaterial map={merch.prices} toneMapped={false}/></mesh>
+          <pointLight position={[0, 2.3, 0.5]} color="#ffe0a8" intensity={2.5} distance={4}/>
         </group>
       </HideInCutaway>}
       <mesh name="pub-street" geometry={street.solid}><meshStandardMaterial vertexColors roughness={0.9}/></mesh>
