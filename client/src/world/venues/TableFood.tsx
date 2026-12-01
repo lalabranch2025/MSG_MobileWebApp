@@ -8,6 +8,7 @@ import { TABLE_HEIGHT, type VenueTable } from '../../../../shared/venues';
 import { toastProgress, type ChickenMenu, type TableOrder } from '../../../../shared/venueOrders';
 import { noNpcRaycast } from '../atmosphere/npcGeometry';
 import { createPlaybackReactionState, playbackCanReact } from '../atmosphere/playbackReaction';
+import { BOTTLE_SCALE, ORDER_BOTTLE, ORDER_TRAY_Z, TRAY_SCALE, tableFoodMaterial, trayFor, useTableFoodModels } from './tableFoodModels';
 
 // Fried pieces per menu: golden, glazed red, half and half, golden with scallions.
 const PIECES: Record<ChickenMenu, readonly string[]> = {
@@ -42,6 +43,8 @@ export default function TableFood({ tables, orders, players, seatById, video, ma
 }) {
   const label = useMemo(toastLabel, []);
   useEffect(() => () => label.dispose(), [label]);
+  // Blender trays and bottles once loaded; the code-built box and bottles until then.
+  const models = useTableFoodModels();
   const served = useMemo(() => orders.flatMap(order => {
     const table = tables.find(item => item.id === order.tableId);
     if (!table) return [];
@@ -82,26 +85,40 @@ export default function TableFood({ tables, orders, players, seatById, video, ma
       if (sprite) sprite.visible = on && glasses.length > 0;
     }
   });
-  return <group name="venue-table-food" userData={{ orders: served.length }}>
+  return <group name="venue-table-food" userData={{ orders: served.length, models: models ? 'blender' : 'code' }}>
     {served.map(({ order, table, glasses }) => <group key={table.id} name={`venue-order-${table.id}`} position={[table.x, TABLE_HEIGHT, table.z]}
       userData={{ menu: order.menu }}>
-      {/* An open kraft box with three pieces; the napkin holder and radish stay at the centre. */}
-      <group position={[0, 0, -0.245]}>
-        <mesh position-y={0.035} raycast={noNpcRaycast}><boxGeometry args={[0.38, 0.07, 0.26]}/><meshStandardMaterial color="#e2c38c" roughness={0.9}/></mesh>
-        <mesh position={[0, 0.09, -0.13]} rotation-x={-0.5} raycast={noNpcRaycast}><boxGeometry args={[0.38, 0.14, 0.01]}/><meshStandardMaterial color="#d9b97e" roughness={0.9}/></mesh>
-        <mesh position={[0, 0.071, 0.132]} raycast={noNpcRaycast}><boxGeometry args={[0.38, 0.02, 0.005]}/><meshStandardMaterial color="#c0392b"/></mesh>
-        {PIECES[order.menu].map((color, i) => <mesh key={i} position={[(i - 1) * 0.1, 0.095, (i % 2 ? 0.04 : -0.03)]} rotation-y={i * 0.7} raycast={noNpcRaycast}>
-          <boxGeometry args={[0.1, 0.06, 0.08]}/><meshStandardMaterial color={color} roughness={order.menu === 'yangnyeom' ? 0.45 : 0.8}/>
-        </mesh>)}
-        {order.menu === 'pa' && [-0.08, 0.02, 0.1].map(x => <mesh key={x} position={[x, 0.13, 0]} rotation-y={x * 6} raycast={noNpcRaycast}>
-          <boxGeometry args={[0.12, 0.008, 0.012]}/><meshStandardMaterial color="#6fae3c"/>
-        </mesh>)}
-      </group>
-      {/* Soft drinks only: a cola and a cider bottle (no alcohol, decision A). */}
-      {[['#3a1d12', '#c0392b', -0.27], ['#bfe3c9', '#2e8b57', 0.27]].map(([body, cap, x]) => <group key={String(x)} position={[Number(x), 0, -0.3]}>
-        <mesh position-y={0.13} raycast={noNpcRaycast}><cylinderGeometry args={[0.045, 0.05, 0.26, 12]}/><meshStandardMaterial color={String(body)} roughness={0.3}/></mesh>
-        <mesh position-y={0.28} raycast={noNpcRaycast}><cylinderGeometry args={[0.018, 0.022, 0.05, 8]}/><meshStandardMaterial color={String(cap)}/></mesh>
-      </group>)}
+      {models ? <>
+        {/* The menu's paper tray; the napkin holder and radish stay at the centre. 파닭 is the fried tray with scallions on top. */}
+        <group position={[0, 0, ORDER_TRAY_Z]}>
+          <mesh name="venue-chicken-tray" geometry={models.trays[trayFor(order.menu)]} material={tableFoodMaterial} scale={TRAY_SCALE} raycast={noNpcRaycast}/>
+          {order.menu === 'pa' && [[-0.08, -0.03], [0.01, 0.03], [0.09, -0.01], [-0.02, -0.06]].map(([x, z], i) =>
+            <mesh key={i} position={[x, 0.112, z]} rotation-y={x * 7 + i} raycast={noNpcRaycast}>
+              <boxGeometry args={[0.13, 0.008, 0.014]}/><meshStandardMaterial color="#6fae3c"/>
+            </mesh>)}
+        </group>
+        {/* Soft drinks only: the cola bottle and the same bottle in cider green (no alcohol, decision A). */}
+        {[models.cola, models.cider].map((bottle, i) => <mesh key={i} name="venue-soft-drink" geometry={bottle} material={tableFoodMaterial}
+          position={[(i ? 1 : -1) * ORDER_BOTTLE.x, 0, ORDER_BOTTLE.z]} rotation-y={i * 2.4} scale={BOTTLE_SCALE} raycast={noNpcRaycast}/>)}
+      </> : <>
+        {/* An open kraft box with three pieces; the napkin holder and radish stay at the centre. */}
+        <group position={[0, 0, ORDER_TRAY_Z]}>
+          <mesh position-y={0.035} raycast={noNpcRaycast}><boxGeometry args={[0.38, 0.07, 0.26]}/><meshStandardMaterial color="#e2c38c" roughness={0.9}/></mesh>
+          <mesh position={[0, 0.09, -0.13]} rotation-x={-0.5} raycast={noNpcRaycast}><boxGeometry args={[0.38, 0.14, 0.01]}/><meshStandardMaterial color="#d9b97e" roughness={0.9}/></mesh>
+          <mesh position={[0, 0.071, 0.132]} raycast={noNpcRaycast}><boxGeometry args={[0.38, 0.02, 0.005]}/><meshStandardMaterial color="#c0392b"/></mesh>
+          {PIECES[order.menu].map((color, i) => <mesh key={i} position={[(i - 1) * 0.1, 0.095, (i % 2 ? 0.04 : -0.03)]} rotation-y={i * 0.7} raycast={noNpcRaycast}>
+            <boxGeometry args={[0.1, 0.06, 0.08]}/><meshStandardMaterial color={color} roughness={order.menu === 'yangnyeom' ? 0.45 : 0.8}/>
+          </mesh>)}
+          {order.menu === 'pa' && [-0.08, 0.02, 0.1].map(x => <mesh key={x} position={[x, 0.13, 0]} rotation-y={x * 6} raycast={noNpcRaycast}>
+            <boxGeometry args={[0.12, 0.008, 0.012]}/><meshStandardMaterial color="#6fae3c"/>
+          </mesh>)}
+        </group>
+        {/* Soft drinks only: a cola and a cider bottle (no alcohol, decision A). */}
+        {[['#3a1d12', '#c0392b', -ORDER_BOTTLE.x], ['#bfe3c9', '#2e8b57', ORDER_BOTTLE.x]].map(([body, cap, x]) => <group key={String(x)} position={[Number(x), 0, ORDER_BOTTLE.z]}>
+          <mesh position-y={0.13} raycast={noNpcRaycast}><cylinderGeometry args={[0.045, 0.05, 0.26, 12]}/><meshStandardMaterial color={String(body)} roughness={0.3}/></mesh>
+          <mesh position-y={0.28} raycast={noNpcRaycast}><cylinderGeometry args={[0.018, 0.022, 0.05, 8]}/><meshStandardMaterial color={String(cap)}/></mesh>
+        </group>)}
+      </>}
       {glasses.map(glass => <group key={glass.key} ref={group => { if (group) glassRefs.current.set(table.id + glass.key, group); else glassRefs.current.delete(table.id + glass.key); }}
         position={glass.rest}>
         <mesh raycast={noNpcRaycast}><cylinderGeometry args={[0.035, 0.03, 0.11, 12]}/><meshStandardMaterial color="#d8edf3" transparent opacity={0.55}/></mesh>
