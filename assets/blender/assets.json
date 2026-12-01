@@ -69,5 +69,51 @@
     ],
     "maxTriangles": 3600,
     "maxBytes": 160000
+  },
+  "fried_chicken": {
+    "script": "props/fried_chicken.py",
+    "output": "client/public/models/props/fried_chicken.glb",
+    "meshes": [
+      "prop_fried_chicken"
+    ],
+    "maxTriangles": 400,
+    "maxBytes": 35000
+  },
+  "yangnyeom_chicken": {
+    "script": "props/yangnyeom_chicken.py",
+    "output": "client/public/models/props/yangnyeom_chicken.glb",
+    "meshes": [
+      "prop_yangnyeom_chicken"
+    ],
+    "maxTriangles": 400,
+    "maxBytes": 35000
+  },
+  "banban_chicken": {
+    "script": "props/banban_chicken.py",
+    "output": "client/public/models/props/banban_chicken.glb",
+    "meshes": [
+      "prop_banban_chicken"
+    ],
+    "maxTriangles": 400,
+    "maxBytes": 35000
+  },
+  "food_truck": {
+    "script": "props/food_truck.py",
+    "output": "client/public/models/props/food_truck.glb",
+    "meshes": [
+      "prop_food_truck",
+      "prop_food_truck_glow"
+    ],
+    "maxTriangles": 1200,
+    "maxBytes": 60000
+  },
+  "cola_bottle": {
+    "script": "props/cola_bottle.py",
+    "output": "client/public/models/props/cola_bottle.glb",
+    "meshes": [
+      "prop_cola_bottle"
+    ],
+    "maxTriangles": 520,
+    "maxBytes": 35000
   }
 }
