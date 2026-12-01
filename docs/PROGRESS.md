@@ -1088,4 +1088,4 @@ Windows·Node에서 Vitest **497건 모두 통과**(새 `clubHistory.test.ts` 20
 
 하지 않은 것: 버스 안 판매 직원 NPC(모형 가운데 자리는 비워 둠), 실물 폰 성능, 올드 트래퍼드·에미레이츠 화면 촬영.
 
-Windows·Node 24에서 Vitest **481건 모두 통과**(새 `foodBusModel.test.ts` 3건: 두 메시·예산·정점 색, 걷기 범위와 차양 상자 밖으로 판매대·차양만 나오는지, 간판 글자가 빠졌고 세 글자판이 각 판 바로 앞에 있으며 앞을 가리는 것이 없는지. 전체 실행 중 `movement.test.ts`의 관중석 계단 1건이 한 번 5초 제한을 넘겼다가 다시 돌려 통과), TypeScript·운영 빌드 통과, `build:assets -- --check food_truck` 통과. 안필드·토트넘 광장에서 터널 출구·옆 간판·판매대·광장 쪽 화면을 찍어 확인했다.
+Windows·Node 24에서 Vitest **481건 모두 통과**(새 `foodBusModel.test.ts` 3건: 두 메시·예산·정점 색, 걷기 범위와 차양 상자 밖으로 판매대·차양만 나오는지, 간판 글자가 빠졌고 세 글자판이 각 판 바로 앞에 있으며 앞을 가리는 것이 없는지. 전체 실행 중 `movement.test.ts`의 관중석 계단 1건이 한 번 5초 제한을 넘겼다가 다시 돌려 통과), TypeScript·운영 빌드 통과, `build:assets -- --check food_truck` 통과. 안필드·토트넘 광장에서 터널 출구·옆 간판·판매대·광장 쪽 화면을 찍어 확인했다. main(#34·#35)을 합친 뒤 Vitest **516건 모두 통과**, 운영 빌드 통과. Playwright(포트 4377): 합치기 전 `plaza-stalls`·`plaza`·`matchday`·`anfield-district` 15건 중 14건 통과, `matchday`의 공개 팬 모임 1건이 두 번째 브라우저의 영상 재생 대기 시간 초과로 실패했다. 합친 뒤 `plaza-stalls`·`plaza`와 그 1건을 다시 돌려 **7건 모두 통과**(버스 촬영 2건 포함)했다.
