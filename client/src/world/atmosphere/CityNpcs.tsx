@@ -4,7 +4,7 @@ import { Html } from '@react-three/drei/web/Html.js';
 import type { Player } from '../../../../shared/protocol';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import type { StadiumAtmosphereConfig, AtmospherePhase, StaffRole, StaffSpec } from '../../../../shared/stadiumAtmosphere';
-import { atmosphereHash } from '../../../../shared/stadiumAtmosphere';
+import { atmosphereHash, PLAZA_STAFF_REACH } from '../../../../shared/stadiumAtmosphere';
 import { PLAZA_PEOPLE, plazaMoment, plazaTimelines } from '../../../../shared/plazaPeople';
 import { STALL_VENDOR } from '../../../../shared/plazaStalls';
 import { crowdTeams, dressFan, type FanLook } from './crowdOutfits';
@@ -14,11 +14,14 @@ import { noNpcRaycast } from './npcGeometry';
 import type { PeopleFile } from './peopleModel';
 import { PlazaPeopleRig } from './plazaPeopleRig';
 import { plazaPose, staffPose, standingPose } from './plazaPoses';
+import { scarfLift } from '../../player/scarfLift';
+import type { Destination } from '../../matchday/MatchdayHub';
 
 interface Props {
   config: StadiumAtmosphereConfig; stadium: StadiumDefinition; people: PeopleFile | null; players: readonly Player[]; selfId: string | null;
   phase: AtmospherePhase; low: boolean; quiet: boolean; onInteract?: (role: StaffRole) => void;
   labelLayer?: RefObject<HTMLDivElement>;
+  serverNow?: () => number; destination?: Destination;
 }
 const staffColors: Record<StaffRole, string> = { guide: '#3c9b9c', food: '#d0a24f', shop: '#ae3441', club: '#647fb1' };
 /** The square's paving, where the people's feet stand. */
@@ -55,17 +58,17 @@ function turn(from: number, to: number, step: number) {
 }
 
 /** A staff member's marker, name and click target; the body is drawn by the people rig. */
-function StaffPost({ spec, players, selfId, onInteract, labelLayer }: {
+function StaffPost({ spec, players, selfId, onInteract, labelLayer, directions, speech }: {
   spec: StaffSpec; players: readonly Player[]; selfId: string | null; onInteract?: (role: StaffRole) => void;
   labelLayer?: RefObject<HTMLDivElement>;
+  directions?: string; speech?: RefObject<HTMLDivElement | null>;
 }) {
   const self = players.find(player => player.id === selfId);
   const showLabel = self && Math.hypot(self.x - spec.x, self.z - spec.z) <= 6;
   return <group name={`npc-${spec.id}`} position={[spec.x, GROUND, spec.z]}
     userData={{ npc: true, role: spec.role, label: spec.label, participant: false }}>
     <mesh position-y={0.95} onClick={event => {
-      const self = players.find(player => player.id === selfId);
-      if (!self || Math.hypot(self.x - spec.x, self.z - spec.z) > 4) return;
+      if (!self || Math.hypot(self.x - spec.x, self.z - spec.z) > PLAZA_STAFF_REACH) return;
       event.stopPropagation(); onInteract?.(spec.role);
     }}><boxGeometry args={[0.7, 1.9, 0.6]}/><meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false}/></mesh>
     <mesh position={[0, 2.18, 0]} raycast={noNpcRaycast}>
@@ -75,8 +78,10 @@ function StaffPost({ spec, players, selfId, onInteract, labelLayer }: {
       <ringGeometry args={[0.48, 0.55, 24]}/><meshBasicMaterial color={staffColors[spec.role]} transparent opacity={0.6}/>
     </mesh>
     {showLabel && <Html portal={labelLayer} center position={[0, 2.5, 0]} zIndexRange={[2, 1]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap' }}>
-      <span data-npc-role={spec.role} style={{ color: '#e9eadc', background: '#1c3436ed', border: '1px solid #729a92',
+      <div className="avatar-label-anchor" data-below="true"><span data-npc-role={spec.role} style={{ color: '#e9eadc', background: '#1c3436ed', border: '1px solid #729a92',
         borderRadius: 8, padding: '4px 7px', font: '600 10px/1.4 system-ui', boxShadow: '0 2px 5px #142c3266' }}>{spec.label}</span>
+        {directions && <div ref={speech} hidden className="avatar-speech" style={{ whiteSpace: 'normal' }}>{directions}</div>}
+      </div>
     </Html>}
   </group>;
 }
@@ -87,7 +92,8 @@ function StaffPost({ spec, players, selfId, onInteract, labelLayer }: {
  * crowd. Passers-by wait when a fan stands in their way and fade out rather than overlap one;
  * staff turn to a fan who comes near and wave once.
  */
-export default function CityNpcs({ config, stadium, people, players, selfId, phase, low, quiet, onInteract, labelLayer }: Props) {
+export default function CityNpcs({ config, stadium, people, players, selfId, phase, low, quiet, onInteract, labelLayer, destination, serverNow = Date.now }: Props) {
+  const guideSpeech = useRef<HTMLDivElement>(null);
   const timelines = useMemo(() => plazaTimelines(PLAZA_PEOPLE), []);
   // Everyone who keeps a post: the four marked staff, then the stall's vendor.
   const posts = useMemo(() => [...config.staff.map(spec => ({ id: spec.id, role: spec.role as string, x: spec.x, z: spec.z, yaw: spec.yaw })),
@@ -101,7 +107,10 @@ export default function CityNpcs({ config, stadium, people, players, selfId, pha
     ];
   }, [config, stadium]);
   const material = useMemo(() => createFadeMaterial(true), []);
-  const rig = useMemo(() => new PlazaPeopleRig(material, looks, people), [material, looks, people]);
+  const rig = useMemo(() => {
+    const storyteller = config.staff.findIndex(post => post.role === 'club');
+    return new PlazaPeopleRig(material, looks, people, storyteller < 0 ? undefined : PLAZA_PEOPLE.length + storyteller);
+  }, [material, looks, people, config]);
   useEffect(() => () => rig.dispose(), [rig]);
   useEffect(() => () => material.dispose(), [material]);
   // Everyone starts somewhere along their own loop, so the square is already busy on arrival.
@@ -113,11 +122,20 @@ export default function CityNpcs({ config, stadium, people, players, selfId, pha
     staff: posts.map(spec => ({ seed: atmosphereHash(spec.id, config.seed), yaw: spec.yaw, pose: standingPose() as FanPose, near: false, waveUntil: 0 })),
     elapsed: 1,
   }), [timelines, posts, config]);
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock, gl }, delta) => {
     state.elapsed += Math.min(delta, 0.2);
     if (state.elapsed < (low ? 1 / 15 : 1 / 30)) return;
     const dt = state.elapsed, time = clock.elapsedTime, ease = 1 - Math.exp(-dt * 9), tempo = TEMPO[phase];
     state.elapsed = 0;
+    const pointing = Boolean(destination?.guidePointedAt && Date.now() - destination.guidePointedAt < 5000);
+    const now = serverNow();
+    let lift = 0;
+    let scarfPartner: Player | undefined;
+    for (const player of players) {
+      const amount = scarfLift(player.scarfRaisedAt, now);
+      if (amount > lift) { lift = amount; scarfPartner = player; }
+    }
+    if (guideSpeech.current) guideSpeech.current.hidden = !pointing;
     let walking = 0;
     state.walkers.forEach((walker, index) => {
       const timeline = timelines[index];
@@ -149,20 +167,35 @@ export default function CityNpcs({ config, stadium, people, players, selfId, pha
       const near = distance < STAFF_GREETING;
       if (near && !member.near && !quiet) member.waveUntil = time + WAVE_SECONDS;
       member.near = near;
-      const wanted = nearest && !quiet ? Math.atan2(nearest.x - spec.x, nearest.z - spec.z) : spec.yaw;
+      const pointAt = spec.role === 'guide' && pointing ? destination : undefined;
+      const facing = pointAt ?? (spec.role === 'club' ? scarfPartner : undefined) ?? (quiet ? undefined : nearest);
+      const wanted = facing ? Math.atan2(facing.x - spec.x, facing.z - spec.z) : spec.yaw;
       member.yaw = turn(member.yaw, wanted, dt * 3);
       // The vendor looks up from the table while a fan is at the stall.
       const role = spec.role === 'vendor' && near && !quiet ? 'shop' : spec.role;
-      blendPose(member.pose, staffPose(role, member.seed, time, time < member.waveUntil, quiet), ease);
-      rig.set(timelines.length + index, spec.x, GROUND, spec.z, member.yaw, member.pose, 1);
+      const raising = spec.role === 'club' ? lift : 0;
+      const pose = staffPose(role, member.seed, time, time < member.waveUntil && !pointAt && !raising, quiet);
+      if (pointAt) {
+        pose.headYaw = 0; pose.armP[1] = Math.PI / 2; pose.armR[1] = 0.08;
+      }
+      if (raising) {
+        const pitch = 1.15 + 1.84 * raising;
+        pose.armP = [pitch, pitch]; pose.armR = [0.35, 0.35]; pose.show.heldScarf = true;
+      }
+      blendPose(member.pose, pose, ease);
+      rig.set(timelines.length + index, spec.x, GROUND, spec.z, member.yaw, member.pose, 1, raising);
     });
     rig.commit();
+    const data = gl.domElement.dataset;
+    if (data.galleryScarfRaised !== String(lift > 0)) data.galleryScarfRaised = String(lift > 0);
+    if (data.guidePointing !== String(pointing)) data.guidePointing = String(pointing);
     rig.group.userData.visibleCount = low ? SAVER.length : timelines.length;
     rig.group.userData.walking = walking;
     rig.group.userData.activity = quiet ? 'quiet-groups' : phase === 'live' ? 'gathering' : phase === 'halftime' ? 'cafe-break' : phase === 'post' ? 'leaving' : 'arriving';
   });
   return <group name="city-npcs" userData={{ staffCount: config.staff.length, walkerCount: low ? SAVER.length : timelines.length, phase, virtual: true }}>
-    {config.staff.map(spec => <StaffPost key={spec.id} spec={spec} players={players} selfId={selfId} onInteract={onInteract} labelLayer={labelLayer}/>)}
+    {config.staff.map(spec => <StaffPost key={spec.id} spec={spec} players={players} selfId={selfId} onInteract={onInteract} labelLayer={labelLayer}
+      directions={spec.role === 'guide' ? destination?.directions : undefined} speech={guideSpeech}/>)}
     <primitive object={rig.group}/>
   </group>;
 }

@@ -7,6 +7,7 @@ import CityNpcs from './CityNpcs';
 import Crowd from './Crowd';
 import { usePeopleFile } from './peopleModel';
 import StadiumCrew from './StadiumCrew';
+import type { Destination } from '../../matchday/MatchdayHub';
 
 export interface StadiumAtmosphereProps {
   stadium: StadiumDefinition;
@@ -19,6 +20,7 @@ export interface StadiumAtmosphereProps {
   ritualAt?: number;
   serverNow?: () => number;
   onInteract?: (role: StaffRole) => void;
+  destination?: Destination;
   labelLayer?: RefObject<HTMLDivElement>;
 }
 
@@ -49,7 +51,7 @@ export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
   return <group name="stadium-atmosphere" userData={{ virtual: true, phase: props.phase, quality: low ? 'low' : 'base', quiet: props.quiet,
     staffCount: config ? budget.staff : 0, walkerBudget: config ? budget.walkers : 0, nearBudget: config ? budget.near : 0 }}>
     {config && <CityNpcs config={config} stadium={props.stadium} people={people} players={props.players} selfId={props.selfId} phase={props.phase} low={low}
-      quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer}/>}
+      quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer} serverNow={props.serverNow} destination={props.destination}/>}
     {config && <Crowd {...props} low={low}/>}
     {crew && <StadiumCrew stadium={props.stadium} players={props.players} selfId={props.selfId} video={props.video}
       phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow}

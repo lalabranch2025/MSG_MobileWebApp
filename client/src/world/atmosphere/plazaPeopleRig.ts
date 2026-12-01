@@ -27,12 +27,14 @@ export class PlazaPeopleRig {
   private readonly m = {
     root: new Matrix4(), pelvis: new Matrix4(), torso: new Matrix4(), torsoW: new Matrix4(), head: new Matrix4(), lap: new Matrix4(),
     arm: [new Matrix4(), new Matrix4()], thigh: [new Matrix4(), new Matrix4()], shin: [new Matrix4(), new Matrix4()],
+    heldScarf: new Matrix4(), otherHand: new Vector3(),
     a: new Matrix4(), b: new Matrix4(), q: new Quaternion(), v: new Vector3(), s: new Vector3(), up: new Vector3(0, 1, 0),
   };
 
-  constructor(material: Material, looks: readonly FanLook[], file?: PeopleFile | null) {
+  constructor(material: Material, looks: readonly FanLook[], file?: PeopleFile | null, storyteller?: number) {
     this.group.name = 'ambient-walkers'; this.group.userData.participant = false;
     const wanted = looks.map(look => rigPartsFor(look, 'scarf'));
+    if (storyteller !== undefined && !wanted[storyteller].includes('heldScarf')) wanted[storyteller].push('heldScarf');
     for (const key of RIG_PART_KEYS) {
       const users = wanted.filter(keys => keys.includes(key)).length;
       if (!users) continue;
@@ -63,7 +65,7 @@ export class PlazaPeopleRig {
   get count() { return this.people.length; }
 
   /** Places one person: feet on `y`, facing `yaw`, in `pose`; `fade` 1 is solid and 0 is gone. */
-  set(index: number, x: number, y: number, z: number, yaw: number, p: FanPose, fade: number) {
+  set(index: number, x: number, y: number, z: number, yaw: number, p: FanPose, fade: number, scarfLift = 0) {
     const person = this.people[index], { look } = person, m = this.m;
     const scale = 0.96 * look.height, width = look.width / look.height, kid = look.outfit === 'kid' ? 1.15 : 1;
     m.q.setFromAxisAngle(m.up, yaw);
@@ -76,10 +78,17 @@ export class PlazaPeopleRig {
     m.lap.multiplyMatrices(m.pelvis, m.a.makeRotationX(-(p.thighP[0] + p.thighP[1]) / 2));
     for (let side = 0; side < 2; side++) {
       const sign = side ? 1 : -1;
-      m.arm[side].multiplyMatrices(m.torso, m.a.makeTranslation(sign * CREW_RIG.shoulderX * width, CREW_RIG.shoulderY, 0))
+      m.arm[side].multiplyMatrices(m.torso, m.a.makeTranslation(sign * CREW_RIG.shoulderX * width, CREW_RIG.shoulderY + 0.28 * scarfLift, 0))
         .multiply(m.b.makeRotationX(-p.armP[side])).multiply(m.a.makeRotationZ(sign * p.armR[side]));
       m.thigh[side].multiplyMatrices(m.pelvis, m.a.makeTranslation(sign * CREW_RIG.hipX, 0, 0)).multiply(m.b.makeRotationX(-p.thighP[side]));
       m.shin[side].multiplyMatrices(m.thigh[side], m.a.makeTranslation(0, -CREW_RIG.thigh, 0)).multiply(m.b.makeRotationX(p.knee[side]));
+    }
+    if (p.show.heldScarf) {
+      // The existing cloth is authored 1.08 m above the hip. Keep its centre between
+      // the two hands throughout the lift, including while their poses are easing.
+      m.v.set(0, -0.44, 0.005).applyMatrix4(m.arm[0]);
+      m.otherHand.set(0, -0.44, 0.005).applyMatrix4(m.arm[1]);
+      m.heldScarf.copy(m.torso).setPosition(m.v.lerp(m.otherHand, 0.5)).multiply(m.a.makeTranslation(0, -1.08, -0.12));
     }
     for (const { part, instance, side } of person.instances) {
       const key = part.key;
@@ -88,7 +97,7 @@ export class PlazaPeopleRig {
       if (part.fade.getX(instance) !== fade) { part.fade.setX(instance, fade); this.fadeDirty = true; }
       if (hidden) { part.mesh.setMatrixAt(instance, HIDDEN); continue; }
       const frame = RIG_PARTS[key].frame;
-      part.mesh.setMatrixAt(instance, frame === 'arm' ? m.arm[side] : frame === 'armR' ? m.arm[1] : frame === 'thigh' ? m.thigh[side]
+      part.mesh.setMatrixAt(instance, key === 'heldScarf' ? m.heldScarf : frame === 'arm' ? m.arm[side] : frame === 'armR' ? m.arm[1] : frame === 'thigh' ? m.thigh[side]
         : frame === 'shin' ? m.shin[side] : m[frame]);
     }
   }

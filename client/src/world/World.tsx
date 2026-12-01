@@ -18,10 +18,11 @@ import Lounge from './Lounge';
 
 import type { StadiumDefinition } from '../../../shared/stadiums';
 import type { MatchDefinition } from '../../../shared/match';
-import type { AtmospherePhase, AtmosphereQuality, StaffRole } from '../../../shared/stadiumAtmosphere';
+import type { AtmospherePhase, AtmosphereQuality, StaffRole, StaffSpec } from '../../../shared/stadiumAtmosphere';
 import StadiumAtmosphere from './atmosphere/StadiumAtmosphere';
 import { MatchdayPlaces } from './MatchdayPlaces';
 import PlazaStalls from './stadiums/PlazaStalls';
+import { PlazaNpcFocus } from './PlazaNpcFocus';
 import type { PlazaStallId } from '../../../shared/plazaStalls';
 import type { Destination } from '../matchday/MatchdayHub';
 import { fanPropsFor } from '../../../shared/matchday';
@@ -60,6 +61,9 @@ interface WorldProps {
   phaseChangedAt?: number;
   ritualAt?: number;
   onInteract?: (role: StaffRole | PlazaStallId) => void;
+  nearNpc?: StaffSpec;
+  onNpcFocus: (npc: StaffSpec | null) => void;
+  stallShortcut?: PlazaStallId;
   destination?: Destination;
   capture?: RefObject<(() => Promise<Blob | null>) | null>;
   tableOrders?: readonly TableOrder[];
@@ -90,7 +94,7 @@ function SceneEnvironment() {
 }
 
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
-  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, destination, capture, tableOrders, pubState, roomStartedAt }:
+  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, nearNpc, onNpcFocus, stallShortcut, destination, capture, tableOrders, pubState, roomStartedAt }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const { gl, scene, camera } = useThree();
@@ -161,9 +165,10 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[2, 5, -9]} intensity={LIGHTING.fill} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} roomStartedAt={roomStartedAt} />
     {stadium.layout.field && <AdBoards stadium={stadium} phase={phase} phaseChangedAt={phaseChangedAt} watching={watching} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
-    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer}/>
+    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer} destination={destination}/>
+    {nearNpc && self && <PlazaNpcFocus npc={nearNpc} player={self} onChange={onNpcFocus}/>}
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
-    {stadium.layout.cityDistrict && <PlazaStalls stadiumId={stadium.id} players={players} selfId={selfId} onInteract={watching ? undefined : onInteract} labelLayer={labelLayer}/>}
+    {stadium.layout.cityDistrict && <PlazaStalls stadiumId={stadium.id} players={players} selfId={selfId} shortcut={stallShortcut} onInteract={watching ? undefined : onInteract} labelLayer={labelLayer}/>}
     {stadium.layout.cityDistrict && <Suspense fallback={null}><PubFront pub={stadium.layout.cityDistrict.pubDoor}/></Suspense>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}

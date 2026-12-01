@@ -30,6 +30,8 @@ export interface Player extends Pose {
   color: string;
   emote: Emote | null;
   emoteAt: number;
+  /** Start of the gallery scarf gesture on the room's clock. */
+  scarfRaisedAt?: number;
   equipment?: Equipment | null;
   snack?: Snack | null;
   access?: DemoAccess;
@@ -126,6 +128,7 @@ export interface ClientToServerEvents {
   snackTake: (snack: Snack) => void;
   snackGive: (targetParticipantId: string) => void;
   ritual: () => void;
+  raiseScarf: () => void;
   matchdayPhase: (phase: MatchdayPhase) => void;
   /** Venue rooms: order for the table of the chair you sit on. */
   tableOrder: (menu: ChickenMenu) => void;

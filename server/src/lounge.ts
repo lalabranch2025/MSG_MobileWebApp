@@ -6,6 +6,7 @@ import { isWalkable, canStepBetween, groundHeight, MOVE_SPEED, SPRINT_SPEED } fr
 import { isSeatReachable } from '../../shared/seats.js';
 import { getStadium, STADIUM_BY_ID, type StadiumDefinition, type StadiumLayout } from '../../shared/stadiums.js';
 import { nearPubDoor } from '../../shared/cityDistrict.js';
+import { getStadiumAtmosphere, PLAZA_STAFF_REACH } from '../../shared/stadiumAtmosphere.js';
 import { getMatch } from '../../shared/match.js';
 import {
   JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type JoinRequest, type Player,
@@ -21,7 +22,7 @@ import { RoomFootball } from '../../shared/football.js';
 import { CHICKEN_MENUS, ORDER_RATE, ORDER_RETENTION_MS, type TableOrder } from '../../shared/venueOrders.js';
 import { PubGames } from './pubGames.js';
 import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
-  ROOM_VISIBILITIES, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
+  ROOM_VISIBILITIES, SCARF_RAISE_DURATION_MS, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
 import { ZoneTracker, zoneAt, type AnalyticsEvent, type AnalyticsParams } from '../../shared/analytics.js';
 import type { AnalyticsSink } from './analytics.js';
 
@@ -160,6 +161,10 @@ export function createLounge(options: LoungeOptions = {}) {
       }
       for (const p of room.players.values()) {
         if (p.emote && time - p.emoteAt >= 3000) { p.emote = null; room.dirty = true; }
+        if (p.scarfRaisedAt !== undefined && time - p.scarfRaisedAt >= SCARF_RAISE_DURATION_MS) {
+          delete p.scarfRaisedAt;
+          room.dirty = true;
+        }
       }
       // An ordered table keeps its food while anyone sits there, and for a while after it empties.
       let ordersChanged = false;
@@ -356,7 +361,7 @@ export function createLounge(options: LoungeOptions = {}) {
       let player: Player;
       if (returning) {
         io.sockets.sockets.get(returning.id)?.disconnect(true);
-        player = { ...returning, id: socket.id, jumpAt: null, emote: null, emoteAt: 0 };
+        player = { ...returning, id: socket.id, jumpAt: null, emote: null, emoteAt: 0, scarfRaisedAt: undefined };
       } else {
         const slot = room.nextSlot++;
         const start = request.direct === true ? terraceSpawn(room, slot) : room.layout.spawnPosition(slot);
@@ -451,7 +456,7 @@ export function createLounge(options: LoungeOptions = {}) {
       const arrival = door
         ? { x: door.x - Math.floor((slot % 8) / 4) * 0.8, z: door.z + ((slot % 4) - 1.5) * 0.8, yaw: door.yaw }
         : { ...target.layout.spawnPosition(slot), yaw: Math.PI };
-      const moved: Player = { ...player, ...arrival, seatId: null, jumpAt: null, emote: null, emoteAt: 0,
+      const moved: Player = { ...player, ...arrival, seatId: null, jumpAt: null, emote: null, emoteAt: 0, scarfRaisedAt: undefined,
         carry: target.pub ? player.carry ?? null : undefined };
       const traveller = { participantId: player.participantId, nickname: player.nickname };
       leave(false);
@@ -626,6 +631,19 @@ export function createLounge(options: LoungeOptions = {}) {
       player.snack = null;
       room.dirty = true;
       record('snack_give', { snack: friend.snack });
+    });
+    socket.on('raiseScarf', () => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !canMatchday()) return;
+      const gallery = getStadiumAtmosphere(room.info.stadiumId)?.staff.find(staff => staff.role === 'club');
+      if (!gallery) return;
+      if (Math.hypot(player.x - gallery.x, player.z - gallery.z) > PLAZA_STAFF_REACH) {
+        notice('구단 이야기 NPC에게 조금 더 가까이 가 주세요.'); return;
+      }
+      const at = now();
+      if (player.scarfRaisedAt !== undefined && at - player.scarfRaisedAt < SCARF_RAISE_DURATION_MS) return;
+      player.scarfRaisedAt = at;
+      room.dirty = true;
     });
     socket.on('ritual', () => {
       const player = room?.players.get(socket.id);

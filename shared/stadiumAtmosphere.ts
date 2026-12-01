@@ -2,6 +2,7 @@
 export type AtmospherePhase = 'pre' | 'live' | 'halftime' | 'post';
 export type AtmosphereQuality = 'auto' | 'low';
 export type StaffRole = 'guide' | 'food' | 'shop' | 'club';
+export const PLAZA_STAFF_REACH = 4;
 export interface AtmospherePoint { x: number; z: number }
 export interface StaffSpec extends AtmospherePoint {
   id: string; role: StaffRole; label: string; yaw: number;
