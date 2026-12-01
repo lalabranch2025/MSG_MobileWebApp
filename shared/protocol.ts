@@ -3,6 +3,7 @@ import type { DemoAccess, Equipment, MatchdayMood, MatchdayPhase, RoomVisibility
 import type { ChickenMenu, TableOrder } from './venueOrders.js';
 import type { PubItem, PubState } from './pubGames.js';
 import type { AvatarLook } from './avatarLook.js';
+import type { PlazaPlace } from './plazaTeleport.js';
 
 export const NICKNAME_MAX = 16;
 export const JUMP_DURATION_MS = 650;
@@ -145,6 +146,8 @@ export interface ClientToServerEvents {
   scarfHang: (clubId: string) => void;
   /** Move to the paired room, keeping the participant ID (see docs/VENUE-LINK.md). */
   travel: (to: TravelTarget) => void;
+  /** Matchday squares: go straight to a hub place; the server picks the spot (shared/plazaTeleport.ts). */
+  teleport: (place: PlazaPlace) => void;
   voiceSet: (enabled: boolean, ack: (accepted: boolean) => void) => void;
   voiceSignal: (pairId: string, signal: VoiceSignal) => void;
 }

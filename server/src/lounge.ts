@@ -7,6 +7,7 @@ import { isSeatReachable } from '../../shared/seats.js';
 import { getStadium, STADIUM_BY_ID, type StadiumDefinition, type StadiumLayout } from '../../shared/stadiums.js';
 import { nearPubDoor } from '../../shared/cityDistrict.js';
 import { getStadiumAtmosphere, PLAZA_STAFF_REACH } from '../../shared/stadiumAtmosphere.js';
+import { isPlazaPlace, plazaArrival } from '../../shared/plazaTeleport.js';
 import { getMatch } from '../../shared/match.js';
 import {
   JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type JoinRequest, type Player,
@@ -238,6 +239,8 @@ export function createLounge(options: LoungeOptions = {}) {
     const canPub = withinRate(10, 3000);
     // A refused try (not at the door yet) and the real move fit in one window; a burst does not.
     const canTravel = withinRate(3, 3000);
+    // Two hub jumps in a row (a place, then a change of mind) are fine; a stream of them is not.
+    const canTeleport = withinRate(2, 3000);
     let credit = maxCredit;
     let lastMove = performance.now();
     let lastAcceptedMove = lastMove;
@@ -469,6 +472,30 @@ export function createLounge(options: LoungeOptions = {}) {
         visibility: target.info.visibility, mood: target.info.mood, access: moved.access });
       recordZones(visitStart);
       io.to(target.info.id).emit('roomUpdated', target.info);
+    });
+    /**
+     * Matchday hub: go straight to one of the square's places. Only the place is sent; the
+     * spot comes from shared/plazaTeleport.ts. A seated fan stands up as part of the jump.
+     */
+    socket.on('teleport', place => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !isMatchdayStadium(room.info.stadiumId)) return;
+      if (!isPlazaPlace(place)) { notice('광장 안내 카드에서 장소를 다시 골라 주세요.'); return; }
+      if (!canTeleport()) { notice('잠시 후 다시 이동해 주세요.'); return; }
+      const others = [...room.players.values()].filter(other => other.id !== player.id);
+      const arrival = plazaArrival(room.info.stadiumId, place, room.layout, others);
+      if (!arrival) { notice('지금은 그곳으로 바로 갈 수 없어요. 걸어서 가 주세요.'); return; }
+      standingPose = null;
+      Object.assign(player, arrival, { seatId: null });
+      room.voice.updatePosition(player, room.players);
+      socket.emit('corrected', arrival);
+      // Walking resumes from the arrival with a fresh allowance, as after standing up.
+      credit = maxCredit;
+      lastMove = performance.now();
+      lastAcceptedMove = lastMove;
+      room.dirty = true;
+      record('teleport', { target: place });
+      recordZones(now());
     });
     socket.on('leave', () => leave(false));
     socket.on('disconnect', () => leave(true));

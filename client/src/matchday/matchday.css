@@ -17,6 +17,11 @@
 .matchday-eyebrow { font-size: 10px; letter-spacing: 1.6px; font-weight: 750; color: #91b7e4; margin: 0; }
 .matchday-hub p { font-size: 12px; line-height: 1.65; }
 .matchday-phase { background: #20354e; color: #abd0ff; padding: 6px 10px; border-radius: 20px; font-size: 11px; white-space: nowrap; }
+.matchday-travel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 11px; color: #a9b7c9; }
+.matchday-travel > div { display: inline-flex; padding: 2px; border: 1px solid #34475c; border-radius: 16px; background: #101b29; }
+.matchday-travel button { border: 0; border-radius: 14px; padding: 5px 12px; background: transparent; color: #a9b7c9; font-size: 11px; cursor: pointer; }
+.matchday-travel button[aria-pressed=true] { background: #213750; color: #eef5fd; box-shadow: inset 0 0 0 1px #4294ff; }
+.matchday-travel small { font-size: 11px; }
 .matchday-destinations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .matchday-destination { border: 1px solid #34475c; background: #192738; border-radius: 9px; padding: 14px 8px; color: #eef5fd; display: grid; text-align: left; gap: 7px; cursor: pointer; min-width: 0; }
 .matchday-destination:hover, .matchday-destination[aria-pressed=true] { border-color: #4294ff; background: #213750; }
