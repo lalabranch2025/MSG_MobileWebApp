@@ -1,5 +1,6 @@
 import type { PlazaMoment } from '../../../../shared/plazaPeople';
 import type { FanPose } from './crowdPoses';
+import { clapClosure } from './plazaCheer';
 
 /**
  * Poses for the people of the city squares, on the same joints as the seated crowd (see
@@ -13,6 +14,14 @@ export function standingPose(): FanPose {
 
 /** Metres covered by one full gait cycle (two steps). */
 export const STRIDE = 1.35;
+
+export function clappingPose(elapsedMs: number): FanPose {
+  const pose = standingPose(), close = clapClosure(elapsedMs);
+  pose.armP = [1.45, 1.45];
+  pose.armR = [0.17 - 0.9 * close, 0.17 - 0.9 * close];
+  pose.lift = 0.025 * close;
+  return pose;
+}
 
 export function plazaPose(moment: Pick<PlazaMoment, 'activity' | 'pace' | 'stride'>, seed: number, time: number, quiet: boolean): FanPose {
   const p = standingPose(), s = seed * 6.283, t = quiet ? 0 : time;

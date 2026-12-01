@@ -14,6 +14,19 @@ const material = (color: string) => {
 }
 const RED_KIT = { prop: '#c8323e', trim: '#fff4cf' }
 
+/** A borrowed matchday scarf, with long ends the bear can grip beside its ears. */
+export function HeldScarf({ kit = RED_KIT }: { kit?: Pick<FanKit, 'prop' | 'trim'> }) {
+  const wool = material(kit.prop), stripe = material(kit.trim)
+  return <group dispose={null}>
+    <mesh geometry={box} material={wool} scale={[1.14, 0.13, 0.045]}/>
+    {[-1, 1].map(side => <group key={side} position-x={side * 0.49}>
+      <mesh geometry={box} material={wool} position-y={-0.19} scale={[0.14, 0.38, 0.046]}/>
+      <mesh geometry={box} material={stripe} position-y={-0.31} scale={[0.141, 0.055, 0.048]}/>
+      <mesh geometry={box} material={stripe} position-x={-side * 0.16} scale={[0.065, 0.132, 0.047]}/>
+    </group>)}
+  </group>
+}
+
 export function FanAccessories({ player, kit = RED_KIT }: {
   player: Pick<Player, 'equipment' | 'emote' | 'snack' | 'carry'>; kit?: Pick<FanKit, 'prop' | 'trim'>
 }) {

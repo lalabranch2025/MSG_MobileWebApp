@@ -105,7 +105,11 @@ test('공개 팬 모임: 다른 브라우저가 성향으로 합류하고 생성
     await expect(hub(guest).locator('.matchday-phase')).toHaveText('하프타임')
     await page.getByLabel('시연 경기 단계', { exact: true }).selectOption('live')
     await expect(guest.getByLabel('시연 경기 단계', { exact: true })).toHaveValue('live')
-    await expect.poll(() => guest.locator('video').evaluate(video => video.readyState >= 2 && !video.paused && !video.error)).toBe(true)
+    // Playback sync resumes on visibilitychange when the guest returns to the room.
+    await guest.bringToFront()
+    await expect.poll(() => guest.locator('video').evaluate(video => ({
+      visibility: document.visibilityState, ready: video.readyState >= 2, paused: video.paused, error: video.error?.code ?? null,
+    }))).toEqual({ visibility: 'visible', ready: true, paused: false, error: null })
     await guest.getByRole('button', { name: '나가기', exact: true }).click()
     await expect(page.locator('.member-count')).toHaveText('1명')
     expect(errors).toEqual([])

@@ -14,7 +14,8 @@ import type { TouchPreferences } from './TouchSettings'
 import type { Lounge } from './useLounge'
 import type { useMatchPlayback } from './useMatchPlayback'
 import type { Activity, Destination } from './matchday/MatchdayHub'
-import type { AtmosphereQuality, StaffRole } from '../../shared/stadiumAtmosphere'
+import type { PhotographerCapture } from './matchday/photographer'
+import { getStadiumAtmosphere, PLAZA_STAFF_REACH, type AtmosphereQuality, type StaffSpec } from '../../shared/stadiumAtmosphere'
 import { useCrowdAudio } from './matchday/useCrowdAudio'
 import { isMatchdayStadium } from '../../shared/matchday'
 import type { YouTubeScreen } from './youtube/useYouTubeScreen'
@@ -39,6 +40,7 @@ const showAdReport = adReportRequested()
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
 const reactionLabels: Record<Emote, string> = { wave: '손을 흔들었어요', cheer: '응원했어요', heart: '하트를 보냈어요' }
+const plazaActionLabels = { guide: '길 물어보기', club: '구단 이야기 듣기', photographer: '사진 부탁하기', truck: '치킨 주문하기', stall: '굿즈 구경하기' }
 
 function clockTime(s: number) {
   const time = Math.max(0, Math.floor(s))
@@ -46,7 +48,7 @@ function clockTime(s: number) {
 }
 
 export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, touch, guideOpen, focus, setFocus, locateRequest, locatedFriend, stadium, match,
-  activityOpen, onInteract, destination, atmosphereQuality, quiet, crowdVolume, capture, youtube }: {
+  activityOpen, onInteract, destination, atmosphereQuality, quiet, crowdVolume, capture, photographerCapture, photographerPosing, youtube }: {
   lounge: Lounge; playback: Playback; video: HTMLVideoElement | null; setVideo: (el: HTMLVideoElement | null) => void;
   youtube: YouTubeScreen
   ready: boolean; onReady: () => void
@@ -55,6 +57,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   stadium: StadiumDefinition; match: MatchDefinition
   activityOpen: boolean; onInteract: (role: Activity) => void; destination?: Destination; atmosphereQuality: AtmosphereQuality;
   quiet: boolean; crowdVolume: number; capture: RefObject<(() => Promise<Blob | null>) | null>
+  photographerCapture: RefObject<PhotographerCapture | null>; photographerPosing: boolean
 }) {
   const input = useRef({ x: 0, z: 0 })
   const sprint = useRef(false)
@@ -117,6 +120,12 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const atPubDoor = Boolean(self && !seat && district && nearPubDoor(district, self.x, self.z))
   // The square's food truck and merchandise stall: within reach of a counter, E opens its order window.
   const nearStall = self && !seat && district ? plazaStallNear(self.x, self.z) : undefined
+  const nearNpc = self && district && !seat && !overview && !watching ? getStadiumAtmosphere(stadium.id)?.staff.find((npc): npc is StaffSpec & { role: 'guide' | 'club' | 'photographer' } =>
+    (npc.role === 'guide' || npc.role === 'club' || npc.role === 'photographer') && Math.hypot(npc.x - self.x, npc.z - self.z) <= PLAZA_STAFF_REACH) : undefined
+  const [focusedNpc, setFocusedNpc] = useState<StaffSpec | null>(null)
+  const raisingScarf = nearNpc?.role === 'club' && self?.scarfRaisedAt !== undefined
+  const npcTarget = nearNpc === focusedNpc && !raisingScarf ? nearNpc : undefined
+  const plazaAction = npcTarget?.role ?? nearStall?.id
   // Standing where an indoor venue sells: the chicken shop's counter (food) and street stall
   // (merchandise), the pub's bar (food) and merchandise shelf.
   const shopPlace = self && !seat && stadium.layout.indoor ? stadium.layout.locationAt?.(self.x, self.z) : undefined
@@ -184,19 +193,19 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     return () => window.removeEventListener('keydown', onKey)
   }, [shopSpot, shop, nearbySeat, watching, chat, more])
   useEffect(() => {
-    if (!nearStall || nearbySeat || watching || chat || more || activityOpen) return
-    const stall = nearStall.id
+    if (!plazaAction || nearbySeat || watching || chat || more || guideOpen || voiceSettingsOpen || activityOpen) return
+    const action = plazaAction
     function onKey(event: KeyboardEvent) {
       if (event.code !== 'KeyE' || event.repeat || event.defaultPrevented || event.isComposing ||
           event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return
       if (event.target instanceof HTMLElement &&
           (event.target.isContentEditable || event.target.closest('input, textarea, select, [role="textbox"]'))) return
       event.preventDefault()
-      onInteract(stall)
+      onInteract(action)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [nearStall, nearbySeat, watching, chat, more, activityOpen, onInteract])
+  }, [plazaAction, nearbySeat, watching, chat, more, guideOpen, voiceSettingsOpen, activityOpen, onInteract])
   useEffect(() => {
     if (!joined || watching || chat || more || seat) return
     function jumpOnSpace(e: KeyboardEvent) {
@@ -333,7 +342,9 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
             locatedFriend={!watching ? locatedFriend : undefined}
             onReady={onReady} correction={lounge.correction} video={video} watching={watching}
             atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} phaseChangedAt={lounge.room?.phaseChangedAt} ritualAt={lounge.room?.ritualAt}
-            onInteract={onInteract} destination={destination} capture={capture} tableOrders={lounge.tableOrders ?? undefined} pubState={lounge.pubState} roomStartedAt={lounge.room?.startedAt}/>
+            onInteract={onInteract} nearNpc={nearNpc} onNpcFocus={setFocusedNpc} stallShortcut={npcTarget ? undefined : nearStall?.id}
+            destination={destination} capture={capture} photographerCapture={photographerCapture} photographerPosing={photographerPosing}
+            tableOrders={lounge.tableOrders ?? undefined} pubState={lounge.pubState} roomStartedAt={lounge.room?.startedAt}/>
             </YouTubeScreenContext.Provider>}
         </Suspense>
       </div>
@@ -355,14 +366,15 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
           <button className="glass-button" type="button" aria-label={expanded ? '전체 화면 닫기' : '전체 화면'} title={expanded ? '전체 화면 닫기' : '전체 화면'} onClick={fullscreen}><Icon name={expanded ? 'shrink' : 'expand'}/></button>
         </div>
       </div>
-      {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && !activityOpen && <TouchMovement input={input} sprint={sprint} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
-      {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat || pubGames || atPubDoor || nearStall || shopSpot) && <div className="seat-action">
+      {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && (!activityOpen || photographerPosing) && <TouchMovement input={input} sprint={sprint} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
+      {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat || pubGames || atPubDoor || plazaAction || shopSpot) && <div className="seat-action">
         {(nearbySeat || seat) && <button className="glass-button" type="button" aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'}
           aria-description={seat?.label ?? nearbySeat?.label} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>
           <kbd aria-hidden="true">E</kbd><span>{seat ? '일어서기' : '앉기'}{nearbySeat && <small>{nearbySeat.label.replace(' 응원석', '')}</small>}</span>
         </button>}
-        {nearStall && !activityOpen && <button type="button" className="glass-button stall-button" data-stall={nearStall.id} aria-keyshortcuts="E" onClick={() => onInteract(nearStall.id)}>
-          <kbd aria-hidden="true">E</kbd><span>{nearStall.id === 'truck' ? '치킨 주문하기' : '굿즈 구경하기'}<small>{nearStall.label}</small></span>
+        {plazaAction && !activityOpen && <button type="button" className={npcTarget ? 'glass-button' : 'glass-button stall-button'}
+          data-npc={npcTarget?.role} data-stall={npcTarget ? undefined : nearStall?.id} aria-keyshortcuts="E" onClick={() => onInteract(plazaAction)}>
+          <kbd aria-hidden="true">E</kbd><span>{plazaActionLabels[plazaAction]}<small>{npcTarget?.label ?? nearStall?.label}</small></span>
         </button>}
         {shopSpot && !shop && <button type="button" className="glass-button stall-button" data-stall={shopSpot} aria-keyshortcuts={nearbySeat ? undefined : 'E'} onClick={() => openShop(shopSpot)}>
           {/* With a chair in reach, E sits down; the order window is then opened with this button. */}
