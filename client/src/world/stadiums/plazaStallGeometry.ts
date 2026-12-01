@@ -156,7 +156,8 @@ const PUB_SHOP = { mahogany: '#4a2c1a', dark: '#2e1b10', panel: '#5a3722', brass
  * dresser as in a Victorian pub: a panelled cupboard with brass knobs, a worktop with a green
  * baize runner, an upper hutch under a stepped cornice, and a gilt-lettered sign board with a
  * brass picture lamp. It carries bar scarves on brass hooks, shirts on a brass rail, flat
- * caps on stands and rosettes, in the club's colours.
+ * caps on stands, rosettes and an antique brass till, in the club's colours, under a line of
+ * bunting on the wall.
  */
 export function buildMerchShelf(colours: StallColours) {
   const solid = geometryBatch(), glow = geometryBatch(), P = PUB_SHOP, { main, trim } = colours;
@@ -194,6 +195,8 @@ export function buildMerchShelf(colours: StallColours) {
     solid.box(x, 1.68, back + 0.2, 0.4, 0.46, 0.03, colour);
     for (const s of [-1, 1]) solid.add(new BoxGeometry(0.19, 0.15, 0.03), colour, x + s * 0.26, 1.84, back + 0.2, 0, 0, s * -0.5);
     solid.box(x, 1.67, back + 0.22, 0.09, 0.19, 0.01, mark);
+    solid.box(x, 1.895, back + 0.22, 0.16, 0.04, 0.012, mark);
+    for (const s of [-1, 1]) solid.add(new BoxGeometry(0.035, 0.15, 0.032), mark, x + s * 0.335, 1.8, back + 0.2, 0, 0, s * -0.5);
   }
   // Lower bay: bar scarves (bands across) hanging from brass hooks under the shelf.
   for (let index = 0; index < 7; index++) {
@@ -206,12 +209,32 @@ export function buildMerchShelf(colours: StallColours) {
   // On the baize: folded scarves, flat caps on stands (one tweed, as on a market barrow), a tin of badges.
   for (let stack = 0; stack < 2; stack++) for (let layer = 0; layer < 4 - stack; layer++)
     solid.box(-0.8 + stack * 0.34, 0.945 + layer * 0.055, 0.06, 0.28, 0.05, 0.36, (stack + layer) % 2 ? trim : main);
-  for (const [x, colour] of [[0.05, main], [0.42, P.tweed], [0.79, trim]] as const) {
+  for (const [x, colour] of [[0.02, main], [0.36, P.tweed]] as const) {
     solid.cylinder(x, 0.97, 0.06, 0.03, 0.1, P.dark);
     solid.add(new SphereGeometry(0.13, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), colour, x, 1.02, 0.05);
     solid.box(x, 1.03, 0.2, 0.2, 0.02, 0.1, colour);
   }
   solid.cylinder(-0.22, 0.94, 0.14, 0.07, 0.05, P.brass);
+  // An antique brass till: drawer, sloped keyboard with cream keys, a raised price window and a crank.
+  solid.box(0.8, 0.96, 0.03, 0.36, 0.1, 0.34, P.dark);
+  solid.box(0.8, 1.07, -0.02, 0.32, 0.14, 0.24, P.brass);
+  solid.add(new BoxGeometry(0.32, 0.02, 0.16), P.brass, 0.8, 1.06, 0.14, 0.5);
+  for (let row = 0; row < 2; row++) for (let key = 0; key < 4; key++)
+    solid.cylinder(0.695 + key * 0.07, 1.075 - row * 0.03, 0.115 + row * 0.055, 0.02, 0.02, P.cream);
+  solid.box(0.8, 1.21, -0.06, 0.26, 0.14, 0.1, P.brass);
+  solid.box(0.8, 1.21, -0.005, 0.2, 0.08, 0.01, P.cream);
+  solid.cylinder(0.985, 1.07, 0, 0.012, 0.06, P.brass, 0, Math.PI / 2);
+  solid.box(1.015, 1.11, 0, 0.012, 0.1, 0.012, P.brass);
+  solid.add(new SphereGeometry(0.02, 6, 5), P.dark, 1.015, 1.17, 0);
+  solid.add(new SphereGeometry(0.025, 8, 6), P.brass, 0.8, 0.96, 0.21);
+  // Bunting on the wall above, pennants in the club's colours and cream.
+  const pennants = [main, P.cream, trim === P.cream ? P.brass : trim, P.cream];
+  solid.box(0, 2.86, back - 0.06, 3.3, 0.012, 0.012, P.dark);
+  for (let index = 0; index < 15; index++) {
+    const t = (index + 0.5) / 15, x = -1.6 + t * 3.2, y = 2.86 - Math.sin(t * Math.PI) * 0.16, z = back - 0.05;
+    const a = [x - 0.1, y, z], b = [x + 0.1, y, z], c = [x, y - 0.24, z], colour = pennants[index % pennants.length];
+    solid.add(triangle(a, b, c), colour, 0, 0, 0); solid.add(triangle(a, c, b), colour, 0, 0, 0);
+  }
   // Rosettes pinned to the uprights.
   for (const [x, colour] of [[-1.07, main], [1.07, trim]] as const) {
     solid.cylinder(x, 1.72, back + 0.3, 0.085, 0.02, colour, Math.PI / 2);
