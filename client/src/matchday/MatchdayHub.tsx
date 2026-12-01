@@ -5,6 +5,7 @@ import { isMatchdayStadium, PHASE_LABELS, EQUIPMENT_LABELS, SNACK_LABELS, equipm
 import { getStadiumAtmosphere, PLAZA_STAFF_REACH, type StaffRole, type AtmosphereQuality } from '../../../shared/stadiumAtmosphere'
 import { MEMORY_SPOT, PHOTO_GROUP_RADIUS } from '../../../shared/matchdayPlaces'
 import { getPlazaStall, isPlazaStallId, plazaStallNear, stallCounter, type PlazaStallId } from '../../../shared/plazaStalls'
+import { isPlazaPlace } from '../../../shared/plazaTeleport'
 import { CLUB_HISTORY_CLOSING, CLUB_HISTORY_OPENERS, clubHistory, clubHistoryPoint, type ClubHistoryLook } from '../../../shared/clubHistory'
 import MemoryPanel from './MemoryPanel'
 import PhotographerPanel from './PhotographerPanel'
@@ -30,6 +31,9 @@ const RITUAL_INVITES: Record<string, string> = {
   tottenham: '남색 스카프를 두르고 사우스 스탠드를 바라보며 함께 입장해요.',
 }
 const ICONS = { shop: '▤', food: '☕', workshop: '✦', memory: '▣', truck: '⛟', stall: '⛱' }
+// The fan's choice between going straight to a hub place and being shown the way, kept in this browser.
+const WALK_KEY = 'sportverse.hubWalk'
+function savedWalk() { try { return localStorage.getItem(WALK_KEY) === '1' } catch { return false } }
 export function activityDestination(stadiumId: string, role: Activity): Destination | undefined {
   if (role === 'memory') return { ...MEMORY_SPOT, activity: role }
   if (isPlazaStallId(role)) return { ...stallCounter(getPlazaStall(role)), label: LABELS[role], activity: role }
@@ -56,6 +60,9 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
   // 'finale' is the scarf story told as the end of the club history.
   const [clubView, setClubView] = useState<'menu' | 'story' | 'scarf' | 'finale'>('menu')
   const [storyStep, setStoryStep] = useState(0)
+  const [walk, setWalk] = useState(savedWalk)
+  // A place asked for by card: it opens once the server has put the fan there.
+  const [arriving, setArriving] = useState<Activity | null>(null)
   const self = lounge.players.find(player => player.id === lounge.selfId)
   const room = lounge.room
   const enabled = isMatchdayStadium(lounge.stadium.id)
@@ -78,11 +85,28 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
     setClubView('menu')
   }, [activity, room?.id])
   useEffect(() => setStoryStep(0), [room?.id, lounge.stadium.id])
+  useEffect(() => {
+    if (arriving && inReach(arriving)) { setActivity(arriving); setArriving(null) }
+  }, [arriving, self?.x, self?.z])
+  // A refused jump (too many in a row) leaves the card as it was instead of opening later.
+  useEffect(() => {
+    if (!arriving) return
+    const timer = setTimeout(() => setArriving(null), 3000)
+    return () => clearTimeout(timer)
+  }, [arriving])
   if (!enabled || !room) return null
   function visit(role: Activity) {
     const target = activityDestination(lounge.stadium.id, role)
-    setDestination(target)
-    if (inReach(role)) setActivity(role)
+    if (inReach(role)) { setDestination(target); setActivity(role); return }
+    // Card places are reached in one step unless the fan chose to walk; the gate ritual is always walked to.
+    if (walk || !isPlazaPlace(role) || lounge.status !== 'online') { setDestination(target); return }
+    setDestination(undefined)
+    setArriving(role)
+    lounge.teleport(role)
+  }
+  function chooseWalk(value: boolean) {
+    setWalk(value)
+    try { localStorage.setItem(WALK_KEY, value ? '1' : '0') } catch { /* Private mode keeps the choice for this visit only. */ }
   }
   function askDirections(to: 'stadium' | 'plaza') {
     const tunnel = lounge.stadium.layout.tunnel
@@ -116,11 +140,18 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
   return <section className="matchday-hub" aria-label="경기일 팬 광장" data-phase={room.phase ?? 'pre'}>
     <div className="matchday-hub-head"><div><p className="matchday-eyebrow">YOUR MATCHDAY</p><h2>킥오프 전부터, 마지막 이야기까지</h2></div><span className="matchday-phase">{PHASE_LABELS[room.phase ?? 'pre']}</span></div>
     <p>게이트 뒤 연결로를 따라 팬 광장으로 오세요. 광장 입구의 푸드트럭과 굿즈 가판대에서 음식과 팀 소품을 준비하고, 함께 입장해요.</p>
+    <div className="matchday-travel"><span id="matchday-travel-label">이동</span>
+      <div role="group" aria-labelledby="matchday-travel-label">
+        <button type="button" aria-pressed={!walk} onClick={() => chooseWalk(false)}>바로 가기</button>
+        <button type="button" aria-pressed={walk} onClick={() => chooseWalk(true)}>걸어서 가기</button>
+      </div>
+      <small>{walk ? '카드를 누르면 초록 표식으로 길을 알려 드려요.' : '카드를 누르면 그 장소 앞으로 바로 이동해요.'}</small>
+    </div>
     <div className="matchday-destinations">
       {(['truck', 'stall', 'food', 'shop', 'workshop', 'memory'] as const).map(role => {
         const target = activityDestination(lounge.stadium.id, role)
         return <button className="matchday-destination" key={role} type="button" aria-pressed={destination?.label === target?.label} onClick={() => visit(role)}>
-          <span aria-hidden="true">{ICONS[role]}</span><strong>{LABELS[role]}</strong><small>{inReach(role) ? '이용하기' : '위치 안내'}</small>
+          <span aria-hidden="true">{ICONS[role]}</span><strong>{LABELS[role]}</strong><small>{inReach(role) ? '이용하기' : walk ? '위치 안내' : '바로 가기'}</small>
         </button>
       })}
     </div>
