@@ -8,7 +8,9 @@ import { type Seat } from '../../../shared/seats';
 import type { BallSnapshot, ChatMessage, MoveRequest, Player, Pose } from '../../../shared/protocol';
 import Football from './Football';
 import Goals from './stadiums/Goals';
-import { Avatar } from '../player/Avatar';
+import { Avatar, type PortraitPose } from '../player/Avatar';
+import type { PhotographerCapture } from '../matchday/photographer';
+import { photographWaterfront } from './waterfrontPortrait';
 import { AvatarBatchContext, AvatarBatches, type AvatarBatchRegistry } from '../player/avatarBatches';
 import { useChatBubbles } from '../player/useChatBubbles';
 import { useLocalMovement } from '../player/useLocalMovement';
@@ -59,6 +61,7 @@ interface WorldProps {
   phase?: AtmospherePhase;
   /** Server time the room entered `phase`; drives the kick-off ad takeover. */
   phaseChangedAt?: number;
+  photographerPosing?: boolean;
   ritualAt?: number;
   onInteract?: (role: StaffRole | PlazaStallId) => void;
   nearNpc?: StaffSpec;
@@ -66,6 +69,7 @@ interface WorldProps {
   stallShortcut?: PlazaStallId;
   destination?: Destination;
   capture?: RefObject<(() => Promise<Blob | null>) | null>;
+  photographerCapture?: RefObject<PhotographerCapture | null>;
   tableOrders?: readonly TableOrder[];
   pubState?: PubState | null;
   roomStartedAt?: number;
@@ -93,8 +97,8 @@ function SceneEnvironment() {
   return null;
 }
 
-function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend,
-  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, nearNpc, onNpcFocus, stallShortcut, destination, capture, tableOrders, pubState, roomStartedAt }:
+function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend, photographerPosing,
+  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, nearNpc, onNpcFocus, stallShortcut, destination, capture, photographerCapture, tableOrders, pubState, roomStartedAt }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const { gl, scene, camera } = useThree();
@@ -108,6 +112,13 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     return () => { capture.current = null; };
   }, [capture, gl, scene, camera]);
   const self = players.find(p => p.id === selfId);
+  const portraitPoses = useMemo(() => new Map<string, PortraitPose>(), []);
+  const district = stadium.layout.cityDistrict;
+  useEffect(() => {
+    if (!photographerCapture || !self || !district) return;
+    photographerCapture.current = group => photographWaterfront(gl, scene, camera, players, self, group, district.square.x, portraitPoses);
+    return () => { photographerCapture.current = null; };
+  }, [photographerCapture, gl, scene, camera, players, self, district, portraitPoses]);
   // Shared by the avatars (writers) and their batched meshes (drawers) in this canvas.
   const avatarBatches = useMemo<AvatarBatchRegistry>(() => ({ slots: new Map(), batches: new Map() }), []);
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
@@ -165,7 +176,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[2, 5, -9]} intensity={LIGHTING.fill} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} roomStartedAt={roomStartedAt} />
     {stadium.layout.field && <AdBoards stadium={stadium} phase={phase} phaseChangedAt={phaseChangedAt} watching={watching} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
-    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer} destination={destination}/>
+    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer} destination={destination} photographerPosing={photographerPosing}/>
     {nearNpc && self && <PlazaNpcFocus npc={nearNpc} player={self} onChange={onNpcFocus}/>}
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
     {stadium.layout.cityDistrict && <PlazaStalls stadiumId={stadium.id} players={players} selfId={selfId} shortcut={stallShortcut} onInteract={watching ? undefined : onInteract} labelLayer={labelLayer}/>}
@@ -176,7 +187,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <AvatarBatches players={players} registry={avatarBatches} stadiumId={stadium.id}/>
     <AvatarBatchContext.Provider value={avatarBatches}>
       {players.map(player => <Avatar layout={stadium.layout} kit={fanPropsFor(player.team, stadium.id)} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
-        hidden={firstPerson && !overview && player.id === selfId}
+        hidden={firstPerson && !overview && player.id === selfId} portraitPoses={district ? portraitPoses : undefined}
         bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
     </AvatarBatchContext.Provider>
   </>;

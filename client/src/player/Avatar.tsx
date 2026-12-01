@@ -1,6 +1,6 @@
 import { Html } from '@react-three/drei/web/Html.js';
 import { useFrame } from '@react-three/fiber';
-import { memo, useContext, useRef, type RefObject } from 'react';
+import { memo, useContext, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Group, MathUtils, type Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { type Seat } from '../../../shared/seats';
@@ -53,10 +53,13 @@ export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, server
   return modelBaseY(seat, floorY) + eyeOffset + (seat ? 0 : jumpHeight(jumpAt, serverNow));
 }
 
-export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false, kit }: {
+/** Pose a real avatar for one still frame, then put its mesh and instance slots back. */
+export type PortraitPose = (pose?: Pose) => () => void;
+
+export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false, kit, portraitPoses }: {
   layout: StadiumLayout;
   serverNow: () => number; player: Player; seat?: Seat; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
-  hidden?: boolean; kit?: Pick<FanKit, 'prop' | 'trim'>;
+  hidden?: boolean; kit?: Pick<FanKit, 'prop' | 'trim'>; portraitPoses?: Map<string, PortraitPose>;
 }) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
@@ -79,6 +82,30 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
   const animation = useRef({ gait: 0, walk: 0, sit: seat ? 1 : 0, lastLift: 0, labelledAt: -Infinity });
   // The server expires expressions for everyone, even if device clocks differ.
   const expression = player.emote;
+  useLayoutEffect(() => {
+    if (!portraitPoses) return;
+    portraitPoses.set(player.id, pose => {
+      const avatar = root.current, torso = body.current;
+      const position = avatar.position.clone(), yaw = torso.rotation.y, visible = avatar.visible;
+      if (pose && (!joints.current || !batches?.slots.has(player.id))) throw new Error('아바타를 준비하는 중이에요.');
+      const draw = (show: boolean) => {
+        avatar.visible = show;
+        avatar.updateMatrixWorld(true);
+        writeAvatar(batches, player.id, show ? joints.current : null, show && !seat ? groundShadow.current.matrixWorld : null);
+      };
+      if (pose) {
+        avatar.position.set(pose.x, modelBaseY(undefined, groundHeight(pose.x, pose.z, layout)), pose.z);
+        torso.rotation.y = pose.yaw;
+      }
+      draw(Boolean(pose));
+      return () => {
+        avatar.position.copy(position);
+        torso.rotation.y = yaw;
+        draw(visible);
+      };
+    });
+    return () => { portraitPoses.delete(player.id); };
+  }, [portraitPoses, player.id, batches, layout, seat]);
   useFrame(({ clock, camera, size }, dt) => {
     const target = seat ?? localPose?.current ?? player;
     const g = root.current;

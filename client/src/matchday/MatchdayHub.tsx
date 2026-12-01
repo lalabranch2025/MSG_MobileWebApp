@@ -3,9 +3,11 @@ import type { Lounge } from '../useLounge'
 import type { MatchDefinition } from '../../../shared/match'
 import { isMatchdayStadium, PHASE_LABELS, EQUIPMENT_LABELS, SNACK_LABELS, equipmentForStadium, type MatchdayPhase } from '../../../shared/matchday'
 import { getStadiumAtmosphere, PLAZA_STAFF_REACH, type StaffRole, type AtmosphereQuality } from '../../../shared/stadiumAtmosphere'
-import { MEMORY_SPOT } from '../../../shared/matchdayPlaces'
+import { MEMORY_SPOT, PHOTO_GROUP_RADIUS } from '../../../shared/matchdayPlaces'
 import { getPlazaStall, isPlazaStallId, plazaStallNear, stallCounter, type PlazaStallId } from '../../../shared/plazaStalls'
 import MemoryPanel from './MemoryPanel'
+import PhotographerPanel from './PhotographerPanel'
+import type { PhotographerCapture } from './photographer'
 import { StallOrderDialog } from './StallOrderDialog'
 import './matchday.css'
 
@@ -16,7 +18,7 @@ export interface Destination {
 }
 const LABELS: Record<Activity, string> = { guide: '광장 안내원', club: '구단 이야기 NPC',
   ritual: '함께 입장', workshop: '팬 제작소', shop: '서포터 스토어', food: '경기일 카페',
-  memory: '수변 포토존', truck: '쿠팡이츠 푸드트럭', stall: '굿즈 가판대' }
+  memory: '수변 포토존', photographer: '수변 사진사', truck: '쿠팡이츠 푸드트럭', stall: '굿즈 가판대' }
 const RITUAL_INVITES: Record<string, string> = {
   anfield: '스카프를 들고 오늘의 안필드를 함께 채워요.',
   'old-trafford': '우리의 깃발을 펼치고 올드 트래퍼드로 들어가요.',
@@ -33,12 +35,14 @@ export function activityDestination(stadiumId: string, role: Activity): Destinat
 }
 
 export function MatchdayHub({ lounge, match, activity, setActivity, destination, setDestination, quality, setQuality,
-  quiet, setQuiet, crowdVolume, setCrowdVolume, capture }: {
+  quiet, setQuiet, crowdVolume, setCrowdVolume, capture, photographerCapture, onPhotoCountdown }: {
   lounge: Lounge; match: MatchDefinition; activity: Activity | null; setActivity: (activity: Activity | null) => void;
   destination: Destination | undefined; setDestination: (point: Destination | undefined) => void;
   quality: AtmosphereQuality; setQuality: (value: AtmosphereQuality) => void;
   quiet: boolean; setQuiet: (value: boolean) => void; crowdVolume: number; setCrowdVolume: (value: number) => void;
   capture: RefObject<(() => Promise<Blob | null>) | null>;
+  photographerCapture: RefObject<PhotographerCapture | null>;
+  onPhotoCountdown: (active: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [order, setOrder] = useState(false)
@@ -53,12 +57,12 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
   const inReach = (role: Activity) => {
     if (isPlazaStallId(role)) return Boolean(self && plazaStallNear(self.x, self.z)?.id === role)
     const target = activityDestination(lounge.stadium.id, role)
-    return Boolean(target && distance(target) <= (role === 'memory' ? 8 : PLAZA_STAFF_REACH))
+    return Boolean(target && distance(target) <= (role === 'memory' ? PHOTO_GROUP_RADIUS : PLAZA_STAFF_REACH))
   }
   const near = Boolean(activity && point && inReach(activity))
   const canAct = near && lounge.status === 'online' && Boolean(self)
   useEffect(() => {
-    if (activity && activity !== 'memory' && !isPlazaStallId(activity) && room) dialog.current?.showModal()
+    if (activity && activity !== 'memory' && activity !== 'photographer' && !isPlazaStallId(activity) && room) dialog.current?.showModal()
     else dialog.current?.close()
     setOrder(false); setMerch(false)
     setHeardScarfStory(false)
@@ -85,6 +89,7 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
   const others = lounge.players.filter(player => player.id !== lounge.selfId)
   const giftTargets = others.filter(player => self && Math.hypot(player.x - self.x, player.z - self.z) <= 4)
   const host = self?.participantId === room.hostParticipantId
+  const ticket = { stadiumName: lounge.stadium.name, stadiumId: lounge.stadium.id, matchId: match.id, homeName: match.homeKo, awayName: match.awayKo }
   return <section className="matchday-hub" aria-label="경기일 팬 광장" data-phase={room.phase ?? 'pre'}>
     <div className="matchday-hub-head"><div><p className="matchday-eyebrow">YOUR MATCHDAY</p><h2>킥오프 전부터, 마지막 이야기까지</h2></div><span className="matchday-phase">{PHASE_LABELS[room.phase ?? 'pre']}</span></div>
     <p>게이트 뒤 연결로를 따라 팬 광장으로 오세요. 광장 입구의 푸드트럭과 굿즈 가판대에서 음식과 팀 소품을 준비하고, 함께 입장해요.</p>
@@ -112,9 +117,13 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
         {Object.entries(PHASE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label><p>방 생성자가 변경하며 60초 영상의 실제 경기 진행과는 별도입니다. 득점 반응은 영상 시점에 맞춰집니다.</p>
     </details>
-    {activity === 'memory' && <MemoryPanel stadiumName={lounge.stadium.name} stadiumId={lounge.stadium.id} matchId={match.id} homeName={match.homeKo} awayName={match.awayKo}
+    {activity === 'memory' && <MemoryPanel {...ticket}
         participants={lounge.players.map(player => ({ participantId: player.participantId, nickname: player.nickname }))}
         capture={canAct ? async () => capture.current?.() ?? null : undefined} onClose={() => setActivity(null)}/>}
+    {activity === 'photographer' && <PhotographerPanel key={room.id} ticket={ticket} capture={photographerCapture} canStart={canAct}
+      atPhotoSpot={lounge.status === 'online' && distance(MEMORY_SPOT) <= PHOTO_GROUP_RADIUS}
+      companionCount={others.filter(person => Math.hypot(person.x - MEMORY_SPOT.x, person.z - MEMORY_SPOT.z) <= PHOTO_GROUP_RADIUS).length}
+      onCountdown={onPhotoCountdown} onClose={() => setActivity(null)}/>}
     {activity && isPlazaStallId(activity) && <StallOrderDialog key={activity} stall={activity} lounge={lounge} near={near} onClose={() => setActivity(null)}/>}
     <dialog ref={dialog} className="matchday-dialog" aria-label={activity ? LABELS[activity] : '팬 광장'} onCancel={event => { event.preventDefault(); setActivity(null) }}>
         <header><h2>{activity && LABELS[activity]}</h2><button type="button" aria-label="팬 광장 닫기" onClick={() => setActivity(null)}>×</button></header>

@@ -48,6 +48,9 @@
 .matchday-mock strong { display: block; margin-bottom: 5px; }
 .matchday-place-label[data-near=true] { background: #fff; color: #0a6ea3; box-shadow: 0 0 0 2px #0aa5ef; }
 .matchday-place-label { pointer-events: none; white-space: nowrap; border-radius: 8px; background: #f9f8e9ee; color: #2d5745; padding: 5px 10px; font-size: 12px; font-weight: 700; }
+.photo-countdown { position: absolute; z-index: 15; inset: 15% 0 auto; display: grid; justify-items: center; gap: 10px; pointer-events: none; }
+.photo-countdown strong { display: grid; place-items: center; min-width: 58px; min-height: 58px; padding: 0 12px; border-radius: 50%; background: #111c2de6; color: white; font-size: 34px; font-variant-numeric: tabular-nums; }
+.photo-countdown button { pointer-events: auto; }
 @media (max-width: 650px) {
   .matchday-hub { padding: 15px; }
   .matchday-destinations { grid-template-columns: repeat(3, minmax(0, 1fr)); }

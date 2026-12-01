@@ -11,6 +11,8 @@ export interface MemoryPanelProps {
   awayName: string
   participants: MemoryParticipant[]
   capture?: () => Promise<Blob | null>
+  preparedPhoto?: Blob
+  onRetake?: () => void
   onClose: () => void
 }
 
@@ -37,12 +39,15 @@ export default function MemoryPanel(props: MemoryPanelProps) {
   const noteId = useId()
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [savedPhotoId, setSavedPhotoId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [records, setRecords] = useState<MatchdayMemory[]>([])
   const [selected, setSelected] = useState<MatchdayMemory | null>(null)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const imageUrl = useBlobUrl(selected?.image)
+  const photoUrl = useBlobUrl(props.preparedPhoto)
+  const photoSaved = savedPhotoId !== null
 
   useEffect(() => {
     alive.current = true
@@ -63,7 +68,7 @@ export default function MemoryPanel(props: MemoryPanelProps) {
   }, [])
 
   async function makeMemory() {
-    if (busy) return
+    if (busy || photoSaved) return
     setBusy(true)
     setError('')
     setStatus('')
@@ -74,13 +79,17 @@ export default function MemoryPanel(props: MemoryPanelProps) {
       participants: props.participants.map(person => ({ ...person })), note,
     }
     try {
-      let photo: Blob | null = null
-      try { photo = await props.capture?.() ?? null } catch { /* Offer a clearly labelled card without a photo. */ }
+      let photo: Blob | null = props.preparedPhoto ?? null
+      if (!photo) {
+        try { photo = await props.capture?.() ?? null } catch { /* Offer a clearly labelled card without a photo. */ }
+      }
       const memory = await createMemory(details, photo)
+      if (props.preparedPhoto && !memory.hasPhoto) throw new Error('촬영한 사진을 관람권에 넣지 못했어요. 다시 찍어 주세요.')
       if (alive.current) setSelected(memory)
       try {
         await saveMemory(memory)
         if (alive.current) {
+          if (props.preparedPhoto) setSavedPhotoId(memory.id)
           setRecords(previous => [memory, ...previous.filter(record => record.id !== memory.id)])
           setStatus(memory.hasPhoto ? '사진과 기념 관람권을 이 브라우저에 보관했어요.' : '사진 없이 만든 기념 관람권을 이 브라우저에 보관했어요.')
         }
@@ -99,6 +108,7 @@ export default function MemoryPanel(props: MemoryPanelProps) {
       if (!alive.current) return
       setRecords(previous => previous.filter(record => record.id !== memory.id))
       setSelected(previous => previous?.id === memory.id ? null : previous)
+      setSavedPhotoId(previous => previous === memory.id ? null : previous)
       setStatus('이 브라우저의 보관함에서 삭제했어요. 이미 내려받은 이미지는 유지됩니다.')
     } catch { if (alive.current) setError('관람권을 삭제하지 못했어요. 다시 시도해 주세요.') }
   }
@@ -111,18 +121,20 @@ export default function MemoryPanel(props: MemoryPanelProps) {
         <div><span className="memory-eyebrow">OUR MATCHDAY</span><h2 id={titleId}>오늘의 경기일을 남겨요</h2></div>
         <button type="button" className="memory-close" onClick={props.onClose} aria-label="기념 관람권 닫기">닫기</button>
       </header>
-      <p className="memory-intro">{props.stadiumName}에서 함께한 순간을 사진과 기념 관람권으로 간직하세요.</p>
-      <div className="memory-layout">
+      <p className="memory-intro">{props.preparedPhoto ? '수변 사진사가 찍은 사진이에요. 마음에 들면 기념 관람권으로 간직하세요.' :
+        `${props.stadiumName}에서 함께한 순간을 사진과 기념 관람권으로 간직하세요.`}</p>
+      <div className="memory-layout" data-photo-review={Boolean(props.preparedPhoto && !selected)}>
         <section className="memory-create" aria-label="기념 관람권 만들기">
           <div className="memory-fixture"><strong>{props.homeName} <span>vs</span> {props.awayName}</strong><small>가상 경기일 · 시연 기념 관람권</small></div>
-          <p className="memory-people">함께한 팬 {props.participants.length}명 · {props.participants.map(person => person.nickname).join(', ') || '아직 참가자가 없어요'}</p>
+          <p className="memory-people">{props.preparedPhoto ? '사진에 담긴 팬' : '함께한 팬'} {props.participants.length}명 · {props.participants.map(person => person.nickname).join(', ') || '아직 참가자가 없어요'}</p>
           <label htmlFor={noteId}>오늘의 한마디 <span>{Array.from(note).length}/{MEMORY_NOTE_MAX}</span></label>
           <textarea id={noteId} value={note} onChange={event => setNote(Array.from(event.target.value).slice(0, MEMORY_NOTE_MAX).join(''))}
-            placeholder="오늘 함께한 순간을 한 줄로 남겨 보세요." rows={3} disabled={busy}/>
-          <p className="memory-help">현재 3D 시점을 촬영합니다. 수변 포토존에서 동행과 화면을 맞춘 뒤 만들어 보세요.</p>
-          <button type="button" className="primary-button" onClick={() => void makeMemory()} disabled={busy}>
-            {busy ? '기념 관람권 만드는 중…' : props.capture ? '사진 찍고 관람권 만들기' : '사진 없이 관람권 만들기'}
+            placeholder="오늘 함께한 순간을 한 줄로 남겨 보세요." rows={3} disabled={busy || photoSaved}/>
+          {!props.preparedPhoto && <p className="memory-help">현재 3D 시점을 촬영합니다. 수변 포토존에서 동행과 화면을 맞춘 뒤 만들어 보세요.</p>}
+          <button type="button" className="primary-button" onClick={() => void makeMemory()} disabled={busy || photoSaved}>
+            {busy ? '기념 관람권 만드는 중…' : photoSaved ? '관람권 보관 완료' : props.preparedPhoto ? '이 사진으로 관람권 만들기' : props.capture ? '사진 찍고 관람권 만들기' : '사진 없이 관람권 만들기'}
           </button>
+          {props.onRetake && <button type="button" className="secondary-button" onClick={props.onRetake} disabled={busy}>다시 찍기</button>}
           <p className="memory-storage-note">기록은 현재 브라우저에만 보관됩니다. 브라우저 데이터를 지우면 사라지므로 소중한 관람권은 내려받아 주세요.</p>
           <div className="memory-feedback" aria-live="polite" role="status">{status}</div>
           {error && <p className="memory-error" role="alert">{error}</p>}
@@ -132,7 +144,8 @@ export default function MemoryPanel(props: MemoryPanelProps) {
             <img src={imageUrl} alt={`${selected.stadiumName} ${selected.homeName} 대 ${selected.awayName} 기념 관람권${selected.hasPhoto ? ', 경기일 사진 포함' : ', 사진 없음'}`}/>
             {!selected.hasPhoto && <p className="memory-help">사진 없이 만든 기념 관람권입니다.</p>}
             <button type="button" className="secondary-button" onClick={() => downloadMemory(selected)}>PNG로 내려받기</button>
-          </> : <div className="memory-placeholder"><span>OUR MATCHDAY</span><strong>함께한 순간이<br/>우리의 기록이 됩니다.</strong><p>관람권을 만들면 이곳에서 확인할 수 있어요.</p></div>}
+          </> : props.preparedPhoto ? <img src={photoUrl} alt="수변 사진사가 찍은 사진"/> :
+            <div className="memory-placeholder"><span>OUR MATCHDAY</span><strong>함께한 순간이<br/>우리의 기록이 됩니다.</strong><p>관람권을 만들면 이곳에서 확인할 수 있어요.</p></div>}
         </section>
       </div>
       <section className="memory-library" aria-label="이 브라우저의 경기일 보관함">
