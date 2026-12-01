@@ -13,6 +13,7 @@ import { usePointerLook } from './usePointerLook';
 import { followFloor } from './followFloor';
 import { getCornerCameraObstructions } from './stadiums/cornerStands';
 import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
+import { tunnelGateSign } from './stadiums/tunnelSign';
 import { PLAZA_STALLS, truckAwningBounds } from '../../../shared/plazaStalls';
 import { tableDepth, tableHeight, tableWidth } from '../../../shared/venues';
 
@@ -116,6 +117,11 @@ function cameraObstacles(layout: StadiumLayout) {
       new Vector3(TUNNEL.x - TUNNEL.width / 2 - 0.15, TUNNEL.ceiling - 0.16, TUNNEL.frontZ - 0.15),
       new Vector3(TUNNEL.x + TUNNEL.width / 2 + 0.15, TUNNEL.ceiling + 0.65, TUNNEL.backZ + 0.15),
     ),
+    // Club grounds hang the tunnel sign's header board under the ceiling at the pitch end.
+    ...(layout.field ? [tunnelGateSign(layout).board].map(board => new Box3(
+      new Vector3(board.x - board.width / 2 - 0.15, board.bottom - 0.16, board.z - board.depth / 2 - 0.15),
+      new Vector3(board.x + board.width / 2 + 0.15, TUNNEL.ceiling, board.z + board.depth / 2 + 0.15),
+    )) : []),
     ...BENCHES.map(([x, z]) => obstacle(x, z, 1.85, 0.65, 0.97)),
     obstacle(KIOSK.x, KIOSK.z, KIOSK.width, KIOSK.depth + 0.75, 2.9),
     ...[...layout.cityDistrict?.buildings ?? [], ...layout.cityDistrict?.barriers ?? [], ...layout.entranceBuildings ?? [],
