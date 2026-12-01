@@ -13,7 +13,7 @@ import { usePointerLook } from './usePointerLook';
 import { followFloor } from './followFloor';
 import { getCornerCameraObstructions } from './stadiums/cornerStands';
 import { getDecorativeCameraObstructions } from './stadiums/decorativeStands';
-import { FAN_TABLE } from '../../../shared/matchdayPlaces';
+import { PLAZA_STALLS, truckAwningBounds } from '../../../shared/plazaStalls';
 import { tableDepth, tableHeight, tableWidth } from '../../../shared/venues';
 
 const armLength = Math.hypot(4.1, 0.73);
@@ -22,6 +22,10 @@ const sensitivity = 0.006; // radians per CSS pixel, independent of render resol
 const minZoom = 0.55, maxZoom = 2.2;
 
 // Test a handful of camera-height obstructions, independent of the art mesh's triangle count.
+function awningBox() {
+  const box = truckAwningBounds();
+  return new Box3(new Vector3(box.minX - 0.15, box.minY, box.minZ - 0.15), new Vector3(box.maxX + 0.15, box.maxY + 0.15, box.maxZ + 0.15));
+}
 function obstacle(x: number, z: number, width: number, depth: number, height: number, pad = 0.15) {
   return new Box3(
     new Vector3(x - width / 2 - pad, 0, z - depth / 2 - pad),
@@ -202,7 +206,10 @@ export function CameraRig({ pose, joined, overview, firstPerson, watching, orbit
     ...obstructions,
     ...decorativeObstructions,
     ...cornerObstructions,
-    ...(layout.cityDistrict ? [obstacle(FAN_TABLE.x, FAN_TABLE.z, FAN_TABLE.width, FAN_TABLE.depth, FAN_TABLE.height)] : []),
+    ...(layout.cityDistrict ? [
+      // Canopy edges and bunting reach a little past each footprint; the truck's awning is overhead only.
+      ...PLAZA_STALLS.map(stall => obstacle(stall.x, stall.z, stall.width, stall.depth, stall.height + 0.3, 0.35)),
+      awningBox()] : []),
     ...stands.flatMap(stand => seat && stand.inside(seat) ? stand.rows : [stand.block]),
   ], [seat, stands, obstructions, decorativeObstructions, cornerObstructions, layout.cityDistrict]);
   const rig = useRef({

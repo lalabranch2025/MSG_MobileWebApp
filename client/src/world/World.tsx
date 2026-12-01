@@ -21,6 +21,8 @@ import type { MatchDefinition } from '../../../shared/match';
 import type { AtmospherePhase, AtmosphereQuality, StaffRole } from '../../../shared/stadiumAtmosphere';
 import StadiumAtmosphere from './atmosphere/StadiumAtmosphere';
 import { MatchdayPlaces } from './MatchdayPlaces';
+import PlazaStalls from './stadiums/PlazaStalls';
+import type { PlazaStallId } from '../../../shared/plazaStalls';
 import type { Destination } from '../matchday/MatchdayHub';
 import { fanPropsFor } from '../../../shared/matchday';
 import AdBoards from './stadiums/AdBoards';
@@ -57,7 +59,7 @@ interface WorldProps {
   /** Server time the room entered `phase`; drives the kick-off ad takeover. */
   phaseChangedAt?: number;
   ritualAt?: number;
-  onInteract?: (role: StaffRole) => void;
+  onInteract?: (role: StaffRole | PlazaStallId) => void;
   destination?: Destination;
   capture?: RefObject<(() => Promise<Blob | null>) | null>;
   tableOrders?: readonly TableOrder[];
@@ -161,6 +163,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     {stadium.layout.field && <AdBoards stadium={stadium} phase={phase} phaseChangedAt={phaseChangedAt} watching={watching} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
     <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer}/>
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
+    {stadium.layout.cityDistrict && <PlazaStalls stadiumId={stadium.id} players={players} selfId={selfId} onInteract={watching ? undefined : onInteract} labelLayer={labelLayer}/>}
     {stadium.layout.cityDistrict && <Suspense fallback={null}><PubFront pub={stadium.layout.cityDistrict.pubDoor}/></Suspense>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}

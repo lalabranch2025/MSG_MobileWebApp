@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANALYTICS_EVENTS, ZONE_SETTLE_MS, ZoneTracker, zoneAt } from './analytics.js';
-import { FAN_MEETING, MEMORY_SPOT } from './matchdayPlaces.js';
+import { MEMORY_SPOT } from './matchdayPlaces.js';
 import { CHEER_ZONE } from './northEnd.js';
 import { getStadium, STADIUMS } from './stadiums.js';
 import { terracePoint } from './terraces.js';
@@ -22,7 +22,6 @@ describe('analytics zones', () => {
     expect(zoneAt(layout, square.x - 25, square.z)).toBe('district-left');
     expect(zoneAt(layout, square.x + 25, square.z)).toBe('district-right');
     expect(zoneAt(layout, square.x - 10, square.z + square.depth / 2 - 2)).toBe('district-waterfront');
-    expect(zoneAt(layout, FAN_MEETING.x, FAN_MEETING.z)).toBe('fan-table');
     expect(zoneAt(layout, MEMORY_SPOT.x, MEMORY_SPOT.z)).toBe('memory-spot');
   });
 

@@ -104,8 +104,8 @@ describe('chicken shop layout', () => {
       const start = layout.spawnPosition(slot);
       walkRoute(start, [
         { x: doorAisleX, z: start.z }, { x: doorAisleX, z: 1.2 },
-        { x: -10.5, z: 1.2 }, { x: -10.5, z: 5.4 }, { x: 5.4, z: 5.4 }, { x: 5.4, z: 1.2 },
-        { x: 11, z: 1.2 }, { x: 11, z: 4.4 }, { x: 11, z: 1.2 },
+        { x: -10.5, z: 1.2 }, { x: -10.5, z: 5.4 }, { x: 3.4, z: 5.4 }, { x: 3.4, z: 1.2 },
+        { x: 9.6, z: 1.2 }, { x: 9.6, z: 4.4 }, { x: 9.6, z: 1.2 },
         { x: doorAisleX, z: 1.2 }, { x: doorAisleX, z: start.z }, start,
       ]);
     }
@@ -115,7 +115,7 @@ describe('chicken shop layout', () => {
     const edges = [
       { from: { x: 0, z: 2 }, dx: 0, dz: 9, check: (p: Point) => p.z <= alley.maxZ - PLAYER_RADIUS + 1e-9 },
       { from: { x: -10.5, z: 1.2 }, dx: -9, dz: 0, check: (p: Point) => p.x >= alley.minX + PLAYER_RADIUS - 1e-9 },
-      { from: { x: 11, z: 1.2 }, dx: 9, dz: 0, check: (p: Point) => p.x <= alley.maxX - PLAYER_RADIUS + 1e-9 },
+      { from: { x: 9.6, z: 0.6 }, dx: 9, dz: 0, check: (p: Point) => p.x <= alley.maxX - PLAYER_RADIUS + 1e-9 },
       { from: { x: -10.5, z: 1.2 }, dx: 0, dz: -5, check: (p: Point) => p.z >= alley.minZ + PLAYER_RADIUS - 1e-9 },
     ];
     for (const { from, dx, dz, check } of edges) {
@@ -123,7 +123,7 @@ describe('chicken shop layout', () => {
       expect(check(stopped)).toBe(true);
     }
     // Approach the first scooter and the pole from the open alley on their west side.
-    for (const [id, fromX] of [['bike-1', 5.4], ['pole', 9.6]] as const) {
+    for (const [id, fromX] of [['bike-1', 3.6], ['pole', 9.6]] as const) {
       const item = CHICKEN_SHOP.furniture.find(part => part.id === id)!;
       const stopped = moveWithinWorld(fromX, item.z, 9, 0, layout);
       expect(stopped.x, id).toBeLessThanOrEqual(item.x - item.width / 2 - PLAYER_RADIUS + 1e-9);
@@ -219,7 +219,8 @@ describe('chicken shop layout', () => {
     expect(layout.locationAt?.(westX, crossZ)).toBe('치킨집 홀');
     expect(layout.locationAt?.(doorAisleX, 1.4)).toBe('새벽치킨 앞 골목');
     expect(layout.locationAt?.(-10, 1.2)).toBe('편의점 앞');
-    expect(layout.locationAt?.(9, 2)).toBe('새벽치킨 앞 골목');
+    expect(layout.locationAt?.(8, 2)).toBe('새벽치킨 앞 골목');
+    expect(layout.locationAt?.(9.5, 2.7)).toBe('굿즈 노점 앞');
   });
 
   it('places the wall screen inside the room, under the ceiling and facing the tables', () => {

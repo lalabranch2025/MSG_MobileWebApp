@@ -13,7 +13,9 @@ import { PUB_CUSTOMERS } from './customers';
 import { buildPubDecor, PUB_COLORS } from './PubGeometry';
 import { buildPubStreet } from './PubStreetGeometry';
 import { canvasTexture, FONT, hangingSign, signBoard } from './pubArt';
-import { PUB } from '../../../../shared/pub';
+import { MERCH_SHELF, PUB } from '../../../../shared/pub';
+import { fanPropsFor } from '../../../../shared/matchday';
+import { buildMerchShelf, clubShopPriceArt, clubShopSignArt } from '../stadiums/plazaStallGeometry';
 import type { Seat } from '../../../../shared/seats';
 import { tableDepth, tableHeight, tableWidth, type VenueTable } from '../../../../shared/venues';
 
@@ -106,6 +108,13 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
   const part = (id: string) => spec.furniture.find(item => item.id === id);
   const bar = spec.tables.find(table => table.id === 'bar');
   const lane = part('darts-lane'), fire = part('fireplace'), aBoard = part('a-board'), west = part('shop-w');
+  // The merchandise shelf, in the colours of the home side of the match on the screens.
+  const shelf = part(MERCH_SHELF);
+  const merch = useMemo(() => {
+    const kit = fanPropsFor(match.homeClubId, stadium.id), colours = { main: kit.prop, trim: kit.trim };
+    return { ...buildMerchShelf(colours), sign: clubShopSignArt(), prices: clubShopPriceArt() };
+  }, [match.homeClubId, stadium.id]);
+  useEffect(() => () => Object.values(merch).forEach(item => item.dispose()), [merch]);
   const doorLeft = spec.door.x - spec.door.width / 2;
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, venue: true }}>
     {/* Warm lamps over the bar and each side, the fire's glow, and a street lamp outside the door. */}
@@ -121,6 +130,15 @@ export default function Pub({ stadium, match, video, inRoom, onSit, previewSeat,
       </mesh>
       <mesh name="pub-decor" geometry={decor.solid}><meshStandardMaterial vertexColors roughness={0.8}/></mesh>
       <mesh name="pub-glow" geometry={decor.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+      {shelf && <HideInCutaway>
+        <group name="pub-merch-shelf" position={[shelf.x, 0, shelf.z]} rotation-y={Math.PI}>
+          <mesh geometry={merch.solid}><meshStandardMaterial vertexColors roughness={0.7}/></mesh>
+          <mesh geometry={merch.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+          <mesh position={[0, 2.31, -0.122]}><planeGeometry args={[1.84, 0.33]}/><meshBasicMaterial map={merch.sign} toneMapped={false}/></mesh>
+          <mesh position={[-0.4, 1.09, 0.2]} rotation-x={-0.18}><planeGeometry args={[0.26, 0.3]}/><meshBasicMaterial map={merch.prices} toneMapped={false}/></mesh>
+          <pointLight position={[0, 2.3, 0.5]} color="#ffe0a8" intensity={2.5} distance={4}/>
+        </group>
+      </HideInCutaway>}
       <mesh name="pub-street" geometry={street.solid}><meshStandardMaterial vertexColors roughness={0.9}/></mesh>
       <mesh name="pub-street-glow" geometry={street.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
       {aBoard && <mesh name="pub-a-board" position={[aBoard.x, aBoard.height / 2, aBoard.z + 0.15]} rotation-x={-0.18}>

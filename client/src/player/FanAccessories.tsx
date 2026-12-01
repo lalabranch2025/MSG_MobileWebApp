@@ -20,6 +20,7 @@ export function FanAccessories({ player, kit = RED_KIT }: {
   const materials = { red: material(kit.prop), cream: material(kit.trim), dark: material('#302e31'),
     pole: material('#b9b5a8'), gold: material('#e6bb54'),
     // Pub items keep their own colours whatever the kit: paper, a glass and three soft drinks.
+    kraft: material('#c99a5b'), eats: material('#0aa5ef'),
     paper: material('#fff4cf'), glass: material('#d8edf3'), cola: material('#4a2413'), lemonade: material('#f3eecb'), tea: material('#8a4b22') }
   const scarf = useRef<Group>(null)
   const flag = useRef<Group>(null)
@@ -61,7 +62,14 @@ export function FanAccessories({ player, kit = RED_KIT }: {
           position-y={player.carry === 'tea' ? 0.045 : -0.01} scale={player.carry === 'tea' ? [0.1, 0.03, 0.1] : [0.1, 0.2, 0.1]}/>
       </>}
     </group>}
-    {player.snack && <group position={[-0.37, 0.71, 0.21]}>
+    {/* A kraft box from the square's food truck, with the Eats-blue band and a drumstick on top. */}
+    {player.snack === 'chicken' && <group name="truck-chicken" position={[-0.37, 0.71, 0.21]}>
+      <mesh geometry={box} material={materials.kraft} scale={[0.3, 0.17, 0.24]}/>
+      <mesh geometry={box} material={materials.eats} position-y={-0.02} scale={[0.305, 0.05, 0.245]}/>
+      <mesh geometry={ball} material={materials.gold} position={[-0.03, 0.12, 0]} scale={[0.09, 0.06, 0.07]}/>
+      <mesh geometry={box} material={materials.paper} position={[0.08, 0.12, 0]} scale={[0.09, 0.025, 0.025]}/>
+    </group>}
+    {player.snack && player.snack !== 'chicken' && <group position={[-0.37, 0.71, 0.21]}>
       <mesh geometry={box} material={materials.red} scale={player.snack === 'drink' ? [0.15, 0.26, 0.15] : [0.24, 0.24, 0.19]}/>
       <mesh geometry={box} material={materials.cream} position-z={0.1} scale={[0.055, 0.22, 0.02]}/>
       {player.snack === 'drink' ? <mesh geometry={box} material={materials.cream} position-y={0.2} scale={[0.02, 0.2, 0.02]}/>
