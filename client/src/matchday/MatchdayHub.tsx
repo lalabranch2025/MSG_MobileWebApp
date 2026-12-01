@@ -5,6 +5,7 @@ import { isMatchdayStadium, PHASE_LABELS, EQUIPMENT_LABELS, SNACK_LABELS, equipm
 import { getStadiumAtmosphere, PLAZA_STAFF_REACH, type StaffRole, type AtmosphereQuality } from '../../../shared/stadiumAtmosphere'
 import { MEMORY_SPOT, PHOTO_GROUP_RADIUS } from '../../../shared/matchdayPlaces'
 import { getPlazaStall, isPlazaStallId, plazaStallNear, stallCounter, type PlazaStallId } from '../../../shared/plazaStalls'
+import { CLUB_HISTORY_CLOSING, CLUB_HISTORY_OPENERS, clubHistory, clubHistoryPoint, type ClubHistoryLook } from '../../../shared/clubHistory'
 import MemoryPanel from './MemoryPanel'
 import PhotographerPanel from './PhotographerPanel'
 import type { PhotographerCapture } from './photographer'
@@ -14,7 +15,10 @@ import './matchday.css'
 export type Activity = StaffRole | 'workshop' | 'ritual' | 'memory' | PlazaStallId
 export interface Destination {
   x: number; z: number; label: string; activity?: Activity
+  /** Said by the pointing staff member and shown with the route. */
   directions?: string; guidePointedAt?: number
+  /** Who points at it for a few seconds after guidePointedAt; the gate guide unless set. */
+  pointedBy?: StaffRole
 }
 const LABELS: Record<Activity, string> = { guide: '광장 안내원', club: '구단 이야기 NPC',
   ritual: '함께 입장', workshop: '팬 제작소', shop: '서포터 스토어', food: '경기일 카페',
@@ -47,10 +51,16 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
   const dialog = useRef<HTMLDialogElement>(null)
   const [order, setOrder] = useState(false)
   const [merch, setMerch] = useState(false)
-  const [heardScarfStory, setHeardScarfStory] = useState(false)
+  // The storyteller's dialog opens on its menu; the chapter reached is kept while the fan
+  // walks off to look at something and comes back, and starts again in a new room.
+  // 'finale' is the scarf story told as the end of the club history.
+  const [clubView, setClubView] = useState<'menu' | 'story' | 'scarf' | 'finale'>('menu')
+  const [storyStep, setStoryStep] = useState(0)
   const self = lounge.players.find(player => player.id === lounge.selfId)
   const room = lounge.room
   const enabled = isMatchdayStadium(lounge.stadium.id)
+  const chapters = clubHistory(lounge.stadium.id)
+  const chapter = chapters[storyStep]
   const point = activity && activityDestination(lounge.stadium.id, activity)
   const distance = (p: Destination) => self ? Math.hypot(self.x - p.x, self.z - p.z) : Infinity
   // Close enough to use a place: the photo spot is wide, a stall is used from along its counter.
@@ -65,8 +75,9 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
     if (activity && activity !== 'memory' && activity !== 'photographer' && !isPlazaStallId(activity) && room) dialog.current?.showModal()
     else dialog.current?.close()
     setOrder(false); setMerch(false)
-    setHeardScarfStory(false)
+    setClubView('menu')
   }, [activity, room?.id])
+  useEffect(() => setStoryStep(0), [room?.id, lounge.stadium.id])
   if (!enabled || !room) return null
   function visit(role: Activity) {
     const target = activityDestination(lounge.stadium.id, role)
@@ -84,6 +95,18 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
       : '매대 사이로 쭉 가세요. 수변 쪽에서 파란 옷을 입은 분을 찾으세요.'
     setDestination({ ...target, directions, guidePointedAt: Date.now() })
     setActivity(null)
+  }
+  // The storyteller turns and points at what the chapter is about, then the marker stays.
+  function lookAround(look: ClubHistoryLook) {
+    if (!canAct) return
+    const point = clubHistoryPoint(lounge.stadium.layout, look.place)
+    setDestination({ ...point, label: look.label, directions: look.bubble, guidePointedAt: Date.now(), pointedBy: 'club' })
+    setActivity(null)
+  }
+  function nextChapter() {
+    if (storyStep + 1 < chapters.length) { setStoryStep(storyStep + 1); return }
+    setStoryStep(0)
+    setClubView('finale')
   }
   const destinationRole = destination?.activity
   const others = lounge.players.filter(player => player.id !== lounge.selfId)
@@ -139,14 +162,29 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
         {activity === 'ritual' && <><p>{RITUAL_INVITES[lounge.stadium.id] ?? '오늘의 응원을 함께 시작해요.'} 각자 참여 버튼을 누르면 동행에게도 응원이 보입니다.</p>
           <button className="primary-button" type="button" disabled={!canAct} onClick={lounge.ritual}>함께 입장 응원하기</button><p>게이트를 지나 입구 왼쪽 관중석에서 함께 앉을 수 있어요. 동행의 위치는 관람방 이름 목록에서 찾을 수 있습니다.</p></>}
         {activity === 'club' && <>
-          {heardScarfStory ? <>
+          {clubView === 'scarf' || clubView === 'finale' ? <>
+            {clubView === 'finale' && <p>{CLUB_HISTORY_CLOSING}</p>}
             <p id="gallery-scarf-story">이 스카프는 제가 처음 경기장에 온 날부터 갖고 다녔어요. 옆자리 팬이 한쪽 끝을 잡아줘서 같이 들었는데, 처음 본 사람하고도 한 팀이 된 기분이었거든요.</p>
             <p>오늘은 저랑 같이 들어 보실래요?</p>
             <button className="primary-button" type="button" autoFocus aria-describedby="gallery-scarf-story" disabled={!canAct}
               onClick={() => { lounge.raiseScarf(); setActivity(null) }}>함께 스카프 들기</button>
+          </> : clubView === 'story' && chapter ? <>
+            <p className="club-history-step" data-chapter={chapter.kind}>구단 이야기 {storyStep + 1}/{chapters.length} · {chapter.title}</p>
+            <p id="club-history-text" className={chapter.solemn ? 'club-history-solemn' : undefined}>{chapter.text}</p>
+            {chapter.look && <div className="matchday-item-list">
+              <button type="button" disabled={!canAct} onClick={() => lookAround(chapter.look!)}>보러 가기<small>{chapter.look.label} · 표식을 남겨 둘게요</small></button>
+            </div>}
+            <button className="primary-button" type="button" autoFocus aria-describedby="club-history-text" disabled={!canAct} onClick={nextChapter}>
+              {storyStep + 1 < chapters.length ? '다음 이야기' : '그래서 스카프를 들어요'}</button>
           </> : <>
-            <p>어서 와요. 오늘도 제 응원 스카프를 챙겨 왔어요.</p>
-            <div className="matchday-item-list"><button type="button" disabled={!canAct} onClick={() => setHeardScarfStory(true)}>왜 스카프를 들어요?</button></div>
+            <p>어서 와요. 오늘도 제 응원 스카프를 챙겨 왔어요.{chapters.length > 0 && ` ${CLUB_HISTORY_OPENERS[room.phase ?? 'pre']}`}</p>
+            <div className="matchday-item-list">
+              {chapters.length > 0 && <button type="button" disabled={!canAct} onClick={() => setClubView('story')}>
+                {storyStep > 0 ? '이야기 이어서 듣기' : '우리 구단 이야기 들려주세요'}
+                <small>{storyStep > 0 ? `${storyStep + 1}/${chapters.length} · ${chapter?.title}` : `창단부터 이 구장까지 ${chapters.length}가지 이야기`}</small>
+              </button>}
+              <button type="button" disabled={!canAct} onClick={() => setClubView('scarf')}>왜 스카프를 들어요?</button>
+            </div>
             <button className="matchday-secondary" type="button" disabled={!canAct} onClick={() => setActivity('workshop')}>팬 제작소 이용하기</button>
           </>}
         </>}

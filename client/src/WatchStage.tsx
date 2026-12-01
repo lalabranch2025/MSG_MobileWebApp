@@ -34,7 +34,7 @@ const showAdReport = adReportRequested()
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
 const reactionLabels: Record<Emote, string> = { wave: '손을 흔들었어요', cheer: '응원했어요', heart: '하트를 보냈어요' }
-const plazaActionLabels = { guide: '길 물어보기', club: '스카프 이야기 듣기', photographer: '사진 부탁하기', truck: '치킨 주문하기', stall: '굿즈 구경하기' }
+const plazaActionLabels = { guide: '길 물어보기', club: '구단 이야기 듣기', photographer: '사진 부탁하기', truck: '치킨 주문하기', stall: '굿즈 구경하기' }
 
 function clockTime(s: number) {
   const time = Math.max(0, Math.floor(s))

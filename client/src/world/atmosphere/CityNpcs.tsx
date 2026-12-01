@@ -97,7 +97,9 @@ function StaffPost({ spec, players, selfId, onInteract, labelLayer, directions, 
  * staff greet approaching fans and take part in the plaza activities.
  */
 export default function CityNpcs({ config, stadium, people, players, selfId, phase, low, quiet, onInteract, labelLayer, destination, photographerPosing, serverNow = Date.now }: Props) {
-  const guideSpeech = useRef<HTMLDivElement>(null);
+  // The gate guide gives directions; the storyteller points at what a chapter is about.
+  const pointer = destination?.pointedBy ?? 'guide';
+  const pointerSpeech = useRef<HTMLDivElement>(null);
   const photographerPost = useRef<Group>(null);
   const photographerStep = useRef(0);
   const timelines = useMemo(() => plazaTimelines(PLAZA_PEOPLE), []);
@@ -149,7 +151,7 @@ export default function CityNpcs({ config, stadium, people, players, selfId, pha
       }
     }
     state.previousPlayers = players;
-    if (guideSpeech.current) guideSpeech.current.hidden = !pointing;
+    if (pointerSpeech.current) pointerSpeech.current.hidden = !pointing;
     let walking = 0, clapping = 0;
     state.walkers.forEach((walker, index) => {
       const timeline = timelines[index];
@@ -190,7 +192,7 @@ export default function CityNpcs({ config, stadium, people, players, selfId, pha
       const near = distance < STAFF_GREETING;
       if (near && !member.near && !quiet) member.waveUntil = time + WAVE_SECONDS;
       member.near = near;
-      const pointAt = spec.role === 'guide' && pointing ? destination : undefined;
+      const pointAt = spec.role === pointer && pointing ? destination : undefined;
       const photographer = spec.role === 'photographer';
       const subject = photographer && photographerPosing ? players.find(player => player.id === selfId) : undefined;
       const facing = pointAt ?? subject ?? (spec.role === 'club' ? scarfPartner : undefined) ?? (quiet ? undefined : nearest);
@@ -230,13 +232,15 @@ export default function CityNpcs({ config, stadium, people, players, selfId, pha
     if (data.plazaClapping !== String(clapping)) data.plazaClapping = String(clapping);
     if (data.galleryScarfRaised !== String(lift > 0)) data.galleryScarfRaised = String(lift > 0);
     if (data.guidePointing !== String(pointing)) data.guidePointing = String(pointing);
+    const pointingRole = pointing ? pointer : '';
+    if ((data.pointingRole ?? '') !== pointingRole) data.pointingRole = pointingRole;
     rig.group.userData.visibleCount = low ? SAVER.length : timelines.length;
     rig.group.userData.walking = walking;
     rig.group.userData.activity = quiet ? 'quiet-groups' : phase === 'live' ? 'gathering' : phase === 'halftime' ? 'cafe-break' : phase === 'post' ? 'leaving' : 'arriving';
   });
   return <group name="city-npcs" userData={{ staffCount: config.staff.length, walkerCount: low ? SAVER.length : timelines.length, phase, virtual: true }}>
     {config.staff.map(spec => <StaffPost key={spec.id} spec={spec} players={players} selfId={selfId} onInteract={onInteract} labelLayer={labelLayer}
-      directions={spec.role === 'guide' ? destination?.directions : undefined} speech={guideSpeech}
+      directions={spec.role === pointer ? destination?.directions : undefined} speech={pointerSpeech}
       movingPost={spec.role === 'photographer' ? photographerPost : undefined}/>)}
     <primitive object={rig.group}/>
   </group>;

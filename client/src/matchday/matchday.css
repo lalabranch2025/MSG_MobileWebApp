@@ -44,6 +44,10 @@
 .matchday-item-list button[aria-pressed=true] { border-color: #4294ff; background: #203e5d; }
 .matchday-item-list button:disabled { opacity: .5; cursor: default; }
 .matchday-item-list small { display: block; color: #a9b7c9; margin-top: 5px; }
+/* The storyteller's chapters: a quiet step line, then the story in a slightly larger hand. */
+.matchday-dialog .club-history-step { margin: 0 0 6px; font-size: 11px; letter-spacing: .4px; font-weight: 700; color: #9fb4d6; }
+.matchday-dialog #club-history-text { font-size: 14px; line-height: 1.8; margin: 0 0 14px; }
+.matchday-dialog .club-history-solemn { color: #d6dbe3; border-left: 2px solid #59677a; padding-left: 12px; }
 .matchday-mock { background: #262c39; border-radius: 9px; padding: 12px; font-size: 12px; line-height: 1.65; }
 .matchday-mock strong { display: block; margin-bottom: 5px; }
 .matchday-place-label[data-near=true] { background: #fff; color: #0a6ea3; box-shadow: 0 0 0 2px #0aa5ef; }
