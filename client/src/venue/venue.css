@@ -22,6 +22,7 @@
 .table-panel-eats li[data-ordered="true"] b { color: #7fe0a8; }
 .table-panel-eats li b { color: #8fa3bd; font-weight: 600; }
 .table-panel-eats-button { width: 100%; background: #c8342b; border-color: #e0574d; }
+.pub-demo { margin-left: 4px; padding: 1px 6px; border-radius: 9px; background: #2b3d57; color: #cfe0f5; font-size: 11px; font-weight: 600; }
 .table-panel-shop { margin-top: 10px; padding-top: 10px; border-top: 1px solid #2b3d57; }
 .table-panel-shop button { width: 100%; border: 1px solid #3d5576; border-radius: 8px; background: #18263a; color: #fff; padding: 9px 10px; font: inherit; text-align: left; cursor: pointer; }
 .table-panel-shop button:disabled { opacity: .5; cursor: default; }

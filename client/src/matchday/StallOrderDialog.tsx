@@ -7,7 +7,9 @@ import { getMatch } from '../../../shared/match'
 import { EQUIPMENT_LABELS, type MatchdayPhase } from '../../../shared/matchday'
 import { TEAM_KITS } from '../../../shared/teamKits'
 import type { PlazaStallId } from '../../../shared/plazaStalls'
-import { changeQuantity, cleanMarkName, cleanMarkNumber, extrasPrice, FOOD_OPTIONS, FOOD_TIMING, foodMenuFor, foodSlots, freshOrder,
+import type { ScarfClub } from '../../../shared/pubGames'
+import { PUB_ITEM_LABELS, type PubItem } from '../../../shared/pubGames'
+import { changeQuantity, cleanMarkName, cleanMarkNumber, extrasPrice, FOOD_TIMING, foodMenuFor, foodOptionsFor, foodSlots, freshOrder, optionOf,
   goodsFor, goodsReward, LAST_STEP, MARKING_PRICE, MARKINGS, markingOf, nextStep, ORDER_STEPS, orderTotal, pickItem, previousStep,
   SHIPPING, SIZES, splitShare, toggleOption, withObject, won, type CatalogItem, type Choice, type GoodsId, type OrderState } from './stallOrder'
 import './stallOrder.css'
@@ -51,10 +53,12 @@ export interface StallOrderProps {
   /** An item already chosen where the window was opened (the table's menu): it starts on step 2. */
   startItem?: string;
   /**
-   * What a food hand-off does here: a take-away box in hand (the truck, a counter), or the
-   * table's shared delivery order, which sends a scooter off and tells the table.
+   * What a food hand-off does here: a take-away box in hand (the truck, a counter); the
+   * table's shared delivery order, which sends a scooter off and tells the table (chicken
+   * shop); the same plate from the pub's bar, for the fan ('bar') or for everyone at their
+   * table ('round'); or nothing, away from the pub's bar and tables.
    */
-  foodReward?: 'box' | 'table';
+  foodReward?: 'box' | 'table' | 'bar' | 'round' | 'none';
   /** Who a group order is shared with, when it is not everyone in the room (the table's party). */
   party?: { count: number; label: string };
 }
@@ -90,8 +94,12 @@ export function StallOrderDialog({ stall, lounge, near, onClose, tabs = false, s
   const marking = markingOf(order)
   const reward = !truck && item ? goodsReward(item.id as GoodsId, stadiumId) : undefined
   const tableOrder = truck && foodReward === 'table'
-  const rewardName = truck ? (tableOrder ? '배달 오토바이 출발' : '치킨 상자') : reward?.kind === 'team' ? `${club.nameKo} 홈 유니폼`
-    : reward?.kind === 'hat' ? '응원 캡' : reward ? EQUIPMENT_LABELS[reward.equipment] : ''
+  const plate = truck && item && (foodReward === 'bar' || foodReward === 'round') ? PUB_ITEM_LABELS[item.id as PubItem] : ''
+  const options = foodOptionsFor(stadiumId)
+  const rewardName = truck ? (tableOrder ? '배달 오토바이 출발' : foodReward === 'none' ? '' : foodReward === 'round' ? `일행 모두에게 ${plate}`
+      : plate || '치킨 상자')
+    : reward?.kind === 'team' ? `${club.nameKo} 홈 유니폼` : reward?.kind === 'hat' ? '응원 캡'
+    : reward?.kind === 'hang' ? `${club.nameKo} 머플러` : reward ? EQUIPMENT_LABELS[reward.equipment] : ''
   const shopName = truck ? (venue ? lounge.stadium.name : 'kick-off chicken') + ' · 쿠팡이츠 배달' : `${club.nameKo} 굿즈 · 쿠팡 로켓배송`
   const title = venue ? (truck ? '쿠팡이츠 주문' : '굿즈 구매') : truck ? '쿠팡이츠 푸드트럭' : '굿즈 가판대'
 
@@ -110,7 +118,13 @@ export function StallOrderDialog({ stall, lounge, near, onClose, tabs = false, s
   function handOff() {
     if (!item || !online) return
     track('stall_handoff', { stall: service, place: stadiumId, item: item.id, quantity: order.quantity, value: total })
-    if (truck) { if (tableOrder) lounge.eatsOrder(); else lounge.snackTake('chicken') }
+    if (truck) {
+      if (tableOrder) lounge.eatsOrder()
+      else if (foodReward === 'bar') lounge.pub.barOrder(item.id as PubItem)
+      else if (foodReward === 'round') lounge.pub.buyRound(item.id as PubItem)
+      else if (foodReward === 'box') lounge.snackTake('chicken')
+    }
+    else if (reward?.kind === 'hang') lounge.pub.scarfHang(club.id as ScarfClub)
     else if (reward?.kind === 'team') lounge.setTeam(club.id)
     else if (reward?.kind === 'hat' && self) lounge.setLook({ ...lookOf(self), hat: 'cap' })
     else if (reward?.kind === 'equip') lounge.equip(reward.equipment)
@@ -150,7 +164,7 @@ export function StallOrderDialog({ stall, lounge, near, onClose, tabs = false, s
           <div><strong>{item.name}</strong><small>{item.desc}</small><b>{won(item.price)}</b></div>
           <Quantity value={order.quantity} onChange={delta => setOrder(state => changeQuantity(state, delta))}/>
         </div>
-        {truck && <><h3>옵션 · 사이드</h3><div className="stall-options">{FOOD_OPTIONS.map(option => <label key={option.id}>
+        {truck && <><h3>옵션 · 사이드</h3><div className="stall-options">{options.map(option => <label key={option.id}>
           <input type="checkbox" checked={order.options.includes(option.id)} onChange={() => setOrder(state => toggleOption(state, option.id))}/>
           <span>{option.name}</span><small>+{won(option.price)}</small></label>)}</div></>}
         {jersey && <>
@@ -164,7 +178,8 @@ export function StallOrderDialog({ stall, lounge, near, onClose, tabs = false, s
             <small>영문 10자, 번호 2자리까지 넣을 수 있어요. 위 미리보기에 바로 보여요.</small>
           </div>}
         </>}
-        {!truck && <p className="stall-reward">실물을 사면 아바타도 <b>{withObject(rewardName)}</b> 바로 착용해요.</p>}
+        {!truck && (reward?.kind === 'hang' ? <p className="stall-reward">실물을 사면 <b>{rewardName}</b>가 펍 천장 보에도 걸려요.</p>
+          : <p className="stall-reward">실물을 사면 아바타도 <b>{withObject(rewardName)}</b> 바로 착용해요.</p>)}
       </>}
 
       {order.step === 3 && item && <>
@@ -185,7 +200,7 @@ export function StallOrderDialog({ stall, lounge, near, onClose, tabs = false, s
       {order.step === 4 && item && <>
         <dl className="stall-rows">
           <div><dt>{item.name} × {order.quantity}{jersey && <small>{order.size} · {order.marking === 'none' ? '마킹 없음' : `${marking.name} ${marking.number}`}</small>}</dt><dd>{won(item.price * order.quantity)}</dd></div>
-          {truck && order.options.length > 0 && <div><dt><small>{order.options.map(id => FOOD_OPTIONS.find(option => option.id === id)?.name).join(', ')}</small></dt><dd>{won(extrasPrice(order) * order.quantity)}</dd></div>}
+          {truck && order.options.length > 0 && <div><dt><small>{order.options.map(id => optionOf(id)?.name).join(', ')}</small></dt><dd>{won(extrasPrice(order) * order.quantity)}</dd></div>}
           {jersey && order.marking !== 'none' && <div><dt><small>마킹</small></dt><dd>{won(MARKING_PRICE * order.quantity)}</dd></div>}
           <div><dt>{truck ? '배달비' : '배송비'}</dt><dd className="stall-free">와우 무료 ₩0</dd></div>
           <div className="stall-total"><dt>결제 예정 금액</dt><dd>{won(total)}</dd></div>
@@ -194,7 +209,8 @@ export function StallOrderDialog({ stall, lounge, near, onClose, tabs = false, s
           <div><dt>도착</dt><dd>{fulfilment.label}</dd></div>
           <div><dt>받는 곳</dt><dd>{!truck && order.social ? '응원 친구 (선물)' : '우리 집'}</dd></div>
           {truck && order.social && shared.count > 0 && <div><dt>함께 주문</dt><dd>{shared.label} {shared.count}명 · 1인 {won(splitShare(total, shared.count + 1))}</dd></div>}
-          <div><dt>{tableOrder ? '이 공간에서는' : '아바타 아이템'}</dt><dd>{rewardName}{tableOrder ? '' : ' · 바로 지급'}</dd></div>
+          {rewardName && <div><dt>{truck && foodReward !== 'box' || reward?.kind === 'hang' ? '이 공간에서는' : '아바타 아이템'}</dt>
+            <dd>{reward?.kind === 'hang' ? '천장 보에 머플러 걸기' : rewardName}{truck && foodReward !== 'box' || reward?.kind === 'hang' ? '' : ' · 바로 지급'}</dd></div>}
         </dl>
       </>}
 
@@ -204,7 +220,11 @@ export function StallOrderDialog({ stall, lounge, near, onClose, tabs = false, s
         <p>앱에서 결제를 마치면 여기에서도 {truck ? '배달' : '배송'} 현황을 볼 수 있어요. <b>{fulfilment.label}</b></p>
         <ol className="stall-track">{(truck ? ['주문 접수', '조리 중', '라이더 출발', '도착'] : ['주문 접수', '출고', '배송 중', '도착']).map((name, index) => <li key={name} data-on={index === 0}>{name}</li>)}</ol>
         <p className="stall-reward" role="status">{tableOrder ? <>가게 앞 <b>배달 오토바이</b>가 출발했어요. 같은 테이블 일행에게도 알렸어요.</>
+          : truck && foodReward === 'none' ? <>바 앞에서 주문하면 같은 메뉴를 여기서도 받아 들 수 있어요.</>
+          : truck && foodReward === 'round' ? <>같은 테이블 일행 모두가 <b>{withObject(plate)}</b> 받았어요.</>
+          : truck && plate ? <>바에서 <b>{withObject(plate)}</b> 받아 들었어요.</>
           : truck ? <>아바타가 <b>치킨 상자</b>를 들었어요.{venue ? '' : ' 가까운 친구에게 건넬 수도 있어요.'}</>
+          : reward?.kind === 'hang' ? <><b>{rewardName}</b>가 펍 천장 보에 걸렸어요. 실물이 오기 전부터 함께 응원해요.</>
           : <>아바타가 <b>{withObject(rewardName)}</b> 착용했어요. 실물이 오기 전부터 함께 응원해요.</>}</p>
       </div>}
     </div>

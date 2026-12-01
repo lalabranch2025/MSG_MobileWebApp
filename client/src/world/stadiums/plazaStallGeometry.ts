@@ -147,6 +147,37 @@ function triangle(a: readonly number[], b: readonly number[], c: readonly number
   return geometry;
 }
 
+/**
+ * The pub's merchandise shelf in its own space: front toward +z, 2.2 m wide, 0.5 m deep.
+ * Dark timber with folded scarves, caps, and shirts on a rail, in the club's colours.
+ */
+export function buildMerchShelf(colours: StallColours) {
+  const solid = geometryBatch(), M = MARKET, { main, trim } = colours, wood = '#4a2f1e';
+  solid.box(0, 1.0, -0.22, 2.2, 2.0, 0.05, wood);
+  for (const x of [-1.08, 1.08]) solid.box(x, 1.0, 0, 0.05, 2.0, 0.5, wood);
+  for (const y of [0.05, 0.62, 1.12]) solid.box(0, y, 0, 2.14, 0.05, 0.48, wood);
+  solid.box(0, 1.98, 0, 2.2, 0.05, 0.5, wood);
+  // Lower shelves: stacks of folded scarves and a row of caps.
+  for (let stack = 0; stack < 5; stack++) for (let layer = 0; layer < 3 - (stack % 2); layer++) {
+    const x = -0.8 + stack * 0.4;
+    solid.box(x, 0.12 + layer * 0.06, 0.02, 0.32, 0.055, 0.4, (stack + layer) % 2 ? trim : main);
+  }
+  for (let index = 0; index < 5; index++) {
+    const x = -0.8 + index * 0.4, colour = index % 2 ? trim : main;
+    solid.add(new SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), colour, x, 0.66, 0);
+    solid.box(x, 0.67, 0.13, 0.2, 0.02, 0.12, colour);
+  }
+  // Top bay: shirts on a rail.
+  solid.box(0, 1.9, 0.08, 2.1, 0.025, 0.025, M.iron);
+  for (const [x, colour] of [[-0.7, main], [0, trim], [0.7, main]] as const) {
+    const mark = colour === main ? trim : main;
+    solid.box(x, 1.52, 0.08, 0.46, 0.6, 0.03, colour);
+    for (const s of [-1, 1]) solid.add(new BoxGeometry(0.22, 0.17, 0.03), colour, x + s * 0.3, 1.73, 0.08, 0, 0, s * -0.5);
+    solid.box(x, 1.5, 0.1, 0.1, 0.22, 0.01, mark);
+  }
+  return solid.finish();
+}
+
 /** Hand-painted fascia above the stall front. */
 export function stallFasciaArt(colours: StallColours) {
   return canvasTexture(1024, 192, c => {
