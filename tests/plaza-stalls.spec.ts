@@ -38,7 +38,8 @@ test('푸드트럭: 다가가 E로 열고 다섯 단계를 거쳐 쿠팡이츠�
     await enter(friend, '같이먹을팬', 'anfield', page.url())
     await expect(peer(friend, '치킨주문팬')).toHaveCount(1)
 
-    // From the tunnel the hub only points the way; the order window opens at the counter.
+    // Walking from the tunnel, the hub only points the way; the order window opens at the counter.
+    await hub(page).getByRole('button', { name: '걸어서 가기', exact: true }).click()
     await hub(page).getByRole('button', { name: /쿠팡이츠 푸드트럭/ }).click()
     await expect(order(page)).toHaveCount(0)
     await expect(hub(page).getByRole('status')).toContainText('쿠팡이츠 푸드트럭')

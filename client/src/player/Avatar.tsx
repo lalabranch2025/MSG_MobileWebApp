@@ -6,6 +6,7 @@ import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../.
 import { type Seat } from '../../../shared/seats';
 import type { StadiumLayout } from '../../../shared/stadiums';
 import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
+import { TELEPORT_SNAP_DISTANCE } from '../../../shared/plazaTeleport';
 import { AvatarBatchContext, writeAvatar, type Part } from './avatarBatches';
 import './chatBubble.css';
 import { FanAccessories, HeldScarf } from './FanAccessories';
@@ -113,17 +114,19 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
     anim.sit = MathUtils.damp(anim.sit, seat ? 1 : 0, 15, dt);
     const dx = target.x - g.position.x;
     const dz = target.z - g.position.z;
-    const alpha = localPose && !seat && anim.sit < 0.01 ? 1 : 1 - Math.exp(-14 * dt);
+    // A guest who went straight to a hub place appears there instead of gliding across the square.
+    const jumped = Math.hypot(dx, dz) > TELEPORT_SNAP_DISTANCE;
+    const alpha = jumped || (localPose && !seat && anim.sit < 0.01) ? 1 : 1 - Math.exp(-14 * dt);
     g.position.x += dx * alpha;
     g.position.z += dz * alpha;
     const floorY = groundHeight(g.position.x, g.position.z, layout);
     const baseY = modelBaseY(seat, floorY);
     const rise = seat ? 0 : jumpHeight(player.jumpAt, serverNow);
-    g.position.y = rise > 0 ? baseY + rise : MathUtils.damp(g.position.y, baseY, 22, dt);
+    g.position.y = rise > 0 ? baseY + rise : jumped ? baseY : MathUtils.damp(g.position.y, baseY, 22, dt);
     groundShadow.current.position.y = floorY + 0.145 - g.position.y;
     const angle = target.yaw - body.current.rotation.y;
     body.current.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 19);
-    const speed = Math.hypot(dx, dz) * alpha / Math.max(0.001, dt);
+    const speed = jumped ? 0 : Math.hypot(dx, dz) * alpha / Math.max(0.001, dt);
     anim.walk = MathUtils.damp(anim.walk, Math.min(speed / 3.4, 1), 13, dt);
     anim.gait += dt * 12 * MathUtils.clamp(speed / MOVE_SPEED, 1, 1.75);
     const stride = Math.sin(anim.gait) * anim.walk * (1 - anim.sit);
