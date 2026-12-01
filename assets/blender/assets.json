@@ -103,7 +103,7 @@
     "meshes": [
       "prop_food_truck"
     ],
-    "maxTriangles": 2200,
-    "maxBytes": 110000
+    "maxTriangles": 750,
+    "maxBytes": 40000
   }
 }
