@@ -118,6 +118,17 @@ describe('chicken shop table orders', () => {
     await vi.waitFor(() => expect(back.state.tables).toEqual([]));
   });
 
+  it('hands a take-away chicken box over the counter, and no other snack indoors', async () => {
+    const { host, friend } = await party();
+    host.socket.emit('snackTake', 'popcorn');
+    host.socket.emit('snackTake', 'chicken');
+    await vi.waitFor(() => expect(friend.state.players.find(player => player.id === host.self.id)?.snack).toBe('chicken'));
+    const pub = await enter('펍손님', { stadiumId: 'corner-flag' });
+    pub.socket.emit('snackTake', 'chicken');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(pub.state.players.find(player => player.id === pub.self.id)?.snack ?? null).toBeNull();
+  });
+
   it('ignores orders in stadium rooms and at the pub, which has no table bell', async () => {
     for (const stadiumId of ['anfield', 'corner-flag']) {
       const fan = await enter('주문없는곳', { stadiumId });

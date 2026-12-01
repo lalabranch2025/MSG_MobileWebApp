@@ -1,13 +1,20 @@
 import type { Lounge } from '../useLounge'
 import type { VenueTable } from '../../../shared/venues'
+import type { PlazaStallId } from '../../../shared/plazaStalls'
 import { CHICKEN_MENU_LABELS, CHICKEN_MENUS } from '../../../shared/venueOrders'
 import './venue.css'
 
 /**
  * The table bell for fans sitting at a venue table: in-shop virtual chicken for the whole
- * table, and the mock Coupang Eats group order (each friend's own address; nothing real).
+ * table, and two ways on to the order window (see StallOrderDialog): the table's menu
+ * delivered to each friend's own home through Coupang Eats, and the merchandise tab.
+ * Both are demonstrations; nothing real is ordered.
  */
-export function TablePanel({ lounge, table, onClose }: { lounge: Lounge; table: VenueTable; onClose: () => void }) {
+export function TablePanel({ lounge, table, onClose, onShop }: {
+  lounge: Lounge; table: VenueTable; onClose: () => void;
+  /** Opens the order window on a service, with the table's menu already chosen for food. */
+  onShop: (service: PlazaStallId, startItem?: string) => void;
+}) {
   const self = lounge.players.find(player => player.id === lounge.selfId)
   const order = lounge.tableOrders?.find(item => item.tableId === table.id)
   const party = lounge.players.filter(player => player.seatId && lounge.stadium.layout.seatById.get(player.seatId)?.tableId === table.id)
@@ -27,17 +34,20 @@ export function TablePanel({ lounge, table, onClose }: { lounge: Lounge; table: 
     <p className="table-panel-note">벨을 누르면 우리 테이블에 바로 나와요. 같은 테이블 일행 모두의 것이고, 가상 메뉴라 결제가 없어요.</p>
     {lounge.error && <p className="table-panel-note" role="status">{lounge.error}</p>}
     {order && <div className="table-panel-eats">
-      <h3>쿠팡이츠로 같이 시키기 <span>모의</span></h3>
-      <p>같은 메뉴를 각자의 집으로 시켜 함께 먹으며 보는 흐름의 시연이에요. 실제 주문·결제·배달은 일어나지 않아요.</p>
+      <h3>쿠팡이츠로 집에도 시키기 <span>시연</span></h3>
+      <p>같은 메뉴를 각자의 집으로 시켜 함께 먹으며 보는 흐름이에요. 실제 주문·결제·배달은 일어나지 않아요.</p>
       <ul aria-label="일행 주문 현황">{party.map(player => {
         const ordered = order.eats.some(entry => entry.participantId === player.participantId)
         return <li key={player.participantId} data-ordered={ordered}>
           <span>{player.nickname}{player.id === lounge.selfId ? ' (나)' : ''}</span><b>{ordered ? '주문함' : '아직'}</b>
         </li>
       })}</ul>
-      <button type="button" className="table-panel-eats-button" disabled={!online || mine} onClick={lounge.eatsOrder}>
-        {mine ? '같은 메뉴를 시켰어요' : `나도 ${CHICKEN_MENU_LABELS[order.menu]} 시키기 (모의)`}
+      <button type="button" className="table-panel-eats-button" disabled={!online || mine} onClick={() => onShop('truck', order.menu)}>
+        {mine ? '같은 메뉴를 시켰어요' : `집에도 ${CHICKEN_MENU_LABELS[order.menu]} 시키기`}
       </button>
     </div>}
+    <div className="table-panel-shop">
+      <button type="button" disabled={!online} onClick={() => onShop('stall')}>굿즈 보기<small>유니폼·응원 캡 · 쿠팡 로켓배송</small></button>
+    </div>
   </section>
 }

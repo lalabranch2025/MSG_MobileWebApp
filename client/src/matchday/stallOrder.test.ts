@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MATCHDAY_PHASES } from '../../../shared/matchday'
-import { changeQuantity, cleanMarkName, cleanMarkNumber, FOOD_MENU, foodSlots, freshOrder, goodsFor, goodsReward, LAST_STEP,
+import { CHICKEN_MENUS } from '../../../shared/venueOrders'
+import { PUB_ITEMS } from '../../../shared/pubGames'
+import { changeQuantity, cleanMarkName, cleanMarkNumber, FOOD_MENU, foodMenuFor, foodOptionsFor, foodSlots, freshOrder, goodsFor, goodsReward, LAST_STEP,
   MARKING_PRICE, markingOf, MAX_QUANTITY, nextStep, ORDER_STEPS, orderTotal, pickItem, previousStep, splitShare, toggleOption, withObject, won } from './stallOrder'
 
 describe('order steps', () => {
@@ -103,6 +105,39 @@ describe('merchandise stall', () => {
     expect(markingOf({ marking: 'p10', markName: '', markNumber: '' })).toEqual({ name: 'PLAYER', number: '10' })
     expect(markingOf({ marking: 'mine', markName: '', markNumber: '' })).toEqual({ name: 'MY NAME', number: '00' })
     expect(markingOf({ marking: 'mine', markName: 'KIM', markNumber: '12' })).toEqual({ name: 'KIM', number: '12' })
+  })
+})
+
+describe('chicken shop', () => {
+  it('sells the table bell\'s own menu and prices it like any other food', () => {
+    expect(foodMenuFor('chicken-shop').map(item => item.id)).toEqual([...CHICKEN_MENUS])
+    expect(foodMenuFor('anfield')).toBe(FOOD_MENU)
+    for (const item of foodMenuFor('chicken-shop')) expect(item.name + item.desc).not.toMatch(/맥주|치맥|소주|beer/i)
+    const order = toggleOption(pickItem(freshOrder('truck', 'pre'), 'pa'), 'cola')
+    expect(orderTotal('truck', order, 'chicken-shop')).toBe(21000 + 2500)
+  })
+
+  it('sells indoors only what a fan can wear there: the kit and the cap', () => {
+    expect(goodsFor('chicken-shop').map(item => item.id)).toEqual(['jersey', 'cap'])
+  })
+})
+
+describe('pub', () => {
+  it('sells plates the bar also serves, with no alcohol, priced with the pub\'s own extras', () => {
+    for (const item of foodMenuFor('corner-flag')) {
+      expect(PUB_ITEMS as readonly string[]).toContain(item.id)
+      expect(item.name + item.desc).not.toMatch(/맥주|에일|라거|파인트|beer|ale/i)
+    }
+    expect(foodOptionsFor('corner-flag').map(option => option.id)).toContain('mushy-peas')
+    expect(foodOptionsFor('anfield')).not.toBe(foodOptionsFor('corner-flag'))
+    const order = toggleOption(pickItem(freshOrder('truck', 'pre'), 'fish-chips'), 'mushy-peas')
+    expect(orderTotal('truck', order, 'corner-flag')).toBe(16000 + 2000)
+  })
+
+  it('sells the kit, the cap and a scarf that is hung on the beams', () => {
+    expect(goodsFor('corner-flag').map(item => item.id)).toEqual(['jersey', 'muffler', 'cap'])
+    expect(goodsReward('muffler', 'corner-flag')).toEqual({ kind: 'hang' })
+    expect(goodsReward('muffler', 'chicken-shop')).toBeUndefined()
   })
 })
 

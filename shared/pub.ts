@@ -44,6 +44,10 @@ const tables: VenueTable[] = [
     id: String(id), label: `정원 ${index + 1}번 테이블`, x: Number(x), z: 3.3, seats: 4, facing: 'table', style: 'bench' })),
 ];
 
+export const MERCH_SHELF = 'merch-shelf';
+/** Where a standing guest can buy merchandise. Food is ordered from the bar (BAR_REACH in pubGames.ts). */
+export const SHELF_FRONT = '굿즈 선반 앞';
+
 export const PUB: IndoorSpec = {
   room,
   wall: 0.2,
@@ -60,6 +64,8 @@ export const PUB: IndoorSpec = {
     // Nobody walks between the oche and the dartboard on the east wall.
     { id: 'darts-lane', label: '다트 구역', x: 7.8, z: -9.2, width: 2.4, depth: 1.4, height: 0.9 },
     { id: 'fireplace', label: '벽난로', x: 8.6, z: -6.4, width: 0.8, depth: 2.0, height: 1.3 },
+    // Club merchandise on a shelf against the south wall, east of the door.
+    { id: MERCH_SHELF, label: '굿즈 선반', x: 6.5, z: -0.35, width: 2.2, depth: 0.5, height: 2.0 },
     // Street: an A-board, a red pillar box and two lamps on the pavement, which ends at the kerb
     // (bollards); terraced houses across the 6 m road and shops either side close the scene.
     { id: 'a-board', label: '칠판 간판', x: 1.65, z: 0.75, width: 0.6, depth: 0.5, height: 1.0 },
@@ -75,6 +81,7 @@ export const PUB: IndoorSpec = {
     { label: '대형 스크린 앞', minX: -6.8, maxX: 9, minZ: -12, maxZ: -10.4 },
     { label: '다트 앞', minX: 5.2, maxX: 6.6, minZ: -10, maxZ: -8.4 },
     { label: '벽난로 앞', minX: 6.6, maxX: 8.2, minZ: -7.6, maxZ: -5.2 },
+    { label: SHELF_FRONT, minX: 5.3, maxX: 7.7, minZ: -1.6, maxZ: -0.9 },
     { label: '펍 정원', minX: -9.5, maxX: -0.9, minZ: 0.2, maxZ: 5.2 },
   ],
   directArea: { minX: -3, maxX: 3, minZ: -11, maxZ: -10.2 },
