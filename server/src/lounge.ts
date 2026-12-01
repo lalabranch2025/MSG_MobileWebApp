@@ -608,7 +608,9 @@ export function createLounge(options: LoungeOptions = {}) {
     });
     socket.on('snackTake', snack => {
       const player = room?.players.get(socket.id);
-      if (!room || !player || !isMatchdayStadium(room.info.stadiumId) || !canMatchday()) return;
+      // The chicken shop hands a take-away box over its counter; other snacks belong to the stadium squares.
+      const takeAway = snack === 'chicken' && Boolean(room?.layout.indoor?.tableOrders);
+      if (!room || !player || !(isMatchdayStadium(room.info.stadiumId) || takeAway) || !canMatchday()) return;
       if (!SNACKS.includes(snack)) { notice('가상 간식 메뉴에서 선택해 주세요.'); return; }
       player.snack = snack;
       room.dirty = true;

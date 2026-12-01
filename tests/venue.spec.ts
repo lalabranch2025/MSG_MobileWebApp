@@ -208,6 +208,60 @@ async function sitAtTable(page: Page, actor: ReturnType<Page['locator']>, tableI
   return seat
 }
 
+test('치킨집: 계산대에서 포장 주문한 치킨 상자를 들고, 골목 노점에서 산 응원 캡을 바로 쓴다', async ({ page }) => {
+  test.setTimeout(150_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  const { door } = layout.indoor!
+  const actor = await enter(page, '포장손님')
+  const order = page.locator('dialog.stall-order'), step = order.getByTestId('stall-order-step')
+  await page.getByRole('button', { name: '1인칭으로 전환', exact: true }).click()
+  // The counter: along the aisle between the table rows to the strip in front of it.
+  await walkToPoint(page, actor, { x: door.x, z: -4.5 })
+  await walkToPoint(page, actor, { x: 5.0, z: -4.5 })
+  await page.locator('.stall-button[data-stall="truck"]').click()
+  await expect(step).toContainText('새벽치킨 · 쿠팡이츠 배달 · 1/5 매장')
+  await expect(order.getByRole('tab', { name: '음식 주문', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(order).not.toContainText(/맥주|치맥/)
+  await order.getByRole('button', { name: /^파닭/ }).click()
+  await order.getByRole('button', { name: '다음 · ₩21,000', exact: true }).click()
+  // Nobody shares a counter order unless friends are in the room.
+  await expect(order.getByRole('switch', { name: '응원 친구와 함께 주문', exact: true })).toBeDisabled()
+  await order.getByRole('button', { name: '주문 확인하기', exact: true }).click()
+  await order.getByRole('button', { name: '쿠팡이츠에서 결제하기 →', exact: true }).click()
+  await expect(order.getByRole('status')).toContainText('치킨 상자를 들었어요')
+  await expect(actor).toHaveAttribute('data-snack', 'chicken')
+  await order.getByRole('button', { name: '돌아가기', exact: true }).click()
+
+  // Out of the door and along the shop front to the street stall at the alley's end; E opens the same window on its merchandise tab.
+  await walkToPoint(page, actor, { x: door.x, z: -4.5 })
+  await walkToPoint(page, actor, { x: door.x, z: 1.3 })
+  await walkToPoint(page, actor, { x: 9.4, z: 1.3 })
+  await walkToPoint(page, actor, { x: 9.5, z: 2.7 })
+  await expect(page.locator('.stall-button[data-stall="stall"]')).toBeVisible()
+  await page.keyboard.press('e')
+  await expect(step).toContainText('아스널 굿즈 · 쿠팡 로켓배송 · 1/5 스토어')
+  // Indoors a fan can wear the kit and the cap, so those are what the cart sells.
+  await expect(order.getByRole('button', { name: /홈 유니폼/ })).toBeVisible()
+  await expect(order.getByRole('button', { name: /응원 머플러/ })).toHaveCount(0)
+  await order.getByRole('tab', { name: '음식 주문', exact: true }).click()
+  await expect(order.getByRole('button', { name: /^후라이드/ })).toBeVisible()
+  await order.getByRole('tab', { name: '굿즈 구매', exact: true }).click()
+  await order.getByRole('button', { name: /엠블럼 볼캡/ }).click()
+  await order.getByRole('button', { name: '다음 · ₩32,000', exact: true }).click()
+  await order.getByRole('button', { name: '주문 확인하기', exact: true }).click()
+  await expect(actor).toHaveAttribute('data-hat', 'none')
+  await order.getByRole('button', { name: '쿠팡에서 결제하기 →', exact: true }).click()
+  await expect(order.getByRole('status')).toContainText('응원 캡을 착용했어요')
+  await expect(actor).toHaveAttribute('data-hat', 'cap')
+  await order.getByRole('button', { name: '돌아가기', exact: true }).click()
+  await walkToPoint(page, actor, { x: 6.6, z: 2.4 })
+  await lookAt(page, { x: 11.2, y: 1.3, z: 2.7 })
+  await page.waitForTimeout(800)
+  await screenshot(page, 'merch-stall.png')
+  expect(errors).toEqual([])
+})
+
 test('치킨집: 같은 테이블 일행이 벨로 주문하고 쿠팡이츠 모의 주문으로 오토바이가 출발하며 골 순간 짠을 한다', async ({ page, browser, baseURL }) => {
   test.setTimeout(200_000)
   const other = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
@@ -235,7 +289,18 @@ test('치킨집: 같은 테이블 일행이 벨로 주문하고 쿠팡이츠 모
     await expect(friendPanel.getByRole('button', { name: /^양념/ })).toHaveAttribute('aria-pressed', 'true')
 
     // The friend mock-orders the same menu to home: the host sees it, and a scooter leaves the alley.
-    await friendPanel.getByRole('button', { name: '나도 양념 시키기 (모의)' }).click()
+    // The table's menu is already chosen, so the order window opens on its second step.
+    await friendPanel.getByRole('button', { name: '집에도 양념 시키기', exact: true }).click()
+    const order = friendPage.locator('dialog.stall-order')
+    await expect(order.getByTestId('stall-order-step')).toContainText('새벽치킨 · 쿠팡이츠 배달 · 2/5 메뉴 선택')
+    await order.getByRole('button', { name: '다음 · ₩20,000', exact: true }).click()
+    await order.getByRole('switch', { name: '응원 친구와 함께 주문', exact: true }).click()
+    await expect(order).toContainText('같은 테이블 일행 1명과 나눠 내요 · 1인 ₩10,000')
+    await order.getByRole('button', { name: '주문 확인하기', exact: true }).click()
+    await order.getByRole('button', { name: '쿠팡이츠에서 결제하기 →', exact: true }).click()
+    await expect(order.getByRole('status')).toContainText('배달 오토바이가 출발했어요')
+    await order.getByRole('button', { name: '돌아가기', exact: true }).click()
+    await expect(order).toHaveCount(0)
     await expect(friendPanel.getByRole('button', { name: '같은 메뉴를 시켰어요' })).toBeDisabled()
     await expect(page.locator('.table-notice')).toHaveText('같이먹기님이 쿠팡이츠로 같은 메뉴를 시켰어요 (모의)')
     await expect(panel.getByRole('listitem').filter({ hasText: '같이먹기' })).toHaveAttribute('data-ordered', 'true')

@@ -24,6 +24,22 @@ export const FOOD_MENU: readonly CatalogItem[] = [
   { id: 'half', name: '골든골 반반', desc: '후라이드 반 + 양념 반', price: 21000, badge: '인기' },
   { id: 'set', name: '응원석 세트', desc: '반반 + 감자튀김 + 콜라 1.25L', price: 25000 },
 ]
+/** The chicken shop sells its own table menu; ids are the table bell's (shared/venueOrders.ts). */
+export const SHOP_MENU: readonly CatalogItem[] = [
+  { id: 'fried', name: '후라이드', desc: '콜라·사이다 포함', price: 19000 },
+  { id: 'yangnyeom', name: '양념', desc: '콜라·사이다 포함', price: 20000 },
+  { id: 'half', name: '반반', desc: '후라이드 반 + 양념 반', price: 21000, badge: '인기' },
+  { id: 'pa', name: '파닭', desc: '파채와 겨자 소스', price: 21000 },
+]
+/** The pub's kitchen; ids are the bar's items (shared/pubGames.ts), so the same plate can be carried. No alcohol. */
+export const PUB_MENU: readonly CatalogItem[] = [
+  { id: 'fish-chips', name: '피시앤칩스', desc: '대구 튀김과 두꺼운 칩스', price: 16000, badge: '인기' },
+  { id: 'pie', name: '미트 파이', desc: '그레이비를 얹은 파이와 매시', price: 13000 },
+  { id: 'tea', name: '크림 티 세트', desc: '홍차와 스콘 2개', price: 9000 },
+  { id: 'lemonade', name: '레모네이드 피처', desc: '1L · 얼음과 레몬', price: 7000 },
+]
+/** The food a place sells: the truck's matchday menu in the squares, each venue's own indoors. */
+export const foodMenuFor = (stadiumId: string) => stadiumId === 'chicken-shop' ? SHOP_MENU : stadiumId === 'corner-flag' ? PUB_MENU : FOOD_MENU
 export const FOOD_OPTIONS: readonly { id: string; name: string; price: number }[] = [
   { id: 'boneless', name: '순살로 변경', price: 2000 },
   { id: 'sauce', name: '허니갈릭 소스 추가', price: 500 },
@@ -57,10 +73,12 @@ const GOODS: readonly (CatalogItem & { id: GoodsId })[] = [
 ]
 
 /** What buying an item puts on the avatar straight away. */
-export type GoodsReward = { kind: 'team' } | { kind: 'hat' } | { kind: 'equip'; equipment: Equipment }
+export type GoodsReward = { kind: 'team' } | { kind: 'hat' } | { kind: 'equip'; equipment: Equipment } | { kind: 'hang' }
 export function goodsReward(item: GoodsId, stadiumId: string): GoodsReward | undefined {
   if (item === 'jersey') return { kind: 'team' }
   if (item === 'cap') return { kind: 'hat' }
+  // In the pub a bought scarf goes up on the ceiling beams with the other fans' scarves.
+  if (item === 'muffler' && stadiumId === 'corner-flag') return { kind: 'hang' }
   const props = equipmentForStadium(stadiumId)
   const equipment = item === 'muffler' ? props.find(prop => prop === 'scarf') : props.find(prop => prop.startsWith('flag-'))
   return equipment && { kind: 'equip', equipment }
@@ -114,14 +132,23 @@ export function markingOf(state: Pick<OrderState, 'marking' | 'markName' | 'mark
 /** Price of one unit with its extras. */
 export function unitPrice(stall: PlazaStallId, state: OrderState, stadiumId: string): number {
   if (stall === 'truck') {
-    const menu = FOOD_MENU.find(item => item.id === state.item)
+    const menu = foodMenuFor(stadiumId).find(item => item.id === state.item)
     return menu ? menu.price + extrasPrice(state) : 0
   }
   const item = goodsFor(stadiumId).find(goods => goods.id === state.item)
   return item ? item.price + (item.id === 'jersey' && state.marking !== 'none' ? MARKING_PRICE : 0) : 0
 }
+export const PUB_OPTIONS: readonly { id: string; name: string; price: number }[] = [
+  { id: 'mushy-peas', name: '머시 피', price: 2000 },
+  { id: 'tartare', name: '타르타르 소스 추가', price: 500 },
+  { id: 'chips', name: '칩스 추가', price: 3000 },
+  { id: 'lemonade-glass', name: '레모네이드 한 잔', price: 2500 },
+]
+/** Extras offered with a place's food. */
+export const foodOptionsFor = (stadiumId: string) => stadiumId === 'corner-flag' ? PUB_OPTIONS : FOOD_OPTIONS
+export const optionOf = (id: string) => [...FOOD_OPTIONS, ...PUB_OPTIONS].find(option => option.id === id)
 export const extrasPrice = (state: OrderState) =>
-  state.options.reduce((sum, id) => sum + (FOOD_OPTIONS.find(option => option.id === id)?.price ?? 0), 0)
+  state.options.reduce((sum, id) => sum + (optionOf(id)?.price ?? 0), 0)
 export const orderTotal = (stall: PlazaStallId, state: OrderState, stadiumId: string) =>
   unitPrice(stall, state, stadiumId) * state.quantity
 

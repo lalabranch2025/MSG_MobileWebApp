@@ -5,6 +5,7 @@ import {
   BAR_REACH, dartsAim, dartsThrower, dartsTotals, PUB_ITEM_LABELS, PUB_ITEMS, QUIZ_QUESTIONS, SCARF_CLUBS, type PubItem,
 } from '../../../shared/pubGames'
 import { tableFootprint } from '../../../shared/venues'
+import type { PlazaStallId } from '../../../shared/plazaStalls'
 import './venue.css'
 
 const LETTERS = ['A', 'B', 'C', 'D']
@@ -14,7 +15,11 @@ const LETTERS = ['A', 'B', 'C', 'D']
  * darts and club scarves. What you cannot do from where you are is shown with the reason.
  * The server decides every result; this only sends requests and draws the shared state.
  */
-export function PubPanel({ lounge, onClose }: { lounge: Lounge; onClose: () => void }) {
+export function PubPanel({ lounge, onClose, onShop }: {
+  lounge: Lounge; onClose: () => void;
+  /** Opens the order window (see StallOrderDialog) on food or merchandise. */
+  onShop: (service: PlazaStallId, foodReward: 'bar' | 'round' | 'none', party: number) => void;
+}) {
   const layout = lounge.stadium.layout, spec = layout.indoor!
   const self = lounge.players.find(player => player.id === lounge.selfId)
   const seat = self?.seatId ? layout.seatById.get(self.seatId) : undefined
@@ -62,6 +67,16 @@ export function PubPanel({ lounge, onClose }: { lounge: Lounge; onClose: () => v
   return <section className="table-panel pub-panel" aria-label="펍 활동">
     <header><h2>The Corner Flag</h2><button type="button" aria-label="펍 패널 닫기" onClick={onClose}>×</button></header>
     {lounge.error && <p className="table-panel-note" role="status">{lounge.error}</p>}
+
+    <section className="pub-section" aria-label="주문과 구매">
+      <h3>집으로 주문 · 굿즈 <span className="pub-demo">시연</span></h3>
+      <p className="table-panel-note">펍 메뉴를 쿠팡이츠로 집에 시키고, 구단 굿즈를 쿠팡 로켓배송으로 사는 흐름이에요. 실제 주문·결제는 일어나지 않아요.</p>
+      <div className="pub-round">
+        <button type="button" className="table-panel-eats-button" disabled={!online}
+          onClick={() => onShop('truck', nearBar ? 'bar' : party.length ? 'round' : 'none', Math.max(0, party.length - 1))}>음식 주문</button>
+        <button type="button" disabled={!online} onClick={() => onShop('stall', 'none', 0)}>굿즈 보기</button>
+      </div>
+    </section>
 
     <section className="pub-section" aria-label="바 주문">
       <h3>바 주문</h3>
