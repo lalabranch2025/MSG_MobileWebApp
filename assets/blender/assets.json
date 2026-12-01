@@ -69,5 +69,41 @@
     ],
     "maxTriangles": 3600,
     "maxBytes": 160000
+  },
+  "chicken_lightstick": {
+    "script": "props/chicken_lightstick.py",
+    "output": "client/public/models/props/chicken_lightstick.glb",
+    "meshes": [
+      "prop_chicken_lightstick"
+    ],
+    "maxTriangles": 500,
+    "maxBytes": 35000
+  },
+  "soccer_horn": {
+    "script": "props/soccer_horn.py",
+    "output": "client/public/models/props/soccer_horn.glb",
+    "meshes": [
+      "prop_soccer_horn"
+    ],
+    "maxTriangles": 550,
+    "maxBytes": 35000
+  },
+  "hand_clapper": {
+    "script": "props/hand_clapper.py",
+    "output": "client/public/models/props/hand_clapper.glb",
+    "meshes": [
+      "prop_hand_clapper"
+    ],
+    "maxTriangles": 520,
+    "maxBytes": 35000
+  },
+  "taegeukgi": {
+    "script": "props/taegeukgi.py",
+    "output": "client/public/models/props/taegeukgi.glb",
+    "meshes": [
+      "prop_taegeukgi"
+    ],
+    "maxTriangles": 450,
+    "maxBytes": 35000
   }
 }
