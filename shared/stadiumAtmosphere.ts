@@ -1,7 +1,10 @@
+import { PLAZA_PHOTOGRAPHER } from './matchdayPlaces.js';
+
 /** Presentation data only: these people never become room players or reserve seats. */
 export type AtmospherePhase = 'pre' | 'live' | 'halftime' | 'post';
 export type AtmosphereQuality = 'auto' | 'low';
-export type StaffRole = 'guide' | 'food' | 'shop' | 'club';
+export type StaffRole = 'guide' | 'food' | 'shop' | 'club' | 'photographer';
+export const PLAZA_STAFF_REACH = 4;
 export interface AtmospherePoint { x: number; z: number }
 export interface StaffSpec extends AtmospherePoint {
   id: string; role: StaffRole; label: string; yaw: number;
@@ -34,8 +37,8 @@ export interface StadiumAtmosphereConfig {
 export interface AtmosphereBudget { staff: number; walkers: number; near: number }
 /** Initial scene budgets, not a claim about the frame rate of any device. */
 export const ATMOSPHERE_BUDGETS: Readonly<Record<'base' | 'low', AtmosphereBudget>> = {
-  base: { staff: 4, walkers: 12, near: 160 },
-  low: { staff: 4, walkers: 4, near: 48 },
+  base: { staff: 5, walkers: 12, near: 160 },
+  low: { staff: 5, walkers: 4, near: 48 },
 };
 
 const staff: readonly StaffSpec[] = [
@@ -44,6 +47,7 @@ const staff: readonly StaffSpec[] = [
   { id: 'club-store-staff', role: 'shop', label: '클럽 스토어 NPC', x: -16, z: 36, yaw: Math.PI / 2 },
   { id: 'cafe-staff', role: 'food', label: '카페 안내 NPC', x: -16, z: 54, yaw: Math.PI / 2 },
   { id: 'club-guide', role: 'club', label: '구단 이야기 NPC', x: 16, z: 54, yaw: -Math.PI / 2 },
+  PLAZA_PHOTOGRAPHER,
 ];
 
 const configs: Readonly<Record<string, StadiumAtmosphereConfig>> = {

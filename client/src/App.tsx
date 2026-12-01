@@ -12,6 +12,7 @@ import { resolveYouTubeId } from './youtube/youtubeSource'
 import { isMatchdayStadium } from '../../shared/matchday'
 import './styles.css'
 import { MatchdayHub, type Activity, type Destination } from './matchday/MatchdayHub'
+import type { PhotographerCapture } from './matchday/photographer'
 import type { AtmosphereQuality } from '../../shared/stadiumAtmosphere'
 
 export default function App() {
@@ -43,6 +44,8 @@ export default function App() {
   const [quiet, setQuiet] = useState(false)
   const [crowdVolume, setCrowdVolume] = useState(0)
   const capture = useRef<(() => Promise<Blob | null>) | null>(null)
+  const photographerCapture = useRef<PhotographerCapture | null>(null)
+  const [photographerPosing, setPhotographerPosing] = useState(false)
   useEffect(() => { setActivity(null); setDestination(undefined); setQuiet(lounge.room?.mood === 'quiet') }, [lounge.room?.id])
   const [locate, setLocate] = useState<{ playerId: string } | null>(null)
   const friend = locate && lounge.players.find(player => player.id === locate.playerId)
@@ -82,6 +85,7 @@ export default function App() {
             <WatchStage lounge={lounge} playback={playback} video={video} setVideo={setVideo} ready={ready} onReady={onReady} youtube={youtube}
               stadium={stadium} match={match}
               activityOpen={Boolean(activity)} onInteract={setActivity} destination={destination} atmosphereQuality={quality} quiet={quiet} crowdVolume={crowdVolume} capture={capture}
+              photographerCapture={photographerCapture} photographerPosing={photographerPosing}
               touch={touch.preferences} guideOpen={guideOpen} focus={focus} setFocus={setFocus}
               locateRequest={locate} locatedFriend={friend ?? undefined}/>
             <div className="world-caption">
@@ -91,7 +95,8 @@ export default function App() {
           </article>
           {lounge.room && controlsStrip}
           <MatchdayHub lounge={lounge} match={match} activity={activity} setActivity={setActivity} destination={destination} setDestination={setDestination}
-            quality={quality} setQuality={setQuality} quiet={quiet} setQuiet={setQuiet} crowdVolume={crowdVolume} setCrowdVolume={setCrowdVolume} capture={capture}/>
+            quality={quality} setQuality={setQuality} quiet={quiet} setQuiet={setQuiet} crowdVolume={crowdVolume} setCrowdVolume={setCrowdVolume} capture={capture}
+            photographerCapture={photographerCapture} onPhotoCountdown={setPhotographerPosing}/>
         </div>
         <aside className="sidebar">
           {lounge.room ? <RoomCard key={lounge.room.id} lounge={lounge} onLocate={focus ? undefined : playerId => setLocate({ playerId })}/> : <GuestEntry lounge={lounge} ready={ready}/>}

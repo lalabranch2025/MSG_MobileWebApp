@@ -31,8 +31,9 @@ function useFoodBus() {
  * shared/plazaStalls.ts). A click on either, from within reach of its counter, opens its
  * order window; the E key and the on-screen button do the same from WatchStage.
  */
-export default function PlazaStalls({ stadiumId, players, selfId, onInteract, labelLayer }: {
+export default function PlazaStalls({ stadiumId, players, selfId, shortcut, onInteract, labelLayer }: {
   stadiumId: string; players: readonly Player[]; selfId: string | null;
+  shortcut?: PlazaStallId;
   onInteract?: (stall: PlazaStallId) => void; labelLayer: RefObject<HTMLDivElement>;
 }) {
   const colours = useMemo(() => { const kit = fanKitForStadium(stadiumId); return { main: kit.prop, trim: kit.trim }; }, [stadiumId]);
@@ -44,8 +45,6 @@ export default function PlazaStalls({ stadiumId, players, selfId, onInteract, la
   useEffect(() => () => { truck.solid.dispose(); truck.glow.dispose(); }, [truck]);
   useEffect(() => () => { stall.solid.dispose(); stall.glow.dispose(); }, [stall]);
   useEffect(() => () => Object.values(art).forEach(texture => texture.dispose()), [art]);
-  const self = players.find(player => player.id === selfId);
-  const near = self && !self.seatId ? plazaStallNear(self.x, self.z)?.id : undefined;
   const open = (id: PlazaStallId) => (event: ThreeEvent<MouseEvent>) => {
     const player = players.find(item => item.id === selfId);
     if (!player || plazaStallNear(player.x, player.z)?.id !== id) return;
@@ -53,7 +52,7 @@ export default function PlazaStalls({ stadiumId, players, selfId, onInteract, la
   };
   const label = (id: PlazaStallId, text: string, y: number) =>
     <Html portal={labelLayer} center position={[0, y, 0]} zIndexRange={[2, 1]} style={{ pointerEvents: 'none' }}>
-      <span className="matchday-place-label" data-plaza-stall={id} data-near={near === id}>{text}{near === id ? ' · E' : ''}</span>
+      <span className="matchday-place-label" data-plaza-stall={id} data-near={shortcut === id}>{text}{shortcut === id ? ' · E' : ''}</span>
     </Html>;
   return <group name="plaza-stalls">
     <group name="eats-food-truck" position={[FOOD_TRUCK.x, 0, FOOD_TRUCK.z]} onClick={open('truck')} userData={{ model: bus ? 'bus' : 'van' }}>

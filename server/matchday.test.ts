@@ -247,6 +247,17 @@ describe('matchday rooms and shared props', () => {
     expect(distant.state.players.find(player => player.id === distant.self.id)?.snack).toBeNull();
   });
 
+  it('keeps a scarf request at the tunnel from triggering the gallery gesture', async () => {
+    const host = await enter('입구팬', { stadiumId: 'anfield', equipment: 'scarf' });
+    const friend = await enter('동행', { roomId: host.watch.id });
+    host.socket.emit('raiseScarf');
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('가까이'));
+    await vi.waitFor(() => expect(friend.state.players).toHaveLength(2));
+    const actor = friend.state.players.find(p => p.id === host.self.id);
+    expect(actor?.equipment).toBe('scarf');
+    expect(actor?.scarfRaisedAt).toBeUndefined();
+  });
+
   it('lets both fans join one short ritual without restarting it and leaves legacy rooms unchanged', async () => {
     const host = await enter('홈팬', { stadiumId: 'old-trafford' });
     const friend = await enter('동행', { roomId: host.watch.id });
