@@ -24,6 +24,15 @@ export const FOOD_MENU: readonly CatalogItem[] = [
   { id: 'half', name: '골든골 반반', desc: '후라이드 반 + 양념 반', price: 21000, badge: '인기' },
   { id: 'set', name: '응원석 세트', desc: '반반 + 감자튀김 + 콜라 1.25L', price: 25000 },
 ]
+/** The chicken shop sells its own table menu; ids are the table bell's (shared/venueOrders.ts). */
+export const SHOP_MENU: readonly CatalogItem[] = [
+  { id: 'fried', name: '후라이드', desc: '콜라·사이다 포함', price: 19000 },
+  { id: 'yangnyeom', name: '양념', desc: '콜라·사이다 포함', price: 20000 },
+  { id: 'half', name: '반반', desc: '후라이드 반 + 양념 반', price: 21000, badge: '인기' },
+  { id: 'pa', name: '파닭', desc: '파채와 겨자 소스', price: 21000 },
+]
+/** The food a place sells: the truck's matchday menu in the squares, the shop's own in the chicken shop. */
+export const foodMenuFor = (stadiumId: string) => stadiumId === 'chicken-shop' ? SHOP_MENU : FOOD_MENU
 export const FOOD_OPTIONS: readonly { id: string; name: string; price: number }[] = [
   { id: 'boneless', name: '순살로 변경', price: 2000 },
   { id: 'sauce', name: '허니갈릭 소스 추가', price: 500 },
@@ -114,7 +123,7 @@ export function markingOf(state: Pick<OrderState, 'marking' | 'markName' | 'mark
 /** Price of one unit with its extras. */
 export function unitPrice(stall: PlazaStallId, state: OrderState, stadiumId: string): number {
   if (stall === 'truck') {
-    const menu = FOOD_MENU.find(item => item.id === state.item)
+    const menu = foodMenuFor(stadiumId).find(item => item.id === state.item)
     return menu ? menu.price + extrasPrice(state) : 0
   }
   const item = goodsFor(stadiumId).find(goods => goods.id === state.item)

@@ -25,6 +25,11 @@
 .stall-order[data-stall=truck] .stall-steps li { background: #d9dee5; }
 .stall-steps li[data-on=true], .stall-order[data-stall=truck] .stall-steps li[data-on=true] { background: var(--accent); }
 
+.stall-tabs { display: flex; gap: 6px; margin-top: 10px; }
+.stall-tabs button { flex: 1; padding: 8px 6px; border: 1px solid #34475c; border-radius: 10px; background: transparent; color: inherit; font: 700 13px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.stall-order[data-stall=truck] .stall-tabs button { border-color: #d9dee5; }
+.stall-tabs button[aria-selected=true], .stall-order[data-stall=truck] .stall-tabs button[aria-selected=true] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+
 .stall-body { padding: 14px 16px; overflow: auto; flex: 1; }
 .stall-body h3 { margin: 16px 0 8px; font-size: 12px; font-weight: 750; color: #a9b7c9; }
 .stall-body h3:first-child { margin-top: 2px; }

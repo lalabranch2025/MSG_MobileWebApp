@@ -41,7 +41,7 @@
 | `locker_open` / `locker_save` | 내 곰 꾸미기 창 열기·완료 | `where`(`entry` 입장 화면·`room` 관람방), 완료 때 `club_id`·`item`·`fur`·`hat` | ○ | |
 | `look_select` | 관람방 안에서 털색·모자 바꾸기 | `fur`, `hat` | ○ | ○ |
 | `snack_take` / `snack_give` | 가상 간식 받기·건네기 | `snack` | ○ | ○ |
-| `stall_open` / `stall_step` / `stall_handoff` | 광장 푸드트럭·굿즈 가판대 주문 창 열기, 각 단계 도달, 쿠팡이츠·쿠팡으로 넘기기(시연) | `stall`(`truck`·`stall`), 단계 때 `step`(1~5)·`item`, 넘길 때 `item`·`quantity`·`value`(예시 금액). 마킹 이름·번호는 보내지 않음 | ○ | |
+| `stall_open` / `stall_step` / `stall_handoff` | 광장 푸드트럭·굿즈 가판대와 치킨집(테이블 벨·계산대·골목 리어카)의 주문 창 열기, 각 단계 도달, 쿠팡이츠·쿠팡으로 넘기기(시연) | `stall`(`truck` 음식·`stall` 굿즈), `place`(구장·집관 장소 ID), 단계 때 `step`(1~5)·`item`, 넘길 때 `item`·`quantity`·`value`(예시 금액). 마킹 이름·번호는 보내지 않음 | ○ | |
 | `ritual` | 입장 의식 참여 | 서버: `started`(새로 시작했는지) | ○ | ○ |
 | `phase_change` | 경기일 시연 단계 변경 | `phase` | ○ | ○ |
 | `voice_on` / `voice_off` | 근거리 음성 켜기·끄기 | | ○ | ○ |

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MATCHDAY_PHASES } from '../../../shared/matchday'
-import { changeQuantity, cleanMarkName, cleanMarkNumber, FOOD_MENU, foodSlots, freshOrder, goodsFor, goodsReward, LAST_STEP,
+import { CHICKEN_MENUS } from '../../../shared/venueOrders'
+import { changeQuantity, cleanMarkName, cleanMarkNumber, FOOD_MENU, foodMenuFor, foodSlots, freshOrder, goodsFor, goodsReward, LAST_STEP,
   MARKING_PRICE, markingOf, MAX_QUANTITY, nextStep, ORDER_STEPS, orderTotal, pickItem, previousStep, splitShare, toggleOption, withObject, won } from './stallOrder'
 
 describe('order steps', () => {
@@ -103,6 +104,20 @@ describe('merchandise stall', () => {
     expect(markingOf({ marking: 'p10', markName: '', markNumber: '' })).toEqual({ name: 'PLAYER', number: '10' })
     expect(markingOf({ marking: 'mine', markName: '', markNumber: '' })).toEqual({ name: 'MY NAME', number: '00' })
     expect(markingOf({ marking: 'mine', markName: 'KIM', markNumber: '12' })).toEqual({ name: 'KIM', number: '12' })
+  })
+})
+
+describe('chicken shop', () => {
+  it('sells the table bell\'s own menu and prices it like any other food', () => {
+    expect(foodMenuFor('chicken-shop').map(item => item.id)).toEqual([...CHICKEN_MENUS])
+    expect(foodMenuFor('anfield')).toBe(FOOD_MENU)
+    for (const item of foodMenuFor('chicken-shop')) expect(item.name + item.desc).not.toMatch(/맥주|치맥|소주|beer/i)
+    const order = toggleOption(pickItem(freshOrder('truck', 'pre'), 'pa'), 'cola')
+    expect(orderTotal('truck', order, 'chicken-shop')).toBe(21000 + 2500)
+  })
+
+  it('sells indoors only what a fan can wear there: the kit and the cap', () => {
+    expect(goodsFor('chicken-shop').map(item => item.id)).toEqual(['jersey', 'cap'])
   })
 })
 

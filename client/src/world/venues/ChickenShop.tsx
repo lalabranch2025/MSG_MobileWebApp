@@ -9,7 +9,10 @@ import VenueNpcs from './VenueNpcs';
 import { buildChickenShopDecor, CHICKEN_SHOP_COLORS } from './ChickenShopGeometry';
 import { buildChickenAlley, buildScooter } from './ChickenAlleyGeometry';
 import TableFood from './TableFood';
-import { CHICKEN_SHOP } from '../../../../shared/chickenShop';
+import { CHICKEN_SHOP, MERCH_CART } from '../../../../shared/chickenShop';
+import { fanPropsFor } from '../../../../shared/matchday';
+import { BOARD_X, buildMarketStall, stallBoardArt, stallFasciaArt } from '../stadiums/plazaStallGeometry';
+import { createFanGeometry, noNpcRaycast } from '../atmosphere/npcGeometry';
 import { TABLE_HEIGHT, tableWidth, type VenueFurniture } from '../../../../shared/venues';
 import { scooterDepartures, scooterPose, type TableOrder } from '../../../../shared/venueOrders';
 
@@ -154,6 +157,14 @@ export default function ChickenShop({ stadium, match, video, inRoom, onSit, prev
   const part = (id: string) => spec.furniture.find(item => item.id === id);
   const store = part('store'), laundry = part('laundry'), pole = part('pole');
   const scooters = useMemo(() => spec.furniture.filter(item => item.id.startsWith('bike-')), [spec.furniture]);
+  // The alley's merchandise cart: the squares' market stall at the cart's width, in the colours of the
+  // home side of the match on the screens, with a vendor behind the table.
+  const cart = part(MERCH_CART);
+  const market = useMemo(() => {
+    const kit = fanPropsFor(match.homeClubId, stadium.id), colours = { main: kit.prop, trim: kit.trim };
+    return { ...buildMarketStall(colours), fascia: stallFasciaArt(colours), board: stallBoardArt(), vendor: createFanGeometry(false, '#5f6f4c') };
+  }, [match.homeClubId, stadium.id]);
+  useEffect(() => () => Object.values(market).forEach(item => item.dispose()), [market]);
   const orders = tableOrders ?? noOrders;
   const reservedTables = useMemo(() => new Set(orders.map(order => order.tableId)), [orders]);
   // Customer NPCs cheer with the fans' toast; the toast itself follows real video playback.
@@ -224,6 +235,15 @@ export default function ChickenShop({ stadium, match, video, inRoom, onSit, prev
             <planeGeometry args={[laundry.width - 0.3, 0.46]}/><meshBasicMaterial map={art.laundrySign} toneMapped={false}/>
           </mesh>}
         </HideInCutaway>
+        {cart && <HideInCutaway>
+          <group name="chicken-alley-merch-cart" position={[cart.x, 0, cart.z]} rotation-y={Math.PI} scale={cart.width / 3.2}>
+            <mesh geometry={market.solid}><meshStandardMaterial vertexColors roughness={0.9} side={DoubleSide}/></mesh>
+            <mesh geometry={market.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+            <mesh position={[0, 2.5, 1.37]}><planeGeometry args={[2.7, 0.5]}/><meshBasicMaterial map={market.fascia} toneMapped={false} side={DoubleSide}/></mesh>
+            <mesh position={[BOARD_X, 0.43, 1.412]} rotation-x={-0.2}><planeGeometry args={[0.46, 0.64]}/><meshBasicMaterial map={market.board} toneMapped={false}/></mesh>
+            <mesh geometry={market.vendor} position={[0.25, 0, -0.3]} raycast={noNpcRaycast}><meshStandardMaterial vertexColors roughness={0.95}/></mesh>
+          </group>
+        </HideInCutaway>}
         {/* Night lights: a street lamp on the pole and the convenience store's bright front. */}
         {pole && <pointLight position={[pole.x - 1.0, 5.8, pole.z - 0.3]} color="#ffe2b0" intensity={26} distance={16} decay={1.6}/>}
         {store && <pointLight position={[store.x + 0.6, 2.2, front + 1.6]} color="#dffcf6" intensity={8} distance={8}/>}

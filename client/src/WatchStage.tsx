@@ -20,6 +20,9 @@ import { isMatchdayStadium } from '../../shared/matchday'
 import type { YouTubeScreen } from './youtube/useYouTubeScreen'
 import { YouTubeScreenContext, YouTubeScreenLayer } from './youtube/YouTubeScreenLayer'
 import { TablePanel } from './venue/TablePanel'
+import { StallOrderDialog, type StallOrderProps } from './matchday/StallOrderDialog'
+import { CART_FRONT, COUNTER_FRONT } from '../../shared/chickenShop'
+import type { PlazaStallId } from '../../shared/plazaStalls'
 import { tableNotice } from './venue/tableOrders'
 import { useGoalToast } from './venue/useGoalToast'
 import { PubPanel } from './venue/PubPanel'
@@ -86,6 +89,10 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   // Venue tables: the bell panel, notices for this table's party and the goal toast.
   const venueTable = stadium.layout.indoor?.tableOrders && seat?.tableId ? stadium.layout.indoor.tables.find(item => item.id === seat.tableId) : undefined
   const [tableOpen, setTableOpen] = useState(false)
+  // The chicken shop's order window (food and merchandise tabs), opened from the table bell,
+  // the counter or the alley's merchandise cart.
+  const [shop, setShop] = useState<Pick<StallOrderProps, 'stall' | 'startItem' | 'foodReward' | 'party'> | null>(null)
+  useEffect(() => { if (!joined || !stadium.layout.indoor?.tableOrders) setShop(null) }, [joined, stadium.id])
   useEffect(() => { if (!venueTable) setTableOpen(false) }, [venueTable])
   const [partyNotice, setPartyNotice] = useState('')
   const previousOrders = useRef(lounge.tableOrders)
@@ -107,6 +114,10 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const atPubDoor = Boolean(self && !seat && district && nearPubDoor(district, self.x, self.z))
   // The square's food truck and merchandise stall: within reach of a counter, E opens its order window.
   const nearStall = self && !seat && district ? plazaStallNear(self.x, self.z) : undefined
+  // Standing at the chicken shop's counter (food) or in front of the alley's cart (merchandise).
+  const shopPlace = self && !seat && stadium.layout.indoor?.tableOrders ? stadium.layout.locationAt?.(self.x, self.z) : undefined
+  const shopSpot: PlazaStallId | undefined = shopPlace === COUNTER_FRONT ? 'truck' : shopPlace === CART_FRONT ? 'stall' : undefined
+  const openShop = (service: PlazaStallId) => setShop({ stall: service, foodReward: 'box' })
   const indoor = stadium.layout.indoor
   const inPubStreet = Boolean(self && !seat && pubGames && indoor && self.z > indoor.room.maxZ + indoor.wall)
   const travelTarget = district ? 'pub' as const : 'stadium' as const
@@ -150,6 +161,19 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [watching, chat, more, nearbySeat, seat, seatAction])
+  useEffect(() => {
+    if (!shopSpot || shop || nearbySeat || watching || chat || more) return
+    function onKey(event: KeyboardEvent) {
+      if (event.code !== 'KeyE' || event.repeat || event.defaultPrevented || event.isComposing ||
+          event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return
+      if (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.closest('input, textarea, select, [role="textbox"]'))) return
+      event.preventDefault()
+      openShop(shopSpot!)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [shopSpot, shop, nearbySeat, watching, chat, more])
   useEffect(() => {
     if (!nearStall || nearbySeat || watching || chat || more || activityOpen) return
     const stall = nearStall.id
@@ -323,7 +347,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
         </div>
       </div>
       {joined && !watching && !chat && !seat && !voiceSettingsOpen && !guideOpen && !activityOpen && <TouchMovement input={input} sprint={sprint} jump={lounge.jump} layout={touch.layout} side={touch.side}/>}
-      {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat || pubGames || atPubDoor || nearStall) && <div className="seat-action">
+      {joined && !watching && !chat && !more && !voiceSettingsOpen && !guideOpen && (nearbySeat || seat || pubGames || atPubDoor || nearStall || shopSpot) && <div className="seat-action">
         {(nearbySeat || seat) && <button className="glass-button" type="button" aria-keyshortcuts="E" aria-label={seat ? '일어서기' : '앉기'}
           aria-description={seat?.label ?? nearbySeat?.label} title={seat?.label ?? nearbySeat?.label} onClick={seatAction}>
           <kbd aria-hidden="true">E</kbd><span>{seat ? '일어서기' : '앉기'}{nearbySeat && <small>{nearbySeat.label.replace(' 응원석', '')}</small>}</span>
@@ -331,13 +355,19 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
         {nearStall && !activityOpen && <button type="button" className="glass-button stall-button" data-stall={nearStall.id} aria-keyshortcuts="E" onClick={() => onInteract(nearStall.id)}>
           <kbd aria-hidden="true">E</kbd><span>{nearStall.id === 'truck' ? '치킨 주문하기' : '굿즈 구경하기'}<small>{nearStall.label}</small></span>
         </button>}
+        {shopSpot && !shop && <button type="button" className="glass-button stall-button" data-stall={shopSpot} aria-keyshortcuts="E" onClick={() => openShop(shopSpot)}>
+          <kbd aria-hidden="true">E</kbd><span>{shopSpot === 'truck' ? '포장·배달 주문' : '굿즈 구경하기'}<small>{shopSpot === 'truck' ? '카운터 · 쿠팡이츠' : '굿즈 리어카 · 쿠팡'}</small></span>
+        </button>}
         {pubGames && <button type="button" className="glass-button" aria-expanded={pubOpen} onClick={() => setPubOpen(open => !open)}>펍</button>}
         {(atPubDoor || inPubStreet) && <button type="button" className="glass-button travel-button" onClick={() => lounge.travel(travelTarget)}>
           {atPubDoor ? '펍으로 가기' : '경기장으로 행진'}</button>}
         {seat && !overview && <button type="button" className="glass-button" onClick={() => setBoardLookRequest(n => n + 1)}>전광판 바라보기</button>}
         {venueTable && <button type="button" className="glass-button" aria-expanded={tableOpen} onClick={() => setTableOpen(open => !open)}>주문</button>}
       </div>}
-      {joined && !watching && !chat && venueTable && tableOpen && <TablePanel lounge={lounge} table={venueTable} onClose={() => setTableOpen(false)}/>}
+      {joined && !watching && !chat && venueTable && tableOpen && <TablePanel lounge={lounge} table={venueTable} onClose={() => setTableOpen(false)}
+        onShop={(service, startItem) => setShop({ stall: service, startItem, foodReward: 'table', party: { label: '같은 테이블 일행',
+          count: lounge.players.filter(player => player.id !== lounge.selfId && player.seatId && stadium.layout.seatById.get(player.seatId)?.tableId === venueTable.id).length } })}/>}
+      {joined && shop && <StallOrderDialog key={shop.stall + (shop.startItem ?? '')} {...shop} lounge={lounge} near tabs onClose={() => setShop(null)}/>}
       {joined && !watching && !chat && pubGames && pubOpen && <PubPanel lounge={lounge} onClose={() => setPubOpen(false)}/>}
       {joined && !watching && partyNotice && <span className="table-notice" role="status">{partyNotice}</span>}
       {joined && !watching && lounge.travelPrompt && <div className="travel-prompt" role="status">
@@ -346,7 +376,6 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
         <button type="button" aria-label="이동 안내 닫기" onClick={lounge.dismissTravel}>×</button>
       </div>}
       {joined && toasting && <span className="goal-toast" role="status">골! 짠</span>}
-      {joined && !watching && !chat && !seat && stadium.layout.indoor?.tableOrders && venueLabel === '카운터 앞' && <span className="venue-hint">주문은 테이블에 앉아 벨로 해 주세요</span>}
       {joined && !watching && !chat && worldNotice && <span className="world-notice" role="alert">{worldNotice}</span>}
       {active && (playback.blocked || playback.failed) && <div className="playback-prompt">
         {playback.failed && <span role="alert">경기 영상을 불러오지 못했어요.</span>}

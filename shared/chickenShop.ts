@@ -16,6 +16,10 @@ const alleyTables: VenueTable[] = [
   { id: 'y2', label: '야장 2번 테이블', x: -2.5, z: 3.4, seats: 4, facing: 'table' },
 ];
 
+export const MERCH_CART = 'merch-cart';
+/** Where a standing guest can order: at the counter (food to take away or deliver) and at the cart (merchandise). */
+export const COUNTER_FRONT = '카운터 앞', CART_FRONT = '굿즈 리어카 앞';
+
 /** The chicken shop and its alley. Neighbouring buildings are solids outside the walkable ground. */
 export const CHICKEN_SHOP: IndoorSpec = {
   room: { minX: -8, maxX: 8, minZ: -10, maxZ: 0 },
@@ -32,6 +36,10 @@ export const CHICKEN_SHOP: IndoorSpec = {
     { id: 'aircon', label: '스탠드 에어컨', x: 7.55, z: -0.5, width: 0.5, depth: 0.45, height: 1.85 },
     // Alley: delivery scooters parked nose-out toward the lane, 1.5 m apart so either can
     // pull away (see SCOOTER_RIDE), a utility pole and the dead-end wall.
+    // The merchandise cart stands out in the alley to the right of the door, its table toward
+    // the lit shop front (a small copy of the stadium squares' market stall). The walk along
+    // the shop front (z 1.2) and the scooters' lane (z 5.65) pass either side of it.
+    { id: MERCH_CART, label: '굿즈 리어카', x: 3.45, z: 3.35, width: 2.3, depth: 1.7, height: 2.2 },
     { id: 'bike-1', label: '배달 오토바이', x: 6.25, z: 4.4, width: 0.7, depth: 1.8, height: 1.25 },
     { id: 'bike-2', label: '배달 오토바이', x: 7.75, z: 4.4, width: 0.7, depth: 1.8, height: 1.25 },
     { id: 'pole', label: '전봇대', x: 10.6, z: 5.6, width: 0.4, depth: 0.4, height: 9 },
@@ -45,7 +53,10 @@ export const CHICKEN_SHOP: IndoorSpec = {
   tables: [...tables, ...alleyTables],
   zones: [
     { label: '메인 화면 앞', minX: -8, maxX: 8, minZ: -10, maxZ: -8.6 },
-    { label: '카운터 앞', minX: 5.2, maxX: 5.8, minZ: -8.5, maxZ: -3 },
+    // Tables keep their own names up to 0.6 m from their chairs, so this is the strip along the
+    // counter plus the aisle between the two table rows.
+    { label: COUNTER_FRONT, minX: 4.4, maxX: 5.8, minZ: -8.5, maxZ: -3 },
+    { label: CART_FRONT, minX: 2.2, maxX: 4.7, minZ: 0.9, maxZ: 2.3 },
     { label: '편의점 앞', minX: -12, maxX: -8.2, minZ: 0.2, maxZ: 2.6 },
   ],
   directArea: { minX: -3.6, maxX: -2.4, minZ: -8, maxZ: -4 },
