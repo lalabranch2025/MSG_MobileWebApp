@@ -1,7 +1,6 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, SphereGeometry } from 'three';
 import { geometryBatch } from '../venues/batch';
 import { canvasTexture, FONT } from '../venues/pubArt';
-import { TRUCK_AWNING } from '../../../../shared/plazaStalls';
 
 /**
  * Coupang Eats livery, matched by eye to the app and rider bags: a white van, the sky-blue
@@ -30,6 +29,24 @@ export function truckSignArt() {
   return canvasTexture(1024, 200, c => {
     c.fillStyle = EATS.white; c.fillRect(0, 0, 1024, 200);
     wordmark(c, 512, 104, 128);
+  });
+}
+
+/**
+ * Lettering planes on the food bus, in the model's own space (nose toward +z, counter on +x;
+ * foodBusModel.test.ts checks each lies just in front of the panel it covers): the Coupang
+ * Eats panel over the side board's plate, the destination blind over the cab and the menu
+ * at the front end of the upper deck.
+ */
+export const BUS_SIGN = { x: 1.196, y: 2.85, z: -0.1, width: 3.28, height: 0.46 } as const;
+export const BUS_FRONT_SIGN = { y: 2.885, z: 2.315, width: 1.13, height: 0.22 } as const;
+export const BUS_MENU = { x: 1.13, y: 2.85, z: 1.975, width: 0.48, height: 0.64 } as const;
+
+/** The wordmark on a white panel inside the food bus's gold-framed side board (3.28 x 0.46 m). */
+export function busSignArt() {
+  return canvasTexture(1024, 144, c => {
+    c.fillStyle = EATS.white; c.fillRect(0, 0, 1024, 144);
+    wordmark(c, 512, 76, 96);
   });
 }
 
@@ -75,6 +92,13 @@ export function truckMenuArt() {
 }
 
 /**
+ * The code-built van's hatch awning, in its own space (nose toward +z, hatch on -x): hinged at
+ * `hingeY`, `length` along z centred on `z`, `reach` out at `tilt` below level. The van is only
+ * drawn until the Blender food bus loads (PlazaStalls.tsx), so it keeps its own awning.
+ */
+export const VAN_AWNING = { z: -0.75, length: 2.88, reach: 1.25, tilt: 0.32, hingeY: 2.94 } as const;
+
+/**
  * The van in its own space: nose toward +z, 5.4 m long, 2.2 m wide, serving hatch on its
  * right side (-x). `solid` takes scene light; `glow` is unlit (lamps, the lit hatch).
  */
@@ -101,13 +125,13 @@ export function buildFoodTruck() {
   for (const x of [-0.78, 0.78]) glow.box(x, 1.02, 2.71, 0.34, 0.2, 0.03, E.bulb);
   for (const x of [-0.92, 0.92]) glow.box(x, 1.0, -2.71, 0.2, 0.34, 0.03, '#ff5a4e');
   // Roof sign over the hatch (its lettering is a plane in the scene), an extractor cowl and a vent.
-  solid.box(side + 0.1, 3.31, TRUCK_AWNING.z, 0.07, 0.58, 2.72, E.blueDark);
-  for (const z of [-1.2, 1.2]) solid.box(side + 0.1, 3.06, TRUCK_AWNING.z + z, 0.05, 0.1, 0.05, E.steel);
+  solid.box(side + 0.1, 3.31, VAN_AWNING.z, 0.07, 0.58, 2.72, E.blueDark);
+  for (const z of [-1.2, 1.2]) solid.box(side + 0.1, 3.06, VAN_AWNING.z + z, 0.05, 0.1, 0.05, E.steel);
   // Roof: an extractor cowl and a vent, as on a working kitchen van.
   solid.box(0.5, 3.14, -1.8, 0.7, 0.22, 0.7, E.steel);
   solid.cylinder(0.3, 3.2, -0.1, 0.16, 0.36, E.steel);
   // Serving hatch: a lit opening, steel counter, a striped awning on two stays.
-  const { z: hatchZ, length, reach, tilt, hingeY } = TRUCK_AWNING, stripes = 9, strip = length / stripes;
+  const { z: hatchZ, length, reach, tilt, hingeY } = VAN_AWNING, stripes = 9, strip = length / stripes;
   solid.box(side - 0.02, 1.98, hatchZ, 0.06, 1.14, length - 0.14, E.blueDark);
   glow.box(side - 0.06, 1.98, hatchZ, 0.02, 1.0, length - 0.28, E.glow);
   solid.box(side - 0.24, 1.44, hatchZ, 0.52, 0.06, length - 0.1, E.steel);
