@@ -105,5 +105,14 @@
     ],
     "maxTriangles": 750,
     "maxBytes": 40000
+  },
+  "cola_bottle": {
+    "script": "props/cola_bottle.py",
+    "output": "client/public/models/props/cola_bottle.glb",
+    "meshes": [
+      "prop_cola_bottle"
+    ],
+    "maxTriangles": 520,
+    "maxBytes": 35000
   }
 }
