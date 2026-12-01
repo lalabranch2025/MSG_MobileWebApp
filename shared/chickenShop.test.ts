@@ -20,21 +20,25 @@ describe('chicken shop order spots', () => {
     expect(layout.locationAt!(4.6, -2)).toBe('6번 테이블');
   });
 
-  it('stands the cart in the alley as a solid, clear of the door, the tables and the scooters', () => {
-    const cart = part(MERCH_CART), { door, outdoor } = CHICKEN_SHOP;
-    expect(isWalkable(cart.x, cart.z, layout)).toBe(false);
-    expect(cart.z - cart.depth / 2).toBeGreaterThan(outdoor!.area.minZ);
-    // Nobody walking straight out of the door meets it.
-    expect(cart.x - cart.width / 2).toBeGreaterThan(door.x + door.width / 2 - 0.1);
-    for (const other of CHICKEN_SHOP.furniture.filter(item => item.id.startsWith('bike-')))
-      expect(other.x - other.width / 2 - (cart.x + cart.width / 2)).toBeGreaterThan(0.8);
-    // A departing scooter's lane passes behind it.
-    expect(SCOOTER_RIDE.laneZ - (cart.z + cart.depth / 2)).toBeGreaterThan(0.9);
+  it('backs the stall onto the dead-end wall as a solid, clear of the scooters and the pole', () => {
+    const stall = part(MERCH_CART), wall = part('end-wall'), pole = part('pole'), { outdoor } = CHICKEN_SHOP;
+    expect(isWalkable(stall.x, stall.z, layout)).toBe(false);
+    expect(stall.x + stall.width / 2).toBeLessThanOrEqual(outdoor!.area.maxX);
+    expect(wall.x - wall.width / 2 - (stall.x + stall.width / 2)).toBeLessThan(0.3);
+    expect(pole.z - pole.depth / 2 - (stall.z + stall.depth / 2)).toBeGreaterThan(0.8);
+    // The scooters stand nearer the door, more than three metres from the counter.
+    for (const bike of CHICKEN_SHOP.furniture.filter(item => item.id.startsWith('bike-'))) {
+      expect(stall.x - stall.width / 2 - (bike.x + bike.width / 2)).toBeGreaterThan(3);
+      expect(bike.x).toBeLessThan(6.25);
+    }
+    // A scooter leaves westward, away from the stall.
+    expect(SCOOTER_RIDE.exitX).toBeLessThan(0);
   });
 
-  it('leaves the walk along the shop front and the way to the cart open', () => {
-    const cart = part(MERCH_CART), front = zone(CART_FRONT);
-    const lines = [[-10.5, 1.2, 11, 1.2], [CHICKEN_SHOP.door.x, -1, CHICKEN_SHOP.door.x, 1.3], [CHICKEN_SHOP.door.x, 1.3, cart.x, (front.minZ + front.maxZ) / 2]];
+  it('leaves the walk along the shop front and the way to the stall open', () => {
+    const front = zone(CART_FRONT);
+    const lines = [[-10.5, 1.2, 9.8, 1.2], [CHICKEN_SHOP.door.x, -1, CHICKEN_SHOP.door.x, 1.3], [CHICKEN_SHOP.door.x, 1.3, 9.6, 1.3],
+      [9.6, 1.3, (front.minX + front.maxX) / 2, (front.minZ + front.maxZ) / 2]];
     for (const [fromX, fromZ, toX, toZ] of lines) {
       const steps = Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.1);
       for (let step = 0; step < steps; step++) {

@@ -208,7 +208,7 @@ async function sitAtTable(page: Page, actor: ReturnType<Page['locator']>, tableI
   return seat
 }
 
-test('치킨집: 계산대에서 포장 주문한 치킨 상자를 들고, 골목 리어카에서 산 응원 캡을 바로 쓴다', async ({ page }) => {
+test('치킨집: 계산대에서 포장 주문한 치킨 상자를 들고, 골목 노점에서 산 응원 캡을 바로 쓴다', async ({ page }) => {
   test.setTimeout(150_000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -233,10 +233,11 @@ test('치킨집: 계산대에서 포장 주문한 치킨 상자를 들고, 골�
   await expect(actor).toHaveAttribute('data-snack', 'chicken')
   await order.getByRole('button', { name: '돌아가기', exact: true }).click()
 
-  // Out of the door to the cart in the alley; E opens the same window on its merchandise tab.
+  // Out of the door and along the shop front to the street stall at the alley's end; E opens the same window on its merchandise tab.
   await walkToPoint(page, actor, { x: door.x, z: -4.5 })
   await walkToPoint(page, actor, { x: door.x, z: 1.3 })
-  await walkToPoint(page, actor, { x: 3.45, z: 1.5 })
+  await walkToPoint(page, actor, { x: 9.4, z: 1.3 })
+  await walkToPoint(page, actor, { x: 9.5, z: 2.7 })
   await expect(page.locator('.stall-button[data-stall="stall"]')).toBeVisible()
   await page.keyboard.press('e')
   await expect(step).toContainText('아스널 굿즈 · 쿠팡 로켓배송 · 1/5 스토어')
@@ -254,9 +255,10 @@ test('치킨집: 계산대에서 포장 주문한 치킨 상자를 들고, 골�
   await expect(order.getByRole('status')).toContainText('응원 캡을 착용했어요')
   await expect(actor).toHaveAttribute('data-hat', 'cap')
   await order.getByRole('button', { name: '돌아가기', exact: true }).click()
-  await page.getByRole('button', { name: '3인칭으로 전환', exact: true }).click()
+  await walkToPoint(page, actor, { x: 6.6, z: 2.4 })
+  await lookAt(page, { x: 11.2, y: 1.3, z: 2.7 })
   await page.waitForTimeout(800)
-  await screenshot(page, 'merch-cart.png')
+  await screenshot(page, 'merch-stall.png')
   expect(errors).toEqual([])
 })
 

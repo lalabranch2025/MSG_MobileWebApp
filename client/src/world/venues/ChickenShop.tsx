@@ -11,7 +11,7 @@ import { buildChickenAlley, buildScooter } from './ChickenAlleyGeometry';
 import TableFood from './TableFood';
 import { CHICKEN_SHOP, MERCH_CART } from '../../../../shared/chickenShop';
 import { fanPropsFor } from '../../../../shared/matchday';
-import { BOARD_X, buildMarketStall, stallBoardArt, stallFasciaArt } from '../stadiums/plazaStallGeometry';
+import { buildStreetStall, streetStallPriceArt, streetStallSignArt } from './StreetStallGeometry';
 import { createFanGeometry, noNpcRaycast } from '../atmosphere/npcGeometry';
 import { TABLE_HEIGHT, tableWidth, type VenueFurniture } from '../../../../shared/venues';
 import { scooterDepartures, scooterPose, type TableOrder } from '../../../../shared/venueOrders';
@@ -157,12 +157,12 @@ export default function ChickenShop({ stadium, match, video, inRoom, onSit, prev
   const part = (id: string) => spec.furniture.find(item => item.id === id);
   const store = part('store'), laundry = part('laundry'), pole = part('pole');
   const scooters = useMemo(() => spec.furniture.filter(item => item.id.startsWith('bike-')), [spec.furniture]);
-  // The alley's merchandise cart: the squares' market stall at the cart's width, in the colours of the
-  // home side of the match on the screens, with a vendor behind the table.
+  // The street vendor's merchandise stall at the alley's dead end, selling the colours of the
+  // home side of the match on the screens, with the vendor behind the counter.
   const cart = part(MERCH_CART);
   const market = useMemo(() => {
     const kit = fanPropsFor(match.homeClubId, stadium.id), colours = { main: kit.prop, trim: kit.trim };
-    return { ...buildMarketStall(colours), fascia: stallFasciaArt(colours), board: stallBoardArt(), vendor: createFanGeometry(false, '#5f6f4c') };
+    return { ...buildStreetStall(colours), sign: streetStallSignArt(), prices: streetStallPriceArt(), vendor: createFanGeometry(false, '#3f5f8a') };
   }, [match.homeClubId, stadium.id]);
   useEffect(() => () => Object.values(market).forEach(item => item.dispose()), [market]);
   const orders = tableOrders ?? noOrders;
@@ -235,15 +235,15 @@ export default function ChickenShop({ stadium, match, video, inRoom, onSit, prev
             <planeGeometry args={[laundry.width - 0.3, 0.46]}/><meshBasicMaterial map={art.laundrySign} toneMapped={false}/>
           </mesh>}
         </HideInCutaway>
-        {cart && <HideInCutaway>
-          <group name="chicken-alley-merch-cart" position={[cart.x, 0, cart.z]} rotation-y={Math.PI} scale={cart.width / 3.2}>
-            <mesh geometry={market.solid}><meshStandardMaterial vertexColors roughness={0.9} side={DoubleSide}/></mesh>
-            <mesh geometry={market.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
-            <mesh position={[0, 2.5, 1.37]}><planeGeometry args={[2.7, 0.5]}/><meshBasicMaterial map={market.fascia} toneMapped={false} side={DoubleSide}/></mesh>
-            <mesh position={[BOARD_X, 0.43, 1.412]} rotation-x={-0.2}><planeGeometry args={[0.46, 0.64]}/><meshBasicMaterial map={market.board} toneMapped={false}/></mesh>
-            <mesh geometry={market.vendor} position={[0.25, 0, -0.3]} raycast={noNpcRaycast}><meshStandardMaterial vertexColors roughness={0.95}/></mesh>
-          </group>
-        </HideInCutaway>}
+        {/* Modelled counter-forward (+z); a quarter turn faces it west, down the alley. */}
+        {cart && <group name="chicken-alley-merch-stall" position={[cart.x, 0, cart.z]} rotation-y={-Math.PI / 2}>
+          <mesh geometry={market.solid}><meshStandardMaterial vertexColors roughness={0.85} side={DoubleSide}/></mesh>
+          <mesh geometry={market.glow}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
+          <mesh position={[0, 2.42, 1.17]}><planeGeometry args={[2.5, 0.55]}/><meshBasicMaterial map={market.sign} toneMapped={false}/></mesh>
+          <mesh position={[-1.05, 0.98, 0.72]} rotation-x={-0.25}><planeGeometry args={[0.6, 0.3]}/><meshBasicMaterial map={market.prices} toneMapped={false} side={DoubleSide}/></mesh>
+          <mesh geometry={market.vendor} position={[0.35, 0, -0.35]} raycast={noNpcRaycast}><meshStandardMaterial vertexColors roughness={0.95}/></mesh>
+          <pointLight position={[0, 1.7, 0.6]} color="#ffd9a0" intensity={5} distance={6}/>
+        </group>}
         {/* Night lights: a street lamp on the pole and the convenience store's bright front. */}
         {pole && <pointLight position={[pole.x - 1.0, 5.8, pole.z - 0.3]} color="#ffe2b0" intensity={26} distance={16} decay={1.6}/>}
         {store && <pointLight position={[store.x + 0.6, 2.2, front + 1.6]} color="#dffcf6" intensity={8} distance={8}/>}

@@ -93,7 +93,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const venueTable = stadium.layout.indoor?.tableOrders && seat?.tableId ? stadium.layout.indoor.tables.find(item => item.id === seat.tableId) : undefined
   const [tableOpen, setTableOpen] = useState(false)
   // The indoor venues' order window (food and merchandise tabs). Chicken shop: the table bell,
-  // the counter and the alley's merchandise cart. Pub: the pub panel, the bar and the merchandise shelf.
+  // the counter and the alley's street stall. Pub: the pub panel, the bar and the merchandise shelf.
   const [shop, setShop] = useState<Pick<StallOrderProps, 'stall' | 'startItem' | 'foodReward' | 'party'> | null>(null)
   useEffect(() => { if (!joined || !stadium.layout.indoor) setShop(null) }, [joined, stadium.id])
   useEffect(() => { if (!venueTable) setTableOpen(false) }, [venueTable])
@@ -117,7 +117,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const atPubDoor = Boolean(self && !seat && district && nearPubDoor(district, self.x, self.z))
   // The square's food truck and merchandise stall: within reach of a counter, E opens its order window.
   const nearStall = self && !seat && district ? plazaStallNear(self.x, self.z) : undefined
-  // Standing where an indoor venue sells: the chicken shop's counter (food) and alley cart
+  // Standing where an indoor venue sells: the chicken shop's counter (food) and street stall
   // (merchandise), the pub's bar (food) and merchandise shelf.
   const shopPlace = self && !seat && stadium.layout.indoor ? stadium.layout.locationAt?.(self.x, self.z) : undefined
   const pubBar = self && !seat && pubGames ? stadium.layout.indoor!.tables.find(table => table.mingle) : undefined
@@ -366,7 +366,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
         </button>}
         {shopSpot && !shop && <button type="button" className="glass-button stall-button" data-stall={shopSpot} aria-keyshortcuts={nearbySeat ? undefined : 'E'} onClick={() => openShop(shopSpot)}>
           {/* With a chair in reach, E sits down; the order window is then opened with this button. */}
-          {!nearbySeat && <kbd aria-hidden="true">E</kbd>}<span>{shopSpot === 'truck' ? (pubGames ? '집으로 음식 주문' : '포장·배달 주문') : '굿즈 구경하기'}<small>{shopSpot === 'truck' ? (pubGames ? '바 · 쿠팡이츠' : '카운터 · 쿠팡이츠') : (pubGames ? '굿즈 선반 · 쿠팡' : '굿즈 리어카 · 쿠팡')}</small></span>
+          {!nearbySeat && <kbd aria-hidden="true">E</kbd>}<span>{shopSpot === 'truck' ? (pubGames ? '집으로 음식 주문' : '포장·배달 주문') : '굿즈 구경하기'}<small>{shopSpot === 'truck' ? (pubGames ? '바 · 쿠팡이츠' : '카운터 · 쿠팡이츠') : (pubGames ? '굿즈 선반 · 쿠팡' : '굿즈 노점 · 쿠팡')}</small></span>
         </button>}
         {pubGames && <button type="button" className="glass-button" aria-expanded={pubOpen} onClick={() => setPubOpen(open => !open)}>펍</button>}
         {(atPubDoor || inPubStreet) && <button type="button" className="glass-button travel-button" onClick={() => lounge.travel(travelTarget)}>
