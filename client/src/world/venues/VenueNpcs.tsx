@@ -5,6 +5,7 @@ import type { Seat } from '../../../../shared/seats';
 import { tableHeight, type VenueTable } from '../../../../shared/venues';
 import { createFanGeometry, noNpcRaycast } from '../atmosphere/npcGeometry';
 import { CHICKEN_SHOP_CUSTOMERS, CUSTOMER_SHIRTS, customerSpots, visibleCustomers } from './customers';
+import { BOTTLE_SCALE, NPC_BOTTLE, NPC_TRAY_Z, NPC_TRAYS, TRAY_SCALE, tableFoodMaterial, useTableFoodModels } from './tableFoodModels';
 
 function nameTag(text: string) {
   const canvas = document.createElement('canvas');
@@ -46,6 +47,8 @@ export default function VenueNpcs({ seats, seatById, players, tables, owner, res
   const ownerGeometry = useMemo(() => createFanGeometry(false, '#efece4'), []);
   const material = useMemo(() => new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), []);
   const tag = useMemo(() => nameTag(ownerLabel), [ownerLabel]);
+  // The chicken shop's trays and cola come from Blender models once loaded; the pub skips the download.
+  const foodModels = useTableFoodModels(food === 'chicken');
   useEffect(() => () => {
     poses.flat().forEach(geometry => geometry.dispose()); ownerGeometry.dispose(); material.dispose(); tag.dispose();
   }, [poses, ownerGeometry, material, tag]);
@@ -71,12 +74,18 @@ export default function VenueNpcs({ seats, seatById, players, tables, owner, res
     </group>)}
     {food === 'chicken' && servedTables.map(table => {
       // The napkin holder and radish cup stay in the middle; food and cola take the north half.
+      const tray = foodModels?.trays[NPC_TRAYS[tables.indexOf(table) % NPC_TRAYS.length]];
       return <group key={table.id} name="venue-customer-table" position={[table.x, tableHeight(table), table.z]}>
-        <mesh position={[0, 0.04, -0.18]} raycast={noNpcRaycast}><boxGeometry args={[0.36, 0.08, 0.3]}/><meshStandardMaterial color="#e2c38c"/></mesh>
-        {[-0.08, 0, 0.08].map((dx, i) => <mesh key={i} position={[dx, 0.1, -0.18 + (i - 1) * 0.06]} raycast={noNpcRaycast}>
-          <boxGeometry args={[0.09, 0.06, 0.08]}/><meshStandardMaterial color={i === 1 ? '#8b3a1c' : '#b06a2c'}/>
-        </mesh>)}
-        <mesh position={[0.42, 0.13, 0.15]} raycast={noNpcRaycast}><cylinderGeometry args={[0.04, 0.04, 0.26, 10]}/><meshStandardMaterial color="#9b1c1c"/></mesh>
+        {foodModels && tray ? <>
+          <mesh geometry={tray} material={tableFoodMaterial} position-z={NPC_TRAY_Z} scale={TRAY_SCALE} raycast={noNpcRaycast}/>
+          <mesh geometry={foodModels.cola} material={tableFoodMaterial} position={[NPC_BOTTLE.x, 0, NPC_BOTTLE.z]} scale={BOTTLE_SCALE} raycast={noNpcRaycast}/>
+        </> : <>
+          <mesh position={[0, 0.04, NPC_TRAY_Z]} raycast={noNpcRaycast}><boxGeometry args={[0.36, 0.08, 0.3]}/><meshStandardMaterial color="#e2c38c"/></mesh>
+          {[-0.08, 0, 0.08].map((dx, i) => <mesh key={i} position={[dx, 0.1, NPC_TRAY_Z + (i - 1) * 0.06]} raycast={noNpcRaycast}>
+            <boxGeometry args={[0.09, 0.06, 0.08]}/><meshStandardMaterial color={i === 1 ? '#8b3a1c' : '#b06a2c'}/>
+          </mesh>)}
+          <mesh position={[NPC_BOTTLE.x, 0.13, NPC_BOTTLE.z]} raycast={noNpcRaycast}><cylinderGeometry args={[0.04, 0.04, 0.26, 10]}/><meshStandardMaterial color="#9b1c1c"/></mesh>
+        </>}
         {[-0.35, 0.3].map(dx => <mesh key={dx} position={[dx, 0.05, 0.22]} raycast={noNpcRaycast}>
           <cylinderGeometry args={[0.035, 0.03, 0.1, 10]}/><meshStandardMaterial color="#c9e2ec" transparent opacity={0.7}/>
         </mesh>)}
