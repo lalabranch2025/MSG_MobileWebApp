@@ -3,6 +3,7 @@ import type { DemoAccess, Equipment, MatchdayMood, MatchdayPhase, RoomVisibility
 import type { ChickenMenu, TableOrder } from './venueOrders.js';
 import type { PubItem, PubState } from './pubGames.js';
 import type { AvatarLook } from './avatarLook.js';
+import type { BakSide, BakState } from './bakGame.js';
 import type { PlazaPlace } from './plazaTeleport.js';
 
 export const NICKNAME_MAX = 16;
@@ -144,6 +145,14 @@ export interface ClientToServerEvents {
   dartsThrow: () => void;
   dartsLeave: () => void;
   scarfHang: (clubId: string) => void;
+  /**
+   * 박터트리기 (shared/bakGame.ts), halftime in stadium rooms. Join moves the fan to their
+   * side's line; `side` is only read when they support neither club of the match.
+   */
+  bakJoin: (side?: BakSide) => void;
+  /** `at`: the moment the fan pressed, in server time (see BAK_LATENCY_ALLOWANCE_MS). */
+  bakThrow: (at: number) => void;
+  bakLeave: () => void;
   /** Move to the paired room, keeping the participant ID (see docs/VENUE-LINK.md). */
   travel: (to: TravelTarget) => void;
   /** Matchday squares: go straight to a hub place; the server picks the spot (shared/plazaTeleport.ts). */
@@ -166,6 +175,8 @@ export interface ServerToClientEvents {
   tables: (orders: TableOrder[]) => void;
   /** The pub's rounds, quiz, darts and scarves, sent on join and whenever they change. */
   pub: (state: PubState) => void;
+  /** Stadium rooms' 박터트리기, sent on join, on changes and (batched) after throws. */
+  bak: (state: BakState) => void;
   /** Someone in this room has gone to the paired room; the others may follow. */
   travelled: (traveller: { participantId: string; nickname: string }, to: TravelTarget) => void;
   voicePeer: (peer: VoicePeer) => void;

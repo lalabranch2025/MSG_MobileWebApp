@@ -17,6 +17,8 @@ export const ANALYTICS_EVENTS = [
   'stall_open', 'stall_step', 'stall_handoff',
   // Matchday hub: going straight to a square place instead of walking there.
   'teleport',
+  // Halftime 박터트리기 (server): joining a side, and each participant's part in a finished round.
+  'bak_join', 'bak_round',
 ] as const;
 export type AnalyticsEvent = typeof ANALYTICS_EVENTS[number];
 export type AnalyticsParams = Record<string, string | number | boolean | undefined>;
