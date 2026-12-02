@@ -133,11 +133,11 @@ test('안필드: 스카프와 간식을 공유하고 실제 수변 사진이 담
 
     // With walking chosen, a distant destination only guides the walker; it must not open the shop remotely.
     await hub(page).getByRole('button', { name: '걸어서 가기', exact: true }).click()
-    await hub(page).getByRole('button', { name: /^서포터 스토어/ }).click()
+    await hub(page).getByRole('button', { name: /^클럽 스토어/ }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await cityEntry(page, actor)
     await walkToPoint(page, actor, { x: -16, z: 36 }, true)
-    const store = await openPlace(page, '서포터 스토어')
+    const store = await openPlace(page, '클럽 스토어')
     await store.getByRole('button', { name: /^응원 스카프/ }).click()
     await expect(actor).toHaveAttribute('data-equipment', 'scarf')
     await expect(peer(friend, '스카프팬')).toHaveAttribute('data-equipment', 'scarf')

@@ -134,6 +134,17 @@ describe('matchday rooms and shared props', () => {
     await vi.waitFor(() => expect(spurs.state.players[0]?.equipment).toBe('scarf'));
     restored.socket.emit('equip', null);
     await vi.waitFor(() => expect(restored.state.players[0]?.equipment).toBeNull());
+    // The cheering tools are offered at every matchday stadium, and survive a reconnect like club props.
+    spurs.socket.emit('equip', 'taegeukgi');
+    await vi.waitFor(() => expect(spurs.state.players[0]?.equipment).toBe('taegeukgi'));
+    united.socket.emit('equip', 'chicken-lightstick');
+    await vi.waitFor(() => expect(united.state.players[0]?.equipment).toBe('chicken-lightstick'));
+    host.socket.disconnect();
+    const back = await enter('응원봉복귀', { roomId: host.watch.id, resumeKey: host.key });
+    back.socket.emit('equip', 'ball-horn');
+    await vi.waitFor(() => expect(back.state.players.find(player => player.participantId === host.self.participantId)?.equipment).toBe('ball-horn'));
+    const resumed = await enter('나팔복귀', { roomId: host.watch.id, resumeKey: host.key });
+    expect(resumed.self.equipment).toBe('ball-horn');
   });
 
   it('starts guests on the home side and lets them support either match team or none', async () => {
