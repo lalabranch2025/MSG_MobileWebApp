@@ -11,6 +11,7 @@ import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
 import type { ChickenMenu, TableOrder } from '../../shared/venueOrders'
 import type { PubItem, PubState } from '../../shared/pubGames'
 import type { PlazaPlace } from '../../shared/plazaTeleport'
+import type { BakSide, BakState } from '../../shared/bakGame'
 import type {
   BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, TravelTarget, WatchRoom,
 } from '../../shared/protocol'
@@ -83,6 +84,8 @@ export function useLounge() {
   const [tableOrders, setTableOrders] = useState<TableOrder[] | null>(null)
   // The pub's rounds, quiz, darts and scarves; null until the room's first state arrives.
   const [pubState, setPubState] = useState<PubState | null>(null)
+  // Stadium rooms' halftime 박터트리기; null until the room's first state arrives.
+  const [bakState, setBakState] = useState<BakState | null>(null)
   // Someone from the party went to the paired room (pub or stadium); the guest may follow.
   const [travelPrompt, setTravelPrompt] = useState<{ nickname: string; to: TravelTarget } | null>(null)
   const voice = useProximityVoice(socket, selfId, players, room?.id ?? null, getStadium(room?.stadiumId).layout)
@@ -174,6 +177,7 @@ export function useLounge() {
       setPlayers([])
       setTableOrders(null)
       setPubState(null)
+      setBakState(null)
       setJoining(false)
       setCorrection(null)
       awaitingJoin.current = false
@@ -184,6 +188,7 @@ export function useLounge() {
     connection.on('players', roster => { if (wanted.current) setPlayers(roster) })
     connection.on('tables', orders => { if (wanted.current) setTableOrders(orders) })
     connection.on('pub', state => { if (wanted.current) setPubState(state) })
+    connection.on('bak', state => { if (wanted.current) setBakState(state) })
     connection.on('travelled', (traveller, to) => { if (wanted.current) setTravelPrompt({ nickname: traveller.nickname, to }) })
     connection.on('roomUpdated', updated => {
       if (wanted.current?.roomId === updated.id) setRoom(updated)
@@ -221,6 +226,7 @@ export function useLounge() {
         setPlayers([player])
         setTableOrders(null)
         setPubState(null)
+        setBakState(null)
         setMessages([])
         setTravelPrompt(null)
         // The local pose jumps to the arrival point, as for any server correction.
@@ -254,6 +260,7 @@ export function useLounge() {
       setPlayers([])
       setTableOrders(null)
       setPubState(null)
+      setBakState(null)
       setMessages([])
       setJoining(false)
       setError('초대방이 만료되었거나 링크가 올바르지 않습니다. 새 방을 열어 주세요.')
@@ -317,6 +324,7 @@ export function useLounge() {
     setPlayers([])
     setTableOrders(null)
     setPubState(null)
+    setBakState(null)
     setMessages([])
     setError('')
     setCorrection(null)
@@ -422,11 +430,17 @@ export function useLounge() {
     dartsLeave: () => pubEmit(s => s.emit('dartsLeave')),
     scarfHang: (clubId: string) => pubEmit(s => s.emit('scarfHang', clubId)),
   }
+  // 박터트리기: the server judges each throw at the moment pressed, in its own clock.
+  const bak = {
+    join: (side?: BakSide) => pubEmit(s => s.emit('bakJoin', side)),
+    throw: () => pubEmit(s => s.emit('bakThrow', serverNow())),
+    leave: () => pubEmit(s => s.emit('bakLeave')),
+  }
   // The hub card names the place; the server answers with `corrected` at the spot it chose.
   function teleport(place: PlazaPlace) {
     if (socket.current?.connected && selfId) { setError(''); socket.current.emit('teleport', place); track('teleport', { target: place }) }
   }
   function travel(to: TravelTarget) { if (socket.current?.connected && selfId) { setError(''); setTravelPrompt(null); socket.current.emit('travel', to) } }
   return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, setLook, snackTake, snackGive, ritual, raiseScarf, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, teleport, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, setLook, snackTake, snackGive, ritual, raiseScarf, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, bakState, bak, teleport, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
 }

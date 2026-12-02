@@ -18,6 +18,8 @@ export interface StadiumAtmosphereProps {
   quality: AtmosphereQuality;
   quiet: boolean;
   ritualAt?: number;
+  /** Server time a halftime 박 opened: the crowd and crew applaud (matchReaction.ts). */
+  applauseAt?: number;
   serverNow?: () => number;
   onInteract?: (role: StaffRole) => void;
   destination?: Destination;
@@ -55,7 +57,7 @@ export default function StadiumAtmosphere(props: StadiumAtmosphereProps) {
       quiet={props.quiet} onInteract={props.onInteract} labelLayer={props.labelLayer} serverNow={props.serverNow} destination={props.destination} photographerPosing={props.photographerPosing}/>}
     {config && <Crowd {...props} low={low}/>}
     {crew && <StadiumCrew stadium={props.stadium} players={props.players} selfId={props.selfId} video={props.video}
-      phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow}
+      phase={props.phase} low={low} quiet={props.quiet} ritualAt={props.ritualAt} serverNow={props.serverNow} applauseAt={props.applauseAt}
       labelLayer={props.labelLayer}/>}
   </group>;
 }

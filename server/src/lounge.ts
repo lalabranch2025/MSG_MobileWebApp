@@ -22,6 +22,8 @@ import { chosenLook, isFur, isHat, lookOf } from '../../shared/avatarLook.js';
 import { RoomFootball } from '../../shared/football.js';
 import { CHICKEN_MENUS, ORDER_RATE, ORDER_RETENTION_MS, type TableOrder } from '../../shared/venueOrders.js';
 import { PubGames } from './pubGames.js';
+import { BakGame, type BakRoundSummary } from './bakGame.js';
+import { BAK_RIG, bakArrival, bakBallSpot, bakEscape, bakLayout, bakPoles, inBakZone } from '../../shared/bakGame.js';
 import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
   ROOM_VISIBILITIES, SCARF_RAISE_DURATION_MS, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
 import { ZoneTracker, zoneAt, type AnalyticsEvent, type AnalyticsParams } from '../../shared/analytics.js';
@@ -101,6 +103,13 @@ interface RoomState {
   emptyTables: Map<string, number>;
   /** The pub's rounds, quiz, darts and scarves (venues with pubGames only). */
   pub?: PubGames;
+  /** Halftime 박터트리기 (matchday stadium rooms only). */
+  bak?: BakGame;
+}
+
+/** What walkers collide with: at halftime a stadium room's 박 stands are out on the pitch. */
+function walkingLayout(room: RoomState) {
+  return room.bak && room.info.phase === 'halftime' ? bakLayout(room.layout) : room.layout;
 }
 
 /** Players sitting at a venue table right now: the table's party. */
@@ -158,7 +167,10 @@ export function createLounge(options: LoungeOptions = {}) {
     for (const [id, room] of rooms) {
       if (room.emptyUntil <= time) { rooms.delete(id); continue; }
       for (const [key, session] of room.sessions) {
-        if (session.restoreUntil <= time) room.sessions.delete(key);
+        if (session.restoreUntil > time) continue;
+        room.sessions.delete(key);
+        // A fan who dropped out of 박터트리기 keeps their place only while they could still return.
+        if (room.bak?.leave(session.player.participantId)) io.to(id).emit('bak', room.bak.state);
       }
       for (const p of room.players.values()) {
         if (p.emote && time - p.emoteAt >= 3000) { p.emote = null; room.dirty = true; }
@@ -177,6 +189,7 @@ export function createLounge(options: LoungeOptions = {}) {
       }
       if (ordersChanged) io.to(id).emit('tables', [...room.orders.values()]);
       if (room.pub?.tick(time)) io.to(id).emit('pub', room.pub.state);
+      if (room.bak?.tick(time)) io.to(id).emit('bak', room.bak.state);
       if (room.dirty) {
         io.to(id).emit('players', [...room.players.values()]);
         room.dirty = false;
@@ -213,8 +226,52 @@ export function createLounge(options: LoungeOptions = {}) {
       football: stadium.layout.field ? new RoomFootball(stadium.layout, now()) : undefined,
       ballSentAt: 0, ballRevision: -1, ballImportant: -1, orders: new Map(), emptyTables: new Map(),
       pub: stadium.layout.indoor?.pubGames ? new PubGames(stadium.layout) : undefined };
+    if (isMatchdayStadium(stadium.id) && stadium.layout.field) {
+      const [home, away] = roomTeams(info);
+      created.bak = new BakGame(stadium.layout.field, home, away, {
+        onRoundEnd: summary => recordRound(created, summary),
+        present: participantId => [...created.players.values()].some(player => player.participantId === participantId),
+      });
+      created.bak.setOpen(info.phase === 'halftime', now());
+    }
     rooms.set(info.id, created);
     return created;
+  }
+  /**
+   * Halftime puts the two 박 stands on the pitch: the football bounces off their poles and is
+   * moved to the far half if it is on the near one, and anyone standing on a pole's base is
+   * stepped in front of it. Any other phase takes them away again.
+   */
+  function setBakOut(room: RoomState, out: boolean) {
+    const field = room.layout.field;
+    if (!room.bak || !field) return;
+    room.football?.setPosts(out ? bakPoles(field).map(pole => ({ x: pole.x, z: pole.z, radius: BAK_RIG.baseHalf })) : []);
+    if (!out) return;
+    const ball = room.football;
+    if (ball && ball.state.z > field.centerZ) ball.park(bakBallSpot(field), now(), room.players.values());
+    for (const player of room.players.values()) {
+      const escape = player.seatId ? undefined : bakEscape(room.layout, player.x, player.z);
+      if (!escape) continue;
+      Object.assign(player, escape);
+      io.to(player.id).emit('corrected', escape);
+      room.dirty = true;
+    }
+  }
+  /** Room-level analytics for a participant who may not be the socket handling the event. */
+  function recordFor(room: RoomState, participantId: string, event: AnalyticsEvent, params: AnalyticsParams = {}) {
+    if (!options.analytics) return;
+    try {
+      options.analytics({ ...params, event, at: now(), room_id: room.info.id, stadium_id: room.info.stadiumId, participant_id: participantId });
+    } catch { /* Logging must never interrupt the room. */ }
+  }
+  /** One line per participant of a finished 박터트리기 round. */
+  function recordRound(room: RoomState, summary: BakRoundSummary) {
+    for (const player of summary.players) {
+      const opponent = player.side === 'home' ? 'away' : 'home';
+      recordFor(room, player.participantId, 'bak_round', { round: summary.round, side: player.side, hits: player.hits,
+        throws: player.throws, outcome: summary.winner === null ? 'draw' : summary.winner === player.side ? 'win' : 'lose',
+        reason: summary.reason, vs_npc: summary.npcSides.includes(opponent), participants: summary.players.length });
+    }
   }
   const liveRoom = (id: string | undefined) => {
     const found = id ? rooms.get(id) : undefined;
@@ -251,6 +308,9 @@ export function createLounge(options: LoungeOptions = {}) {
     const canClock = withinRate(8, 1000);
     const canChangeTeam = withinRate(4, 2000);
     const canChangeLook = withinRate(4, 2000);
+    // Joining or leaving 박터트리기; throws also wait out a cooldown that the game checks.
+    const canBak = withinRate(6, 2000);
+    const canThrow = withinRate(4, 1000);
     const notice = (message: string) => { if (canNotify()) socket.emit('notice', message); };
     // A visit is one socket's stay in a room; a resumed session starts a new one marked returning.
     const zones = new ZoneTracker();
@@ -279,6 +339,8 @@ export function createLounge(options: LoungeOptions = {}) {
       // A darts player who leaves stops the game for both; the rest of the pub state stays.
       const leaving = room.players.get(socket.id);
       if (leaving && room.pub?.dartsLeave(leaving.participantId, now())) io.to(room.info.id).emit('pub', room.pub.state);
+      // Leaving for good ends their 박터트리기 place; a dropped connection keeps it until the session expires.
+      if (leaving && !canRestore && room.bak?.leave(leaving.participantId)) io.to(room.info.id).emit('bak', room.bak.state);
       room.voice.disable(socket.id);
       const session = room.sessions.get(ownKey);
       if (standingPose && session) Object.assign(session.player, standingPose, { seatId: null });
@@ -393,6 +455,9 @@ export function createLounge(options: LoungeOptions = {}) {
     // Seat the guest in `target` (a new admission, a resumed session or a move between paired rooms).
     function admit(target: RoomState, player: Player, key: string) {
       room = target;
+      // A restored standing position may lie on a 박 pole that went up while the guest was away.
+      const escape = !player.seatId && target.bak && target.info.phase === 'halftime' ? bakEscape(target.layout, player.x, player.z) : undefined;
+      if (escape) Object.assign(player, escape);
       // Matchday rooms and the pub (its halftime quiz) remember who created the room.
       if ((isMatchdayStadium(target.info.stadiumId) || target.pub) && !target.info.hostParticipantId) {
         target.info.hostParticipantId = player.participantId;
@@ -410,6 +475,19 @@ export function createLounge(options: LoungeOptions = {}) {
       if (target.football) socket.emit('ball', target.football.snapshot(target.info.id, now()));
       if (target.layout.indoor?.tableOrders) socket.emit('tables', [...target.orders.values()]);
       if (target.pub) socket.emit('pub', target.pub.state);
+      if (target.bak) socket.emit('bak', target.bak.state);
+      target.dirty = true;
+    }
+    /** Put a guest somewhere the server chose (a hub place, a 박 line), standing. */
+    function placeAt(target: RoomState, player: Player, arrival: Pose) {
+      standingPose = null;
+      Object.assign(player, arrival, { seatId: null });
+      target.voice.updatePosition(player, target.players);
+      socket.emit('corrected', arrival);
+      // Walking resumes from the arrival with a fresh allowance, as after standing up.
+      credit = maxCredit;
+      lastMove = performance.now();
+      lastAcceptedMove = lastMove;
       target.dirty = true;
     }
     /**
@@ -485,15 +563,7 @@ export function createLounge(options: LoungeOptions = {}) {
       const others = [...room.players.values()].filter(other => other.id !== player.id);
       const arrival = plazaArrival(room.info.stadiumId, place, room.layout, others);
       if (!arrival) { notice('지금은 그곳으로 바로 갈 수 없어요. 걸어서 가 주세요.'); return; }
-      standingPose = null;
-      Object.assign(player, arrival, { seatId: null });
-      room.voice.updatePosition(player, room.players);
-      socket.emit('corrected', arrival);
-      // Walking resumes from the arrival with a fresh allowance, as after standing up.
-      credit = maxCredit;
-      lastMove = performance.now();
-      lastAcceptedMove = lastMove;
-      room.dirty = true;
+      placeAt(room, player, arrival);
       record('teleport', { target: place });
       recordZones(now());
     });
@@ -571,7 +641,7 @@ export function createLounge(options: LoungeOptions = {}) {
       credit = Math.min(speed * 0.45, credit + speed * (moveTime - lastMove) / 1000);
       lastMove = moveTime;
       const distance = Math.hypot(pose.x - player.x, pose.z - player.z);
-      if (distance > credit || !validPath(player, pose, distance, room.layout)) { correct(); return; }
+      if (distance > credit || !validPath(player, pose, distance, walkingLayout(room))) { correct(); return; }
       credit -= distance;
       room.football?.touch(player, player, pose, (moveTime - lastAcceptedMove) / 1000, speed, now());
       lastAcceptedMove = moveTime;
@@ -620,6 +690,7 @@ export function createLounge(options: LoungeOptions = {}) {
       player.team = clubId;
       room.dirty = true;
       record('team_select', { club_id: clubId ?? 'none' });
+      if (room.bak?.teamChanged(player)) io.to(room.info.id).emit('bak', room.bak.state);
     });
     socket.on('look', look => {
       const player = room?.players.get(socket.id);
@@ -750,6 +821,50 @@ export function createLounge(options: LoungeOptions = {}) {
       record('phase_change', { phase });
       // Presentation phases never change the shared video clock or fabricate a live feed.
       io.to(room.info.id).emit('roomUpdated', room.info);
+      // 박터트리기 belongs to halftime: it opens there and any other phase drops the round in play.
+      if (room.bak?.setOpen(phase === 'halftime', now())) {
+        setBakOut(room, phase === 'halftime');
+        io.to(room.info.id).emit('bak', room.bak.state);
+      }
+    });
+    /**
+     * 박터트리기: joining puts the fan on a free spot of their side's line (unless already in
+     * that throwing area). A fan who supports neither club picks a side and wears its kit.
+     */
+    socket.on('bakJoin', requested => {
+      const player = room?.players.get(socket.id);
+      if (!room?.bak || !player || !canBak()) return;
+      const side = room.bak.sideFor(player, requested);
+      const result = room.bak.join(player, side, now());
+      if (typeof result === 'string' || !side) { notice(typeof result === 'string' ? result : '응원할 팀을 골라 참가해 주세요.'); return; }
+      const clubId = room.bak.state.teams[side].clubId;
+      if (player.team !== clubId) {
+        player.team = clubId;
+        room.dirty = true;
+        record('team_select', { club_id: clubId });
+      }
+      if (result) {
+        io.to(room.info.id).emit('bak', room.bak.state);
+        record('bak_join', { side });
+      }
+      if (!player.seatId && inBakZone(room.layout.field!, side, player.x, player.z)) return;
+      const others = [...room.players.values()].filter(other => other.id !== player.id);
+      const arrival = bakArrival(room.layout, side, others);
+      if (!arrival) return;
+      placeAt(room, player, arrival);
+      recordZones(now());
+    });
+    socket.on('bakThrow', at => {
+      const player = room?.players.get(socket.id);
+      if (!room?.bak || !player || !canThrow()) return;
+      // Accepted throws are sent with the room's next tick; only refusals answer at once.
+      const result = room.bak.throw(player, at, now());
+      if (typeof result === 'string') notice(result);
+    });
+    socket.on('bakLeave', () => {
+      const player = room?.players.get(socket.id);
+      if (!room?.bak || !player || !canBak()) return;
+      if (room.bak.leave(player.participantId)) io.to(room.info.id).emit('bak', room.bak.state);
     });
   });
   return {

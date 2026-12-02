@@ -29,6 +29,14 @@ describe('fan poses', () => {
     expect(ritual).toEqual(targetPose({ ...base, group: 'away', reaction: 'despair' }));
   });
 
+  it('stands everyone up, away supporters too, to applaud a halftime 박터트리기 winner', () => {
+    for (const fan of [base, { ...base, group: 'away' as const, reaction: 'despair' as const }, { ...base, group: 'elder' as const, reaction: 'clapStand' as const }]) {
+      const pose = targetPose({ ...fan, moment: 'applause', since: 0.4 });
+      expect(pose.drop).toBe(0); expect(pose.armP[0]).toBeCloseTo(1.25); expect(pose.armR[0]).toBeLessThan(-0.29);
+    }
+    expect(targetPose({ ...base, moment: 'applause', since: -0.1 }).drop).toBeCloseTo(seatedPose().drop);
+  });
+
   it('raises scarves at the entrance ritual, or pennants at Old Trafford', () => {
     expect(targetPose({ ...base, group: 'ultra', reaction: 'twirl', moment: 'ritual', since: 1 }).show.heldScarf).toBe(true);
     const flag = targetPose({ ...base, group: 'ultra', reaction: 'twirl', moment: 'ritual', since: 1, celebration: 'flag' });

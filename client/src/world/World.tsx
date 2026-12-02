@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { TableOrder } from '../../../shared/venueOrders';
 import type { PubState } from '../../../shared/pubGames';
+import { bakLayout, type BakState } from '../../../shared/bakGame';
 import { Component, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NeutralToneMapping, PMREMGenerator } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -27,12 +28,14 @@ import PlazaStalls from './stadiums/PlazaStalls';
 import { PlazaNpcFocus } from './PlazaNpcFocus';
 import type { PlazaStallId } from '../../../shared/plazaStalls';
 import type { Destination } from '../matchday/MatchdayHub';
-import { fanPropsFor } from '../../../shared/matchday';
+import { fanPropsFor, isMatchdayStadium } from '../../../shared/matchday';
 import AdBoards from './stadiums/AdBoards';
 import { YouTubeScreenContext } from '../youtube/YouTubeScreenLayer';
 
 // The pub's front in a stadium city square; loaded only for stadiums with a city.
 const PubFront = lazy(() => import('./venues/PubFront'));
+// Halftime 박터트리기 stands; loaded the first time a stadium room's game opens.
+const BakRigs = lazy(() => import('./BakRigs'));
 
 interface WorldProps {
   stadium: StadiumDefinition;
@@ -72,6 +75,7 @@ interface WorldProps {
   photographerCapture?: RefObject<PhotographerCapture | null>;
   tableOrders?: readonly TableOrder[];
   pubState?: PubState | null;
+  bakState?: BakState | null;
   roomStartedAt?: number;
 }
 
@@ -98,7 +102,7 @@ function SceneEnvironment() {
 }
 
 function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input, sprint, overview, firstPerson, touchSensitivity, boardLookRequest, previewSeat, locatedFriend, photographerPosing,
-  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, nearNpc, onNpcFocus, stallShortcut, destination, capture, photographerCapture, tableOrders, pubState, roomStartedAt }:
+  correction, onReady, labelLayer, video, watching, serverNow, ball, onDprChange, atmosphereQuality = 'auto', quiet = false, phase = 'pre', phaseChangedAt, ritualAt, onInteract, nearNpc, onNpcFocus, stallShortcut, destination, capture, photographerCapture, tableOrders, pubState, bakState, roomStartedAt }:
   WorldProps & { labelLayer: RefObject<HTMLDivElement>; onDprChange: (dpr: number) => void }) {
   const frameBudget = useRef({ seconds: 0, frames: 0 });
   const { gl, scene, camera } = useThree();
@@ -123,8 +127,25 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
   const avatarBatches = useMemo<AvatarBatchRegistry>(() => ({ slots: new Map(), batches: new Map() }), []);
   const bubbles = useChatBubbles(messages, watching ? null : selfId, serverNow);
   const seat = self?.seatId ? stadium.layout.seatById.get(self.seatId) : undefined;
+  // At halftime the 박 poles stand on the pitch; the server validates moves against the same layout.
+  const halftimeStands = phase === 'halftime' && isMatchdayStadium(stadium.id) && Boolean(stadium.layout.field);
+  const walkLayout = useMemo(() => halftimeStands ? bakLayout(stadium.layout) : stadium.layout, [halftimeStands, stadium.layout]);
+  // 박터트리기: when each fan's newest throw reached this screen, so their avatar swings its arm.
+  const bakThrows = useRef(new Map<string, number>());
+  const bakSeen = useRef(-1);
+  useEffect(() => {
+    if (!bakState) { bakSeen.current = -1; return; }
+    const throws = bakState.throws;
+    // The first state only sets the mark: throws made before this screen arrived are not replayed.
+    if (bakSeen.current < 0) { bakSeen.current = Math.max(0, ...throws.map(entry => entry.seq)); return; }
+    for (const entry of throws) {
+      if (entry.seq <= bakSeen.current) continue;
+      bakSeen.current = entry.seq;
+      if (entry.participantId) bakThrows.current.set(entry.participantId, performance.now());
+    }
+  }, [bakState, bakState?.throws]);
   const { pose, orbitHeading, updateMovement } = useLocalMovement({
-    layout: stadium.layout, self, selfId, enabled: !watching && !seat, input, sprint, correction, onMove,
+    layout: walkLayout, self, selfId, enabled: !watching && !seat, input, sprint, correction, onMove,
   });
 
   useFrame(({ camera, viewport, gl }, delta) => {
@@ -176,19 +197,23 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[2, 5, -9]} intensity={LIGHTING.fill} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} roomStartedAt={roomStartedAt} />
     {stadium.layout.field && <AdBoards stadium={stadium} phase={phase} phaseChangedAt={phaseChangedAt} watching={watching} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
-    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer} destination={destination} photographerPosing={photographerPosing}/>
+    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer} destination={destination} photographerPosing={photographerPosing}
+      applauseAt={bakState?.status === 'result' && bakState.result?.winner ? bakState.result.at : undefined}/>
     {nearNpc && self && <PlazaNpcFocus npc={nearNpc} player={self} onChange={onNpcFocus}/>}
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
     {stadium.layout.cityDistrict && <PlazaStalls stadiumId={stadium.id} players={players} selfId={selfId} shortcut={stallShortcut} onInteract={watching ? undefined : onInteract} labelLayer={labelLayer}/>}
     {stadium.layout.cityDistrict && <Suspense fallback={null}><PubFront pub={stadium.layout.cityDistrict.pubDoor}/></Suspense>}
     {stadium.layout.goals && <Goals goals={stadium.layout.goals} ball={ball} serverNow={serverNow}/>}
+    {self && stadium.layout.field && bakState && bakState.status !== 'closed' && isMatchdayStadium(stadium.id) && <Suspense fallback={null}>
+      <BakRigs field={stadium.layout.field} stadiumId={stadium.id} state={bakState} players={players} serverNow={serverNow}/>
+    </Suspense>}
     {self && stadium.layout.field && <Football ball={ball} serverNow={serverNow}/>}
     {!watching && self && locatedFriend && <FriendDirection layout={stadium.layout} seat={locatedFriend.seatId ? stadium.layout.seatById.get(locatedFriend.seatId) : undefined} player={locatedFriend} pose={pose} labelLayer={labelLayer} />}
     <AvatarBatches players={players} registry={avatarBatches} stadiumId={stadium.id}/>
     <AvatarBatchContext.Provider value={avatarBatches}>
       {players.map(player => <Avatar layout={stadium.layout} kit={fanPropsFor(player.team, stadium.id)} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
         hidden={firstPerson && !overview && player.id === selfId} portraitPoses={district ? portraitPoses : undefined}
-        bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
+        bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} throws={bakThrows} />)}
     </AvatarBatchContext.Provider>
   </>;
 }

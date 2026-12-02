@@ -85,6 +85,13 @@ export function targetPose({ group, reaction, idle, seed, side, moment, since, t
         p.lift = 0.14 * Math.abs(Math.sin(t * 6.5 + s)); return p; }
     }
   }
+  // A halftime 박터트리기 winner: the whole ground, away fans too, stands and applauds.
+  if (moment === 'applause' && since >= 0) {
+    standUp(p);
+    const k = 0.14 * Math.abs(Math.sin(t * 9 + s));
+    p.armP = [1.25, 1.25]; p.armR = [-0.3 - k, -0.3 - k];
+    return p;
+  }
   // The home entrance ritual: scarves (or Old Trafford pennants) up, everyone else applauds. Away fans sit it out.
   if (moment === 'ritual' && since >= 0 && group !== 'away') {
     if (group === 'ultra') {

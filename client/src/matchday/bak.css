@@ -1,0 +1,66 @@
+/* Halftime 박터트리기: score card at the top; join and throw buttons on the right above the
+   bottom controls, clear of the fan's own avatar in the middle of the view. */
+.bak-hud { position: absolute; z-index: 6; top: 62px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 24px));
+  box-sizing: border-box; padding: 10px 12px 10px; border-radius: 10px; background: #101a29ee; color: #f3f6fb;
+  box-shadow: 0 10px 28px #0007; font-size: 13px; line-height: 1.4; }
+.bak-hud header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bak-hud h2 { margin: 0; font-size: 14px; }
+.bak-status { margin-left: auto; color: #ffd68a; font-weight: 800; white-space: nowrap; }
+.bak-hud-leave { display: none; border: 1px solid #3d5576; border-radius: 12px; background: transparent; color: #cfe0f5;
+  padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+.bak-teams { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 5px; }
+.bak-teams li { display: grid; grid-template-columns: minmax(72px, 1.1fr) 2fr minmax(58px, auto); align-items: center; gap: 8px; }
+.bak-teams li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bak-teams li[data-mine="true"] > span:first-child { font-weight: 800; }
+.bak-teams small { color: #b7c8de; font-weight: 400; font-size: 12px; }
+.bak-teams b { text-align: right; font-variant-numeric: tabular-nums; }
+.bak-bar { display: block; height: 10px; border-radius: 5px; background: #243650; overflow: hidden; box-shadow: inset 0 0 0 1px #ffffff14; }
+.bak-bar i { display: block; height: 100%; background: var(--team, #ffb547); transition: width 0.2s ease-out; }
+.bak-mine { display: flex; justify-content: space-between; gap: 8px; margin: 8px 0 0; color: #ffd68a; font-weight: 700; }
+/* The hit window (|needle| <= 0.4) is the green middle; the marker uses 46% of the half width. */
+.bak-aim { position: relative; height: 22px; margin-top: 8px; border-radius: 11px; background: #2a3b55; }
+.bak-aim::before { content: ''; position: absolute; top: 0; bottom: 0; left: 31.6%; right: 31.6%; border-radius: 11px; background: #2f8f4e; }
+.bak-aim[data-ready="false"] { opacity: 0.45; }
+.bak-aim-marker { position: absolute; top: -3px; width: 4px; height: 28px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 6px #fff; }
+.bak-flash { font-size: 15px; font-weight: 800; color: #ff9a8a; white-space: nowrap; }
+.bak-flash[data-hit="true"] { color: #7fe0a8; }
+.bak-note { margin: 6px 0 0; color: #b7c8de; font-size: 12px; }
+
+.bak-actions { position: absolute; z-index: 6; right: 14px; bottom: 76px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.bak-actions button { border: 1px solid #3d5576; border-radius: 22px; background: #101a29ee; color: #fff; padding: 8px 14px;
+  font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px #0006; }
+.bak-actions button small { display: block; color: #c4d9f5; font-size: 12px; font-weight: 400; }
+.bak-actions button:disabled { opacity: 0.5; cursor: default; }
+.bak-actions .bak-join { border-color: var(--team, #ffb547); }
+.bak-actions .bak-throw { min-width: 150px; min-height: 54px; border: 2px solid #ffd68a; border-radius: 28px; background: #c8342b; font-size: 18px; font-weight: 800; }
+.bak-throw kbd { margin-right: 8px; font: inherit; font-size: 11px; border: 1px solid #ffd68a; padding: 1px 4px; border-radius: 3px; vertical-align: 2px; }
+.bak-actions .bak-leave { padding: 6px 12px; font-size: 12px; font-weight: 600; }
+
+.bak-coupon { position: absolute; z-index: 7; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(300px, calc(100% - 32px));
+  box-sizing: border-box; padding: 16px 18px; border: 2px dashed #e0574d; border-radius: 14px; background: #fffaf0; color: #2b1a05;
+  text-align: center; box-shadow: 0 14px 34px #0009; animation: bak-coupon-pop 0.3s ease-out; }
+.bak-coupon-eyebrow { margin: 0; color: #a1471f; font-size: 12px; font-weight: 700; }
+.bak-coupon h3 { margin: 6px 0; font-size: 20px; }
+.bak-coupon p { margin: 4px 0 12px; font-size: 13px; }
+.bak-coupon button { border: 0; border-radius: 16px; padding: 7px 18px; font: inherit; font-weight: 700; background: #c8342b; color: #fff; cursor: pointer; }
+@keyframes bak-coupon-pop { from { transform: translate(-50%, -50%) scale(0.7); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+
+/* Phones: the stage is short, so the card keeps only scores, hits and the needle, and the
+   buttons sit in a row just above the bottom controls, on the side away from the stick. */
+@media (max-width: 600px), (pointer: coarse) {
+  .bak-hud { top: 50px; padding: 7px 9px; font-size: 12px; }
+  .bak-hud h2 { font-size: 13px; }
+  .bak-hud .bak-note { display: none; }
+  .bak-teams { margin-top: 5px; gap: 3px; }
+  .bak-mine { margin-top: 5px; }
+  .bak-aim { height: 18px; margin-top: 6px; }
+  .bak-aim-marker { height: 24px; }
+  .bak-hud-leave { display: inline-block; }
+  .bak-actions .bak-leave { display: none; }
+  /* Between the sound row and the cheer row, on the side away from the movement stick. */
+  .bak-actions { right: max(8px, env(safe-area-inset-right)); bottom: max(60px, calc(env(safe-area-inset-bottom) + 50px));
+    flex-direction: row-reverse; align-items: flex-end; }
+  [data-movement-side="right"] .bak-actions { right: auto; left: max(8px, env(safe-area-inset-left)); flex-direction: row; }
+  .bak-actions .bak-throw { min-width: 128px; min-height: 50px; }
+  .bak-throw kbd { display: none; }
+}

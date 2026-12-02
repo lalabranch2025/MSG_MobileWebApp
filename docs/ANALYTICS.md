@@ -43,6 +43,8 @@
 | `snack_take` / `snack_give` | 가상 간식 받기·건네기 | `snack` | ○ | ○ |
 | `stall_open` / `stall_step` / `stall_handoff` | 광장 푸드트럭·굿즈 가판대와 치킨집(테이블 벨·계산대·골목 리어카)·펍(펍 창·바·굿즈 선반)의 주문 창 열기, 각 단계 도달, 쿠팡이츠·쿠팡으로 넘기기(시연) | `stall`(`truck` 음식·`stall` 굿즈), `place`(구장·집관 장소 ID), 단계 때 `step`(1~5)·`item`, 넘길 때 `item`·`quantity`·`value`(예시 금액). 마킹 이름·번호는 보내지 않음 | ○ | |
 | `teleport` | 경기일 안내 카드로 광장 장소에 바로 가기(걸어서 가기를 고른 안내는 기록하지 않음) | `target`(`truck`·`stall`·`food` 카페·`shop` 클럽 스토어·`workshop` 팬 제작소·`memory` 수변 포토존). 좌표는 보내지 않음 | ○ | ○ |
+| `bak_join` | 하프타임 박터트리기 참가([박터트리기](BAK-GAME.md)) | `side`(`home`·`away`) | | ○ |
+| `bak_round` | 박터트리기 한 판이 끝났을 때 그 판 참가자마다 한 줄(하프타임이 끝나 버려진 판은 기록하지 않음) | `round`, `side`, `hits`, `throws`, `outcome`(`win`·`lose`·`draw`), `reason`(`target` 평균 10 도달·`time` 시간 종료), `vs_npc`(상대가 가상 참가자), `participants` | | ○ |
 | `ritual` | 입장 의식 참여 | 서버: `started`(새로 시작했는지) | ○ | ○ |
 | `phase_change` | 경기일 시연 단계 변경 | `phase` | ○ | ○ |
 | `voice_on` / `voice_off` | 근거리 음성 켜기·끄기 | | ○ | ○ |

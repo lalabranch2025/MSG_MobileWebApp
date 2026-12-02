@@ -21,6 +21,8 @@ export class RoomFootball {
   private sequence = 0;
   private ignored = new Set<string>();
   private touched = new Map<string, number>();
+  /** Extra round posts (the 박 stands at halftime); the ball bounces off them like goal posts. */
+  private posts: readonly { x: number; z: number; radius: number }[] = [];
 
   constructor(private layout: StadiumLayout, now: number) {
     const field = layout.field!;
@@ -39,9 +41,14 @@ export class RoomFootball {
 
   forget(id: string) { this.ignored.delete(id); this.touched.delete(id); }
 
-  private reset(now: number, players: Iterable<Player>) {
+  setPosts(posts: readonly { x: number; z: number; radius: number }[]) { this.posts = posts; }
+
+  /** Put the ball at rest at `spot` (as after a reset), e.g. out of the way of a halftime game. */
+  park(spot: Point, now: number, players: Iterable<Player>) { this.reset(now, players, spot); }
+
+  private reset(now: number, players: Iterable<Player>, spot?: Point) {
     const field = this.layout.field!, ball = this.state;
-    Object.assign(ball, { x: field.centerX, z: field.centerZ, vx: 0, vz: 0,
+    Object.assign(ball, { x: spot?.x ?? field.centerX, z: spot?.z ?? field.centerZ, vx: 0, vz: 0,
       phase: 'playing', goalId: null, resetAt: null, resetId: ball.resetId + 1 });
     this.lastTouchAt = now;
     this.ignored.clear(); this.touched.clear();
@@ -81,6 +88,14 @@ export class RoomFootball {
   private staticCollision() {
     const ball = this.state;
     let collided = false;
+    for (const post of this.posts) {
+      const dx = ball.x - post.x, dz = ball.z - post.z, distance = Math.hypot(dx, dz);
+      const radius = post.radius + BALL_RADIUS;
+      if (distance >= radius) continue;
+      const nx = distance > 1e-8 ? dx / distance : 0, nz = distance > 1e-8 ? dz / distance : 1;
+      ball.x = post.x + nx * (radius + 0.001); ball.z = post.z + nz * (radius + 0.001);
+      this.reflect(nx, nz, 0.45); collided = true;
+    }
     for (const goal of this.layout.goals ?? []) {
       for (const side of [-1, 1]) {
         const px = goal.x + side * (goal.width / 2 + goal.postRadius);

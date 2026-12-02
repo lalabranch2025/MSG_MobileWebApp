@@ -19,7 +19,7 @@ import { createPlaybackReactionState } from './playbackReaction';
 
 interface Props {
   stadium: StadiumDefinition; players: readonly Player[]; selfId: string | null; video: HTMLVideoElement | null;
-  phase: AtmospherePhase; low: boolean; quiet: boolean; ritualAt?: number; serverNow?: () => number;
+  phase: AtmospherePhase; low: boolean; quiet: boolean; ritualAt?: number; serverNow?: () => number; applauseAt?: number;
   labelLayer?: RefObject<HTMLDivElement>;
 }
 
@@ -37,7 +37,7 @@ interface Member {
 const PROPS: readonly CrewProp[] = ['camera', 'tripod', 'ball', 'tray'];
 const VENDOR_SPEED = { live: 0.5, other: 0.72 } as const;
 
-export default function StadiumCrew({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow, labelLayer }: Props) {
+export default function StadiumCrew({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow, labelLayer, applauseAt }: Props) {
   const layout = stadium.layout;
   const plan = useMemo(() => createStadiumCrew(layout), [layout]);
   const members = useMemo(() => {
@@ -123,7 +123,7 @@ export default function StadiumCrew({ stadium, players, selfId, video, phase, lo
     if (tick.current.elapsed < 1 / 60) return;
     const delta = Math.min(tick.current.elapsed, 0.2), time = clock.elapsedTime, s = scratch;
     tick.current.elapsed = 0;
-    const reaction = readMatchReaction(reactionState.current, { stadium, video, phase, quiet, ritualAt, serverNow, now: time });
+    const reaction = readMatchReaction(reactionState.current, { stadium, video, phase, quiet, ritualAt, serverNow, now: time, applauseAt });
     // Positions only change at the server's 10 Hz cadence; recompute floors at most that often.
     if (time - s.peopleAt > 0.1) {
       s.peopleAt = time;
