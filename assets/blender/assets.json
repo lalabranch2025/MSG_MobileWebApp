@@ -115,5 +115,23 @@
     ],
     "maxTriangles": 520,
     "maxBytes": 35000
+  },
+  "parasol_table": {
+    "script": "props/parasol_table.py",
+    "output": "client/public/models/props/parasol_table.glb",
+    "meshes": [
+      "prop_parasol_table"
+    ],
+    "maxTriangles": 850,
+    "maxBytes": 45000
+  },
+  "bistro_chair": {
+    "script": "props/bistro_chair.py",
+    "output": "client/public/models/props/bistro_chair.glb",
+    "meshes": [
+      "prop_bistro_chair"
+    ],
+    "maxTriangles": 700,
+    "maxBytes": 40000
   }
 }
