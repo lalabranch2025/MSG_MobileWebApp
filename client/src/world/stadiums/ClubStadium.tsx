@@ -18,6 +18,7 @@ import { CHAIR, type Terrace } from '../../../../shared/terraces';
 import type { StadiumDefinition } from '../../../../shared/stadiums';
 import { getCornerSeats } from './cornerStands';
 import { getCornerScreens } from './decorativeStands';
+import { tunnelGateSign } from './tunnelSign';
 
 function lettering(text: string, background: string, foreground: string, secondary?: string) {
   const canvas = document.createElement('canvas');
@@ -175,6 +176,7 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
   useEffect(() => () => structure.geometry.dispose(), [structure]);
   useEffect(() => () => Object.values(textures).forEach(texture => texture?.dispose()), [textures]);
   const { tunnel, kiosk } = layout;
+  const gateSign = tunnelGateSign(layout).sign;
   return <group name={stadium.id} userData={{ stadiumId: stadium.id, pitchLength: stadium.pitch.length }}>
     <mesh geometry={structure.geometry} onClick={onSit ? event => event.stopPropagation() : undefined}>
       <meshStandardMaterial vertexColors roughness={0.94} flatShading side={DoubleSide}/>
@@ -209,8 +211,9 @@ export default function ClubStadium({ stadium, match, video, inRoom, onSit, prev
         <circleGeometry args={[2.05, 48]}/><meshBasicMaterial map={textures.clock} toneMapped={false}/>
       </mesh>
     </>}
-    <mesh position={[tunnel.x, 4.44, tunnel.frontZ + 0.22]}>
-      <planeGeometry args={[tunnel.width, 0.53]}/><meshBasicMaterial map={textures.gate} toneMapped={false}/>
+    {/* Faces into the tunnel (+z) on the header board, so it reads unmirrored on the way out. */}
+    <mesh name="tunnel-gate-sign" position={[gateSign.x, gateSign.y, gateSign.z]}>
+      <planeGeometry args={[gateSign.width, gateSign.height]}/><meshBasicMaterial map={textures.gate} toneMapped={false}/>
     </mesh>
     {layout.cityDistrict?.enclosedApproach && <mesh name="tunnel-square-sign" position={[tunnel.x, 4.44, tunnel.backZ + 0.21]}>
       <planeGeometry args={[tunnel.width, 0.53]}/><meshBasicMaterial map={textures.club} toneMapped={false}/>
