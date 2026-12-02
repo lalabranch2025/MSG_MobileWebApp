@@ -20,7 +20,7 @@
 .locker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .locker-item { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 9px; min-height: 58px; padding: 9px 11px;
   border: 1px solid var(--line); border-radius: 10px; background: #1b2737; color: var(--ink); text-align: left; font-size: 13px; font-weight: 700; }
-.locker-item small { grid-column: 2; color: var(--muted); font-size: 11px; font-weight: 600; }
+.locker-item small { grid-column: 2; color: var(--muted); font-size: 12px; font-weight: 600; }
 .locker-item i { grid-row: span 2; }
 .locker-item:not([aria-pressed="true"]):hover { background: #24354b; }
 .locker-item[aria-pressed="true"] { border-color: #99c6ff; background: #99c6ff26; }
@@ -44,7 +44,7 @@
   border: 1px solid var(--line); border-radius: 10px; background: #1b2737; }
 .my-bear-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .my-bear-text strong { font-size: 13px; }
-.my-bear-text small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-bear-text small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .my-bear-edit, .team-picker .locker-open { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 12px;
   border: 1px solid #4a6a92; border-radius: 8px; background: #23395a; color: #e3edfc; font-size: 12px; font-weight: 700; }
 .my-bear-edit:not(:disabled):hover, .team-picker .locker-open:not(:disabled):hover { background: #2c4a72; }

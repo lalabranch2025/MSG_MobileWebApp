@@ -9,24 +9,24 @@
 .table-panel-menu { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .table-panel-menu button, .table-panel-eats-button { border: 1px solid #3d5576; border-radius: 8px; background: #18263a; color: #fff;
   padding: 8px 6px; font: inherit; font-weight: 700; cursor: pointer; }
-.table-panel-menu button small { display: block; font-weight: 400; color: #b7c8de; font-size: 11px; }
+.table-panel-menu button small { display: block; font-weight: 400; color: #b7c8de; font-size: 12px; }
 .table-panel-menu button[aria-pressed="true"] { border-color: #ffb547; background: #3a2a12; }
 .table-panel button:disabled { opacity: 0.55; cursor: default; }
 .table-panel-note { margin: 8px 0 0; color: #b7c8de; font-size: 12px; }
 .table-panel-eats { margin-top: 12px; padding-top: 10px; border-top: 1px solid #2b3d57; }
 .table-panel-eats h3 { margin: 0 0 4px; font-size: 14px; }
-.table-panel-eats h3 span { margin-left: 4px; padding: 1px 6px; border-radius: 9px; background: #2b3d57; color: #cfe0f5; font-size: 11px; font-weight: 600; }
+.table-panel-eats h3 span { margin-left: 4px; padding: 1px 6px; border-radius: 9px; background: #2b3d57; color: #cfe0f5; font-size: 12px; font-weight: 600; }
 .table-panel-eats p { margin: 0 0 8px; color: #b7c8de; font-size: 12px; }
 .table-panel-eats ul { list-style: none; margin: 0 0 8px; padding: 0; }
 .table-panel-eats li { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #2b3d57; }
 .table-panel-eats li[data-ordered="true"] b { color: #7fe0a8; }
 .table-panel-eats li b { color: #8fa3bd; font-weight: 600; }
 .table-panel-eats-button { width: 100%; background: #c8342b; border-color: #e0574d; }
-.pub-demo { margin-left: 4px; padding: 1px 6px; border-radius: 9px; background: #2b3d57; color: #cfe0f5; font-size: 11px; font-weight: 600; }
+.pub-demo { margin-left: 4px; padding: 1px 6px; border-radius: 9px; background: #2b3d57; color: #cfe0f5; font-size: 12px; font-weight: 600; }
 .table-panel-shop { margin-top: 10px; padding-top: 10px; border-top: 1px solid #2b3d57; }
 .table-panel-shop button { width: 100%; border: 1px solid #3d5576; border-radius: 8px; background: #18263a; color: #fff; padding: 9px 10px; font: inherit; text-align: left; cursor: pointer; }
 .table-panel-shop button:disabled { opacity: .5; cursor: default; }
-.table-panel-shop small { display: block; margin-top: 2px; color: #b7c8de; font-size: 11px; }
+.table-panel-shop small { display: block; margin-top: 2px; color: #b7c8de; font-size: 12px; }
 .table-notice { position: absolute; z-index: 5; top: 102px; left: 12px; max-width: calc(100% - 24px); background: #2a1d0fef; color: #ffe3a3;
   border-radius: 5px; padding: 6px 10px; pointer-events: none; }
 .goal-toast { position: absolute; z-index: 5; top: 38%; left: 50%; transform: translate(-50%, -50%); padding: 10px 22px; border-radius: 26px;
@@ -63,3 +63,6 @@
 .travel-prompt button { border: 0; border-radius: 14px; padding: 5px 12px; font: inherit; font-weight: 700; cursor: pointer; background: #ffb547; color: #1b1205; }
 .travel-prompt button[aria-label] { background: transparent; color: #fff; padding: 2px 6px; font-size: 18px; }
 .travel-button { background: #2b5a3e; }
+@media (pointer: coarse), (max-width: 650px) {
+  .pub-round select { font-size: 16px; }
+}
