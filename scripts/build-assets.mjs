@@ -30,7 +30,7 @@ const selected = names.length ? names : Object.keys(registry);
 const blender = process.env.BLENDER_PATH || 'blender';
 const version = spawnSync(blender, ['--version'], { encoding: 'utf8' });
 if (version.status !== 0) {
-  throw new Error(`Blender not found (${blender}). Set BLENDER_PATH in .env, e.g. BLENDER_PATH=E:/tools/blender-5.2.4/blender.exe`);
+  throw new Error(`Blender not found (${blender}). Set BLENDER_PATH in .env, e.g. BLENDER_PATH=C:/Program Files/Blender Foundation/Blender 4.2/blender.exe`);
 }
 const blenderVersion = version.stdout.split('\n')[0].trim();
 

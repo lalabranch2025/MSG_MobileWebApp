@@ -87,14 +87,14 @@ Windows의 Docker Desktop/Engine 29.9.2에서 `sportverse:local`을 Linux/amd64 
 
 가입·저장소 권한 부여는 운영자가 직접 합니다. 결제 수단은 필요 없습니다.
 
-1. Render에 가입하고 GitHub 연결 화면에서 `Dooogyou/sportverse` 저장소에만 접근을 허용합니다.
+1. Render에 가입하고 GitHub 연결 화면에서 `lalabranch2025/MSG_MobileWebApp` 저장소에만 접근을 허용합니다.
 2. 이 설정이 `main`에 병합된 뒤 Render 대시보드에서 **New → Blueprint**를 누르고 같은 저장소를 고릅니다. `render.yaml`의 서비스 하나가 표시되면 적용합니다.
 3. 첫 빌드가 끝나면 `https://<서비스 이름>.onrender.com/health`가 `{"status":"ok"}`인지 확인합니다. 이름이 이미 쓰였으면 Render가 뒤에 문자를 붙이므로 대시보드에 표시된 주소를 씁니다.
 4. 아래 [공개 전 확인](#공개-전-확인) 순서로 두 기기 입장·재시작 후 만료 안내를 점검하고 결과를 [진행표](PROGRESS.md)에 적습니다.
 
 ### 현재 운영 중인 서비스
 
-2026-11-24에 Blueprint `sportverse`로 서비스 `sportverse-e4qx`를 만들었습니다. 주소는 `https://sportverse-e4qx.onrender.com`이며 초대받은 사람에게만 공유합니다. Render GitHub 앱은 이 저장소 하나에만 접근하도록 설치했습니다. 첫 배포(`bf055b1`)는 약 1분 20초 만에 `live`가 됐습니다. 배포 기록과 로그는 Render 대시보드의 서비스 화면에서 확인합니다.
+`lalabranch2025/MSG_MobileWebApp` 기준 Render 스테이징 서비스는 아직 연결되지 않았습니다. 배포 후 실제 서비스 이름과 주소, 배포 로그는 Render 대시보드에서 확인하고 이 항목에 기록합니다.
 
 ### 무료 플랜에서 감수할 점
 
