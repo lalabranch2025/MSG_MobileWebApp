@@ -23,7 +23,7 @@ import { RoomFootball } from '../../shared/football.js';
 import { CHICKEN_MENUS, ORDER_RATE, ORDER_RETENTION_MS, type TableOrder } from '../../shared/venueOrders.js';
 import { PubGames } from './pubGames.js';
 import { BakGame, type BakRoundSummary } from './bakGame.js';
-import { bakArrival, inBakZone } from '../../shared/bakGame.js';
+import { BAK_RIG, bakArrival, bakBallSpot, bakEscape, bakLayout, bakPoles, inBakZone } from '../../shared/bakGame.js';
 import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
   ROOM_VISIBILITIES, SCARF_RAISE_DURATION_MS, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
 import { ZoneTracker, zoneAt, type AnalyticsEvent, type AnalyticsParams } from '../../shared/analytics.js';
@@ -105,6 +105,11 @@ interface RoomState {
   pub?: PubGames;
   /** Halftime 박터트리기 (matchday stadium rooms only). */
   bak?: BakGame;
+}
+
+/** What walkers collide with: at halftime a stadium room's 박 stands are out on the pitch. */
+function walkingLayout(room: RoomState) {
+  return room.bak && room.info.phase === 'halftime' ? bakLayout(room.layout) : room.layout;
 }
 
 /** Players sitting at a venue table right now: the table's party. */
@@ -231,6 +236,26 @@ export function createLounge(options: LoungeOptions = {}) {
     }
     rooms.set(info.id, created);
     return created;
+  }
+  /**
+   * Halftime puts the two 박 stands on the pitch: the football bounces off their poles and is
+   * moved to the far half if it is on the near one, and anyone standing on a pole's base is
+   * stepped in front of it. Any other phase takes them away again.
+   */
+  function setBakOut(room: RoomState, out: boolean) {
+    const field = room.layout.field;
+    if (!room.bak || !field) return;
+    room.football?.setPosts(out ? bakPoles(field).map(pole => ({ x: pole.x, z: pole.z, radius: BAK_RIG.baseHalf })) : []);
+    if (!out) return;
+    const ball = room.football;
+    if (ball && ball.state.z > field.centerZ) ball.park(bakBallSpot(field), now(), room.players.values());
+    for (const player of room.players.values()) {
+      const escape = player.seatId ? undefined : bakEscape(room.layout, player.x, player.z);
+      if (!escape) continue;
+      Object.assign(player, escape);
+      io.to(player.id).emit('corrected', escape);
+      room.dirty = true;
+    }
   }
   /** Room-level analytics for a participant who may not be the socket handling the event. */
   function recordFor(room: RoomState, participantId: string, event: AnalyticsEvent, params: AnalyticsParams = {}) {
@@ -430,6 +455,9 @@ export function createLounge(options: LoungeOptions = {}) {
     // Seat the guest in `target` (a new admission, a resumed session or a move between paired rooms).
     function admit(target: RoomState, player: Player, key: string) {
       room = target;
+      // A restored standing position may lie on a 박 pole that went up while the guest was away.
+      const escape = !player.seatId && target.bak && target.info.phase === 'halftime' ? bakEscape(target.layout, player.x, player.z) : undefined;
+      if (escape) Object.assign(player, escape);
       // Matchday rooms and the pub (its halftime quiz) remember who created the room.
       if ((isMatchdayStadium(target.info.stadiumId) || target.pub) && !target.info.hostParticipantId) {
         target.info.hostParticipantId = player.participantId;
@@ -613,7 +641,7 @@ export function createLounge(options: LoungeOptions = {}) {
       credit = Math.min(speed * 0.45, credit + speed * (moveTime - lastMove) / 1000);
       lastMove = moveTime;
       const distance = Math.hypot(pose.x - player.x, pose.z - player.z);
-      if (distance > credit || !validPath(player, pose, distance, room.layout)) { correct(); return; }
+      if (distance > credit || !validPath(player, pose, distance, walkingLayout(room))) { correct(); return; }
       credit -= distance;
       room.football?.touch(player, player, pose, (moveTime - lastAcceptedMove) / 1000, speed, now());
       lastAcceptedMove = moveTime;
@@ -794,7 +822,10 @@ export function createLounge(options: LoungeOptions = {}) {
       // Presentation phases never change the shared video clock or fabricate a live feed.
       io.to(room.info.id).emit('roomUpdated', room.info);
       // 박터트리기 belongs to halftime: it opens there and any other phase drops the round in play.
-      if (room.bak?.setOpen(phase === 'halftime', now())) io.to(room.info.id).emit('bak', room.bak.state);
+      if (room.bak?.setOpen(phase === 'halftime', now())) {
+        setBakOut(room, phase === 'halftime');
+        io.to(room.info.id).emit('bak', room.bak.state);
+      }
     });
     /**
      * 박터트리기: joining puts the fan on a free spot of their side's line (unless already in

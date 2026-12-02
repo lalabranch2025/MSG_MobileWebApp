@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BAK_AIM_PERIOD_MS, BAK_COUNTDOWN_MS, BAK_ROUND_MS, inBakZone, type BakState } from '../shared/bakGame.js';
+import { BAK_AIM_PERIOD_MS, BAK_COUNTDOWN_MS, BAK_RIG, BAK_ROUND_MS, bakPoles, bakRigs, inBakZone, type BakState } from '../shared/bakGame.js';
 import type { ClientToServerEvents, JoinRequest, Player, Pose, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
 import { getStadium } from '../shared/stadiums.js';
 import type { ServerAnalyticsEvent } from './src/analytics.js';
@@ -48,6 +48,16 @@ describe('박터트리기 in a stadium room', { timeout: 30_000 }, () => {
   const me = (guest: Guest) => guest.state.players.find(player => player.id === guest.self.id);
   /** Move the server clock so it reads `at` (plus a little network time) when the next event arrives. */
   const clockTo = (at: number) => { elapsed += at + 20 - serverNow(); };
+  /** Sprint in short legal steps, as a client would, until the server has the guest there. */
+  async function walk(guest: Guest, to: { x: number; z: number }) {
+    const from = { x: me(guest)!.x, z: me(guest)!.z };
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.6));
+    for (let step = 1; step <= steps; step++) {
+      guest.socket.emit('move', { x: from.x + (to.x - from.x) * step / steps, z: from.z + (to.z - from.z) * step / steps, yaw: Math.PI, sprinting: true });
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    await vi.waitFor(() => expect(me(guest)).toMatchObject(to));
+  }
 
   it('opens at halftime, puts each side on its line, judges throws and logs the round', async () => {
     const host = await enter('홈팬', { stadiumId: 'anfield', direct: true });
@@ -120,5 +130,31 @@ describe('박터트리기 in a stadium room', { timeout: 30_000 }, () => {
     await vi.waitFor(() => expect(host.state.bak?.joined[host.self.participantId]).toBeDefined());
     host.socket.emit('bakLeave');
     await vi.waitFor(() => expect(host.state.bak?.joined[host.self.participantId]).toBeUndefined());
+  });
+
+  it('puts the 박 poles in the way only at halftime and steps a fan off a base when they go up', async () => {
+    const host = await enter('홈팬', { stadiumId: 'anfield', direct: true });
+    host.socket.emit('matchdayPhase', 'halftime');
+    await vi.waitFor(() => expect(host.state.bak?.status).toBe('waiting'));
+    host.socket.emit('bakJoin');
+    await vi.waitFor(() => expect(inBakZone(field, 'home', me(host)!.x, me(host)!.z)).toBe(true));
+    const rig = bakRigs(field).home, pole = bakPoles(field)[0];
+    expect(pole.side).toBe('home');
+    // Under the 박 is open ground; the pole's base behind it is not.
+    await walk(host, { x: rig.x, z: rig.z + 0.4 });
+    const corrections = host.state.corrected.length;
+    host.socket.emit('move', { x: pole.x, z: pole.z + 0.2, yaw: Math.PI, sprinting: true });
+    await vi.waitFor(() => expect(host.state.corrected.length).toBeGreaterThan(corrections));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(me(host)).toMatchObject({ x: rig.x, z: rig.z + 0.4 });
+
+    // In the second half the stands are gone and the spot is open ground again.
+    host.socket.emit('matchdayPhase', 'live');
+    await vi.waitFor(() => expect(host.state.bak?.status).toBe('closed'));
+    await walk(host, { x: pole.x, z: pole.z });
+    // Halftime again: the pole goes up where the fan stands, so the fan is stepped in front of it.
+    host.socket.emit('matchdayPhase', 'halftime');
+    await vi.waitFor(() => expect(me(host)?.z).toBeCloseTo(pole.z + BAK_RIG.poleBack + 0.8));
+    expect(host.state.corrected.at(-1)).toMatchObject({ x: pole.x, z: pole.z + BAK_RIG.poleBack + 0.8 });
   });
 });

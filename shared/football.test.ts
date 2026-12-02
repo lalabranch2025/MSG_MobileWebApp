@@ -129,4 +129,24 @@ describe('shared room football', () => {
       }
     }
   });
+
+  it('bounces off extra posts while they are set, and can be parked out of the way', () => {
+    const post = { x: field.centerX, z: field.centerZ - 3, radius: 0.3 };
+    const kicked = (posts: typeof post[]) => {
+      const ball = new RoomFootball(layout, 0);
+      ball.setPosts(posts);
+      ball.state.vz = -6;
+      advance(ball, 1);
+      return ball;
+    };
+    // With the post the ball comes back; without it, it rolls on past.
+    expect(kicked([post]).state.z).toBeGreaterThan(post.z);
+    expect(kicked([]).state.z).toBeLessThan(post.z - 1);
+    const ball = new RoomFootball(layout, 0);
+    ball.state.vx = 3;
+    const resetId = ball.state.resetId;
+    ball.park({ x: field.centerX + 4, z: field.centerZ - 16 }, 500, []);
+    expect(ball.state).toMatchObject({ x: field.centerX + 4, z: field.centerZ - 16, vx: 0, vz: 0, phase: 'playing', resetId: resetId + 1 });
+    expect(ball.lastTouchAt).toBe(500);
+  });
 });

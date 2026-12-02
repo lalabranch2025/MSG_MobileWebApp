@@ -129,7 +129,13 @@ export function bakSideOf(state: BakState, clubId: string | null | undefined): B
  * left of the throwers. Throwers stand behind a line BAK_RIG.line metres in front, toward the
  * near (tunnel) end, and face the 박 (−z).
  */
-export const BAK_RIG = { offsetX: 6, offsetZ: 16, line: 4, zoneHalfWidth: 3, zoneDepth: 3.5 } as const;
+export const BAK_RIG = {
+  offsetX: 6, offsetZ: 16, line: 4, zoneHalfWidth: 3, zoneDepth: 3.5,
+  /** The 박 hangs from an arm: its centre is this high, and the pole stands this far behind it. */
+  height: 2.5, radius: 0.6, poleBack: 0.5, poleHeight: 3.2,
+  /** Half size of the pole's base, solid for walkers and the football while the game is out. */
+  baseHalf: 0.3,
+} as const;
 export interface BakRig { side: BakSide; x: number; z: number; lineZ: number }
 
 export function bakRigs(field: StadiumField): Record<BakSide, BakRig> {
@@ -140,14 +146,56 @@ export function bakRigs(field: StadiumField): Record<BakSide, BakRig> {
   };
 }
 
+/** Where each side's pole stands: behind its 박, away from the throwers. */
+export function bakPoles(field: StadiumField) {
+  return BAK_SIDES.map(side => {
+    const rig = bakRigs(field)[side];
+    return { side, x: rig.x, z: rig.z - BAK_RIG.poleBack };
+  });
+}
+
+const halftimeLayouts = new WeakMap<StadiumLayout, StadiumLayout>();
+/**
+ * The layout walkers use while the 박 stands are out (halftime in a stadium room): the
+ * same ground plus the two pole bases as obstacles. The client predicts with it and the
+ * server validates moves with it, so both stop at the same place.
+ */
+export function bakLayout(layout: StadiumLayout): StadiumLayout {
+  if (!layout.field) return layout;
+  let variant = halftimeLayouts.get(layout);
+  if (!variant) {
+    const bases = bakPoles(layout.field).map(pole => [pole.x, pole.z, BAK_RIG.baseHalf, BAK_RIG.baseHalf]);
+    variant = { ...layout, obstacles: [...layout.obstacles, ...bases] };
+    halftimeLayouts.set(layout, variant);
+  }
+  return variant;
+}
+
+/**
+ * A walker standing where a pole appears when halftime starts is moved just in front of
+ * its 박 (toward the throwers), so nobody is left stuck inside the base. Undefined: not in the way.
+ */
+export function bakEscape(layout: StadiumLayout, x: number, z: number): Pose | undefined {
+  if (!layout.field || isWalkable(x, z, bakLayout(layout)) || !isWalkable(x, z, layout)) return undefined;
+  const pole = bakPoles(layout.field).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+  return { x: pole.x, z: pole.z + BAK_RIG.poleBack + 0.8, yaw: BAK_THROW_YAW };
+}
+
+/** Where the football waits while the 박 stands are out: the far half, clear of both lines. */
+export function bakBallSpot(field: StadiumField) {
+  return { x: field.centerX, z: field.centerZ - BAK_RIG.offsetZ };
+}
+
 /** The throwing area of a side: the line's width, from just in front of it to a few rows behind. */
 export function inBakZone(field: StadiumField, side: BakSide, x: number, z: number) {
   const rig = bakRigs(field)[side];
   return Math.abs(x - rig.x) <= BAK_RIG.zoneHalfWidth && z >= rig.lineZ - 0.3 && z <= rig.lineZ + BAK_RIG.zoneDepth;
 }
 
-// Three rows of five behind the line, side by side like the square's arrivals.
-const COLUMNS = [0, 0.9, -0.9, 1.8, -1.8];
+// Three rows of five behind the line, side by side like the square's arrivals. The spot
+// straight in front of the 박 is taken last: there the fan's own avatar and name tag hide it
+// from the camera behind them.
+const COLUMNS = [0.9, -0.9, 1.8, -1.8, 0];
 const ROWS = [0.6, 1.6, 2.6];
 const PERSONAL_SPACE = 0.7;
 /** Facing −z, toward the 박 (yaw is atan2(dx, dz)). */

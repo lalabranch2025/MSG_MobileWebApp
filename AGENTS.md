@@ -16,7 +16,7 @@
 | client/src/useLounge.ts | Socket.IO 연결, 구장 선택·초대방 정보, 재입장, UI 상태 |
 | client/src/venue/, shared/venueOrders.ts | 집관 장소 테이블 주문 창·일행 알림·골 순간 건배, 주문 규칙·오토바이 경로 |
 | shared/pubGames.ts, server/src/pubGames.ts, client/src/venue/PubPanel.tsx | 펍 활동 규칙·서버 판정(퀴즈 정답은 서버에만)·펍 패널 |
-| shared/bakGame.ts, server/src/bakGame.ts | 하프타임 박터트리기 규칙·서버 판정·박 위치와 던지는 줄([박터트리기](docs/BAK-GAME.md)) |
+| shared/bakGame.ts, server/src/bakGame.ts, client/src/matchday/BakPanel.tsx, client/src/world/BakRigs.tsx | 하프타임 박터트리기 규칙·서버 판정·박 위치와 던지는 줄·하프타임 장대 충돌, 점수판·던지기 버튼·체험용 쿠폰, 임시 3D 박([박터트리기](docs/BAK-GAME.md)) |
 | client/src/useProximityVoice.ts, client/src/voice/, server/src/voice.ts, shared/voice.ts | 마이크 수명, WebRTC 음성, 방·거리 검사와 음량 규칙 |
 | client/src/useMatchPlayback.ts, shared/match.ts, shared/match.json | 구장별 데모 경기 정의, 기존 경기 데이터, 방 시각에 맞춘 영상 재생 |
 | server/src/ | Node HTTP, 배포 파일·초대방 메타데이터 제공, 구장이 고정된 메모리 관람방과 이벤트 검증 |

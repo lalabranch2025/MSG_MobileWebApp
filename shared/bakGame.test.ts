@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BAK_AIM_PERIOD_MS, BAK_CLOCK_LEAD_MS, BAK_HIT_WINDOW, BAK_LATENCY_ALLOWANCE_MS, BAK_RIG, bakAim, bakArrival, bakAverage, bakHit,
-  bakRigs, bakSideOf, bakThrowTime, emptyBakState, inBakZone,
+  BAK_AIM_PERIOD_MS, BAK_CLOCK_LEAD_MS, BAK_HIT_WINDOW, BAK_LATENCY_ALLOWANCE_MS, BAK_RIG, bakAim, bakArrival, bakAverage, bakBallSpot,
+  bakEscape, bakHit, bakLayout, bakPoles, bakRigs, bakSideOf, bakThrowTime, emptyBakState, inBakZone,
 } from './bakGame.js';
 import { isMatchdayStadium } from './matchday.js';
 import { isWalkable } from './movement.js';
@@ -72,5 +72,37 @@ describe.each(matchdayStadiums.map(stadium => [stadium.id, stadium] as const))('
     }
     // A full line still gives a spot (the first one) rather than none.
     expect(bakArrival(layout, 'home', placed)).toEqual(bakArrival(layout, 'home'));
+  });
+
+  it('puts the two pole bases in the walkers’ way only in the halftime layout', () => {
+    const halftime = bakLayout(layout);
+    expect(bakLayout(layout)).toBe(halftime);
+    for (const pole of bakPoles(field)) {
+      expect(isWalkable(pole.x, pole.z, layout)).toBe(true);
+      expect(isWalkable(pole.x, pole.z, halftime)).toBe(false);
+      // The 박 itself hangs over open ground: only the base blocks.
+      expect(isWalkable(pole.x, pole.z + BAK_RIG.poleBack + 0.4, halftime)).toBe(true);
+    }
+    // Every joining spot on both lines stays clear of the bases.
+    for (const side of ['home', 'away'] as const) {
+      const placed: { x: number; z: number }[] = [];
+      for (let i = 0; i < 15; i++) {
+        const spot = bakArrival(halftime, side, placed)!;
+        expect(isWalkable(spot.x, spot.z, halftime)).toBe(true);
+        placed.push(spot);
+      }
+    }
+  });
+
+  it('steps a walker caught on a base out in front of it, and leaves everyone else', () => {
+    const halftime = bakLayout(layout);
+    const [pole] = bakPoles(field);
+    const escape = bakEscape(layout, pole.x + 0.1, pole.z)!;
+    expect(isWalkable(escape.x, escape.z, halftime)).toBe(true);
+    expect(escape.z).toBeGreaterThan(pole.z);
+    expect(bakEscape(layout, pole.x + 3, pole.z)).toBeUndefined();
+    const ball = bakBallSpot(field);
+    expect(ball.z).toBeLessThan(field.centerZ - 9.15);
+    expect(isWalkable(ball.x, ball.z, halftime)).toBe(true);
   });
 });

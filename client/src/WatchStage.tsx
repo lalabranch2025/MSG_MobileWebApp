@@ -30,6 +30,7 @@ import type { PlazaStallId } from '../../shared/plazaStalls'
 import { tableNotice } from './venue/tableOrders'
 import { useGoalToast } from './venue/useGoalToast'
 import { PubPanel } from './venue/PubPanel'
+import { BakPanel } from './matchday/BakPanel'
 import { pubNotice } from './venue/pubNotices'
 import { adReportRequested } from './adReportFlag'
 
@@ -344,7 +345,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
             atmosphereQuality={atmosphereQuality} quiet={quiet} phase={lounge.room?.phase ?? 'pre'} phaseChangedAt={lounge.room?.phaseChangedAt} ritualAt={lounge.room?.ritualAt}
             onInteract={onInteract} nearNpc={nearNpc} onNpcFocus={setFocusedNpc} stallShortcut={npcTarget ? undefined : nearStall?.id}
             destination={destination} capture={capture} photographerCapture={photographerCapture} photographerPosing={photographerPosing}
-            tableOrders={lounge.tableOrders ?? undefined} pubState={lounge.pubState} roomStartedAt={lounge.room?.startedAt}/>
+            tableOrders={lounge.tableOrders ?? undefined} pubState={lounge.pubState} bakState={lounge.bakState} roomStartedAt={lounge.room?.startedAt}/>
             </YouTubeScreenContext.Provider>}
         </Suspense>
       </div>
@@ -392,6 +393,7 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
       {joined && shop && <StallOrderDialog key={shop.stall + (shop.startItem ?? '')} {...shop} lounge={lounge} near tabs onClose={() => setShop(null)}/>}
       {joined && !watching && !chat && pubGames && pubOpen && <PubPanel lounge={lounge} onClose={() => setPubOpen(false)}
         onShop={(service, foodReward, party) => setShop({ stall: service, foodReward, party: foodReward === 'round' ? { label: '같은 테이블 일행', count: party } : undefined })}/>}
+      {joined && !watching && !chat && isMatchdayStadium(stadium.id) && <BakPanel lounge={lounge}/>}
       {joined && !watching && partyNotice && <span className="table-notice" role="status">{partyNotice}</span>}
       {joined && !watching && lounge.travelPrompt && <div className="travel-prompt" role="status">
         <span>{lounge.travelPrompt.nickname}님이 {lounge.travelPrompt.to === 'pub' ? '펍으로 갔어요' : '경기장으로 행진했어요'}</span>
