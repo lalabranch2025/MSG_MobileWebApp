@@ -130,6 +130,20 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
   // At halftime the 박 poles stand on the pitch; the server validates moves against the same layout.
   const halftimeStands = phase === 'halftime' && isMatchdayStadium(stadium.id) && Boolean(stadium.layout.field);
   const walkLayout = useMemo(() => halftimeStands ? bakLayout(stadium.layout) : stadium.layout, [halftimeStands, stadium.layout]);
+  // 박터트리기: when each fan's newest throw reached this screen, so their avatar swings its arm.
+  const bakThrows = useRef(new Map<string, number>());
+  const bakSeen = useRef(-1);
+  useEffect(() => {
+    if (!bakState) { bakSeen.current = -1; return; }
+    const throws = bakState.throws;
+    // The first state only sets the mark: throws made before this screen arrived are not replayed.
+    if (bakSeen.current < 0) { bakSeen.current = Math.max(0, ...throws.map(entry => entry.seq)); return; }
+    for (const entry of throws) {
+      if (entry.seq <= bakSeen.current) continue;
+      bakSeen.current = entry.seq;
+      if (entry.participantId) bakThrows.current.set(entry.participantId, performance.now());
+    }
+  }, [bakState, bakState?.throws]);
   const { pose, orbitHeading, updateMovement } = useLocalMovement({
     layout: walkLayout, self, selfId, enabled: !watching && !seat, input, sprint, correction, onMove,
   });
@@ -183,7 +197,8 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <directionalLight position={[2, 5, -9]} intensity={LIGHTING.fill} color="#85b3ff" />
     <Lounge stadium={stadium} match={match} onReady={onReady} video={video} inRoom={!!self} onSit={self && !watching && !seat ? onSit : undefined} previewSeat={previewSeat} players={players} tableOrders={tableOrders} serverNow={serverNow} pubState={pubState} roomStartedAt={roomStartedAt} />
     {stadium.layout.field && <AdBoards stadium={stadium} phase={phase} phaseChangedAt={phaseChangedAt} watching={watching} field={stadium.layout.field} match={match} video={video} players={players} selfId={selfId} pose={pose} serverNow={serverNow}/>}
-    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer} destination={destination} photographerPosing={photographerPosing}/>
+    <StadiumAtmosphere stadium={stadium} players={players} selfId={selfId} video={video} phase={phase} quality={atmosphereQuality} quiet={quiet} onInteract={onInteract} ritualAt={ritualAt} serverNow={serverNow} labelLayer={labelLayer} destination={destination} photographerPosing={photographerPosing}
+      applauseAt={bakState?.status === 'result' && bakState.result?.winner ? bakState.result.at : undefined}/>
     {nearNpc && self && <PlazaNpcFocus npc={nearNpc} player={self} onChange={onNpcFocus}/>}
     {stadium.layout.cityDistrict && <MatchdayPlaces destination={destination} labelLayer={labelLayer}/>}
     {stadium.layout.cityDistrict && <PlazaStalls stadiumId={stadium.id} players={players} selfId={selfId} shortcut={stallShortcut} onInteract={watching ? undefined : onInteract} labelLayer={labelLayer}/>}
@@ -198,7 +213,7 @@ function Scene({ stadium, match, players, messages, selfId, onMove, onSit, input
     <AvatarBatchContext.Provider value={avatarBatches}>
       {players.map(player => <Avatar layout={stadium.layout} kit={fanPropsFor(player.team, stadium.id)} seat={player.seatId ? stadium.layout.seatById.get(player.seatId) : undefined} key={player.id} player={player} serverNow={serverNow} labelLayer={labelLayer}
         hidden={firstPerson && !overview && player.id === selfId} portraitPoses={district ? portraitPoses : undefined}
-        bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} />)}
+        bubble={watching ? undefined : bubbles.get(player.id)} localPose={player.id === selfId ? pose : undefined} throws={bakThrows} />)}
     </AvatarBatchContext.Provider>
   </>;
 }

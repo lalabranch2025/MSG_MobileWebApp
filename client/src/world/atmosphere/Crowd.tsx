@@ -20,7 +20,7 @@ import { createPlaybackReactionState } from './playbackReaction';
 interface Props {
   stadium: StadiumDefinition; players: readonly Player[]; selfId: string | null;
   video: HTMLVideoElement | null; phase: AtmospherePhase; low: boolean; quiet: boolean;
-  ritualAt?: number; serverNow?: () => number;
+  ritualAt?: number; serverNow?: () => number; applauseAt?: number;
 }
 
 const NEAR = 0, FAR = 1, NONE = 255;
@@ -37,7 +37,7 @@ const HIDDEN = new Matrix4().makeScale(0, 0, 0);
  * reactions; every other populated seat uses the baked distant model, which stands
  * up to cheer with a small per-fan delay.
  */
-export default function Crowd({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow }: Props) {
+export default function Crowd({ stadium, players, selfId, video, phase, low, quiet, ritualAt, serverNow, applauseAt }: Props) {
   const seed = getStadiumAtmosphere(stadium.id)?.seed ?? 0;
   const celebration = stadium.id === 'old-trafford' ? 'flag' : 'scarf';
   // Every populated point keeps its fan for the whole visit; only detail changes with distance.
@@ -222,16 +222,18 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
     }
     if (fadeDirty) { for (const fade of fades) fade.needsUpdate = true; for (const item of attachments) item.fade.needsUpdate = true; }
 
-    const reaction = readMatchReaction(playbackState.current, { stadium, video, phase, quiet, ritualAt, serverNow, now });
+    const reaction = readMatchReaction(playbackState.current, { stadium, video, phase, quiet, ritualAt, serverNow, now, applauseAt });
     if (reaction !== state.moment) {
       if (reaction !== 'ambient') state.momentAt = now; else state.momentEnd = now;
       state.moment = reaction;
     }
-    root.current.userData.reaction = reaction === 'ritual' ? `entrance-${celebration}` : reaction === 'goal' ? 'playback-goal' : 'ambient';
+    root.current.userData.reaction = reaction === 'ritual' ? `entrance-${celebration}` : reaction === 'goal' ? 'playback-goal'
+      : reaction === 'applause' ? 'bak-applause' : 'ambient';
     rig.update(delta, now, { moment: state.moment, startedAt: state.momentAt, quiet, celebration });
 
     // Distant fans: static at rest; during a celebration (and just after it) they stand up and sit down
-    // one by one with their own delay. Away supporters never join the home celebration.
+    // one by one with their own delay. Away supporters never join the home celebration, but they do
+    // applaud a halftime 박터트리기 winner with everyone else.
     const animating = state.moment !== 'ambient' || now - state.momentEnd < MAX_DELAY;
     const tick = state.animation >= (low ? 0.2 : 0.1);
     if (!state.layoutDirty && !(animating && tick)) return;
@@ -244,7 +246,7 @@ export default function Crowd({ stadium, players, selfId, video, phase, low, qui
     const raisedFor = now - state.momentAt, loweredFor = now - state.momentEnd;
     for (let slot = 0; slot < list.length; slot++) {
       const index = list[slot], point = crowd.points[index], look = crowd.looks[index], delay = crowd.delay[index];
-      const cheering = !look.away && (state.moment !== 'ambient' ? raisedFor > delay
+      const cheering = (state.moment === 'applause' || !look.away) && (state.moment !== 'ambient' ? raisedFor > delay
         : loweredFor < delay && state.momentEnd - state.momentAt > delay);
       const sway = cheering && !quiet ? Math.sin(now * 5 + slot * 2.7) * 0.045 : 0;
       const matrix = transform(point.x, point.y + Math.max(0, sway) + SEAT_PIVOT * (1 - look.height), point.z, point.yaw,

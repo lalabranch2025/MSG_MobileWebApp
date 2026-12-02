@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from '@playwright/test'
 import { inBakZone } from '../shared/bakGame'
 import { getStadium } from '../shared/stadiums'
+import { BAK_MODEL_READY } from '../client/src/world/bakModel'
 import { actorPosition } from './world-helpers'
 
 const field = getStadium('anfield').layout.field!
@@ -60,9 +61,14 @@ test('박터트리기: 하프타임에 열리고, 줄에서 바늘에 맞춰 던
     // Nobody joined Tottenham, so one virtual participant plays for them.
     await expect(hud(page)).toContainText('가상 응원단')
     await expect(page.locator('canvas')).toHaveAttribute('data-bak', 'playing')
+    // The teammate's model once it is switched on, the placeholder stands until then.
+    await expect(page.locator('canvas')).toHaveAttribute('data-bak-model', BAK_MODEL_READY ? 'blender' : 'code')
 
     // Pressing at the far edge (right after the cooldown) misses; in the middle it hits.
     await page.bringToFront()
+    // The friend's screen sees the thrower's arm swing too (sampled every frame: the swing lasts 0.6 s).
+    const swungForFriend = friend.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('[data-self="false"]')]
+      .some(label => label.textContent?.includes('박팬') && label.dataset.throwing === 'true'), null, { polling: 'raf', timeout: 10_000 })
     const missed = await page.evaluate(async () => {
       const until = performance.now() + 5000
       while (performance.now() < until) {
@@ -73,10 +79,15 @@ test('박터트리기: 하프타임에 열리고, 줄에서 바늘에 맞춰 던
       return false
     })
     expect(missed).toBe(true)
+    await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-self="true"]')?.dataset.throwing === 'true', null, { polling: 'raf', timeout: 3_000 })
+    await swungForFriend
     await expect(page.getByTestId('bak-mine')).toContainText('내 명중 0회 / 1번')
     expect(await throwHits(page, 10)).toBe(10)
 
-    // Ten hits for one thrower is an average of ten: Liverpool wins on both screens.
+    // Ten hits for one thrower is an average of ten: the 박 opens and the whole ground applauds.
+    await expect(page.locator('canvas')).toHaveAttribute('data-bak-open', 'home')
+    await expect(page.locator('canvas')).toHaveAttribute('data-crowd-reaction', 'bak-applause', { timeout: 4_000 })
+    // Liverpool wins on both screens.
     for (const tab of [page, friend]) {
       await expect(hud(tab)).toHaveAttribute('data-status', 'result')
       await expect(tab.getByTestId('bak-status')).toHaveText('리버풀 승리!')

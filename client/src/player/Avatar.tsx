@@ -13,6 +13,7 @@ import { FanAccessories, HeldScarf } from './FanAccessories';
 import { scarfLift } from './scarfLift';
 import { lookOf } from '../../../shared/avatarLook';
 import type { FanKit } from '../../../shared/matchday';
+import { throwSwing } from './throwSwing';
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
 const SIDES = [-1, 1] as const;
@@ -57,10 +58,12 @@ export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, server
 /** Pose a real avatar for one still frame, then put its mesh and instance slots back. */
 export type PortraitPose = (pose?: Pose) => () => void;
 
-export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false, kit, portraitPoses }: {
+export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false, kit, portraitPoses, throws }: {
   layout: StadiumLayout;
   serverNow: () => number; player: Player; seat?: Seat; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
   hidden?: boolean; kit?: Pick<FanKit, 'prop' | 'trim'>; portraitPoses?: Map<string, PortraitPose>;
+  /** 박터트리기: when each participant's latest throw reached this screen (performance.now()). */
+  throws?: RefObject<Map<string, number>>;
 }) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
@@ -143,6 +146,10 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
     rightArm.current.rotation.x = stride * 0.48 - anim.sit * 0.42;
     leftArm.current.rotation.z = expression === 'cheer' ? -2.5 : -0.19;
     rightArm.current.rotation.z = expression === 'wave' ? 2.5 + Math.sin(t * 13) * 0.45 : expression === 'cheer' ? 2.5 : 0.19;
+    // A bean bag toss takes over the right arm for a moment (player/throwSwing.ts).
+    const thrownAt = throws?.current?.get(player.participantId);
+    const swing = thrownAt === undefined ? null : throwSwing((performance.now() - thrownAt) / 1000);
+    if (swing !== null) { rightArm.current.rotation.x = swing; rightArm.current.rotation.z = 0.19; }
     const lift = player.scarfRaisedAt === undefined ? 0 : scarfLift(player.scarfRaisedAt, serverNow());
     const cloth = heldScarf.current;
     if (lift || anim.lastLift) {
@@ -178,6 +185,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.z = g.position.z.toFixed(3);
       label.current.dataset.yaw = body.current.rotation.y.toFixed(3);
       label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
+      label.current.dataset.throwing = String(swing !== null);
       label.current.dataset.scarfRaised = String(Boolean(cloth?.visible));
       label.current.dataset.equipment = player.equipment ?? '';
       label.current.dataset.snack = player.snack ?? '';

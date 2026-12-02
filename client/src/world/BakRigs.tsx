@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Color, DoubleSide, InstancedMesh, Matrix4, Object3D, type Group, type Mesh } from 'three';
 import { BAK_RIG, BAK_SIDES, bakRigs, type BakSide, type BakState } from '../../../shared/bakGame';
 import type { Player } from '../../../shared/protocol';
@@ -7,12 +7,16 @@ import type { StadiumField } from '../../../shared/stadiums';
 import { getClub } from '../../../shared/clubs';
 import { bakColors } from '../matchday/bakLook';
 import { canvasTexture, FONT } from './venues/pubArt';
+import { loadModelGeometries } from './modelGeometry';
+import { BAK_MESHES, BAK_MODEL_READY, BAK_MODEL_URL, prepareBakMeshes, type BakMeshes } from './bakModel';
+import { THROW_RELEASE_S } from '../player/throwSwing';
 
 /**
  * Placeholder 박터트리기 stands for halftime (docs/BAK-GAME.md): a pole with an arm, a 박 in
  * two halves hinged at the top, the side's throwing line, flying bean bags, a wobble on each
- * hit, and the winner's 박 opening with confetti and a banner. The teammate's model replaces
- * the shapes under the same names (bak_pole, bak_shell_left/right, bak_banner, bak_beanbag).
+ * hit, and the winner's 박 opening with confetti and a banner. With BAK_MODEL_READY on
+ * (bakModel.ts) the teammate's parts (bak_pole, bak_shell_left/right, bak_beanbag) replace the
+ * placeholder shapes; the banner, wordmark, lines and confetti stay drawn in code.
  */
 const FLIGHT_S = 0.55;
 const ARC = 1.4;
@@ -49,9 +53,9 @@ function bannerTexture(text: string, colour: string) {
   });
 }
 
-function Stand({ rig, colour, side, state, hits, serverNow }: {
+function Stand({ rig, colour, side, state, hits, serverNow, model }: {
   rig: ReturnType<typeof bakRigs>[BakSide]; colour: string; side: BakSide; state: BakState;
-  hits: { current: Record<BakSide, number> }; serverNow: () => number;
+  hits: { current: Record<BakSide, number> }; serverNow: () => number; model: BakMeshes | null;
 }) {
   const left = useRef<Group>(null!), right = useRef<Group>(null!), shell = useRef<Group>(null!), banner = useRef<Mesh>(null!);
   const mark = useMemo(wordmark, []);
@@ -79,22 +83,27 @@ function Stand({ rig, colour, side, state, hits, serverNow }: {
     banner.current.scale.y = Math.max(0.05, eased);
   });
   return <group position={[rig.x, 0, rig.z]} name={`bak-${side}`}>
-    {/* bak_pole: base, pole and the arm the 박 hangs from. */}
-    <mesh position={[0, 0.06, -BAK_RIG.poleBack]}><boxGeometry args={[BAK_RIG.baseHalf * 2, 0.12, BAK_RIG.baseHalf * 2]}/><meshStandardMaterial color="#3b4350"/></mesh>
-    <mesh position={[0, BAK_RIG.poleHeight / 2, -BAK_RIG.poleBack]}><cylinderGeometry args={[0.07, 0.09, BAK_RIG.poleHeight, 12]}/><meshStandardMaterial color="#d9dde3" metalness={0.3} roughness={0.5}/></mesh>
-    <mesh position={[0, BAK_RIG.poleHeight - 0.05, -BAK_RIG.poleBack / 2]}><boxGeometry args={[0.08, 0.08, BAK_RIG.poleBack + 0.1]}/><meshStandardMaterial color="#d9dde3"/></mesh>
-    <mesh position={[0, (BAK_RIG.poleHeight + top) / 2, 0]}><cylinderGeometry args={[0.012, 0.012, BAK_RIG.poleHeight - top, 6]}/><meshBasicMaterial color="#f2e8d0"/></mesh>
-    {/* bak_shell_left / bak_shell_right: two halves hinged at the top, opening sideways. */}
+    {/* bak_pole: base, pole and the arm the 박 hangs from (the model keeps its own vertex colours). */}
+    {model ? <mesh geometry={model.bak_pole}><meshStandardMaterial vertexColors roughness={0.6}/></mesh> : <>
+      <mesh position={[0, 0.06, -BAK_RIG.poleBack]}><boxGeometry args={[BAK_RIG.baseHalf * 2, 0.12, BAK_RIG.baseHalf * 2]}/><meshStandardMaterial color="#3b4350"/></mesh>
+      <mesh position={[0, BAK_RIG.poleHeight / 2, -BAK_RIG.poleBack]}><cylinderGeometry args={[0.07, 0.09, BAK_RIG.poleHeight, 12]}/><meshStandardMaterial color="#d9dde3" metalness={0.3} roughness={0.5}/></mesh>
+      <mesh position={[0, BAK_RIG.poleHeight - 0.05, -BAK_RIG.poleBack / 2]}><boxGeometry args={[0.08, 0.08, BAK_RIG.poleBack + 0.1]}/><meshStandardMaterial color="#d9dde3"/></mesh>
+      <mesh position={[0, (BAK_RIG.poleHeight + top) / 2, 0]}><cylinderGeometry args={[0.012, 0.012, BAK_RIG.poleHeight - top, 6]}/><meshBasicMaterial color="#f2e8d0"/></mesh>
+    </>}
+    {/* bak_shell_left / bak_shell_right: two halves hinged at the top, opening sideways. The
+        model's white areas take the side's colour (vertex colour x team colour). */}
     <group ref={shell} position={[0, top, 0]}>
       <group ref={left}>
-        <mesh position={[0, -BAK_RIG.radius, 0]}><sphereGeometry args={[BAK_RIG.radius, 28, 18, -Math.PI / 2, Math.PI]}/><meshStandardMaterial color={colour} side={DoubleSide} roughness={0.55}/></mesh>
+        {model ? <mesh geometry={model.bak_shell_left}><meshStandardMaterial color={colour} vertexColors side={DoubleSide} roughness={0.55}/></mesh>
+          : <mesh position={[0, -BAK_RIG.radius, 0]}><sphereGeometry args={[BAK_RIG.radius, 28, 18, -Math.PI / 2, Math.PI]}/><meshStandardMaterial color={colour} side={DoubleSide} roughness={0.55}/></mesh>}
         <mesh position={[-0.001, -BAK_RIG.radius, BAK_RIG.radius + 0.004]}><planeGeometry args={[0.62, 0.16]}/><meshBasicMaterial map={mark} transparent toneMapped={false}/></mesh>
       </group>
       <group ref={right}>
-        <mesh position={[0, -BAK_RIG.radius, 0]}><sphereGeometry args={[BAK_RIG.radius, 28, 18, Math.PI / 2, Math.PI]}/><meshStandardMaterial color={colour} side={DoubleSide} roughness={0.55}/></mesh>
+        {model ? <mesh geometry={model.bak_shell_right}><meshStandardMaterial color={colour} vertexColors side={DoubleSide} roughness={0.55}/></mesh>
+          : <mesh position={[0, -BAK_RIG.radius, 0]}><sphereGeometry args={[BAK_RIG.radius, 28, 18, Math.PI / 2, Math.PI]}/><meshStandardMaterial color={colour} side={DoubleSide} roughness={0.55}/></mesh>}
       </group>
     </group>
-    {/* bak_banner: drops out of the opened 박. */}
+    {/* The winner's banner (drawn in code: text needs a texture): drops out of the opened 박. */}
     <mesh ref={banner} position={[0, top - 0.45, 0.05]} visible={false}>
       <planeGeometry args={[1.8, 0.45]}/><meshBasicMaterial map={flag ?? undefined} color={flag ? '#ffffff' : colour} side={DoubleSide} toneMapped={false}/>
     </mesh>
@@ -115,6 +124,15 @@ export default function BakRigs({ field, stadiumId, state, players, serverNow }:
   const hits = useRef<Record<BakSide, number>>({ home: -Infinity, away: -Infinity });
   const clockNow = useRef(0);
   const bags = useRef<InstancedMesh>(null!), confetti = useRef<InstancedMesh>(null!);
+  // The teammate's model once it is switched on (bakModel.ts); the placeholder shapes until it loads or if it fails.
+  const [model, setModel] = useState<BakMeshes | null>(null);
+  useEffect(() => {
+    if (!BAK_MODEL_READY) return;
+    let live = true;
+    loadModelGeometries(BAK_MODEL_URL, BAK_MESHES).then(meshes => { if (live) setModel(prepareBakMeshes(meshes)); },
+      error => console.warn('[model] keeping placeholder stands:', error));
+    return () => { live = false; };
+  }, []);
   const helper = useMemo(() => new Object3D(), []);
   const hidden = useMemo(() => new Matrix4().makeScale(0, 0, 0), []);
   const positions = useRef(new Map<string, { x: number; z: number }>());
@@ -133,7 +151,8 @@ export default function BakRigs({ field, stadiumId, state, players, serverNow }:
       const to: [number, number, number] = entry.hit
         ? [rig.x + spread * 0.4, BAK_RIG.height, rig.z + BAK_RIG.radius * 0.7]
         : [rig.x + Math.sign(entry.offset || 1) * (0.9 + Math.abs(spread)), 0.05, rig.z + 0.6 + spread];
-      flights.current = [...flights.current, { side: entry.side, from, to, start: clockNow.current, hit: entry.hit, used: false }].slice(-BAGS);
+      // A fan's bag leaves the hand on the arm's forward swing; the virtual participant has no arm.
+      flights.current = [...flights.current, { side: entry.side, from, to, start: clockNow.current + (entry.participantId ? THROW_RELEASE_S : 0), hit: entry.hit, used: false }].slice(-BAGS);
     }
   }, [state.throws, rigs]);
 
@@ -142,8 +161,11 @@ export default function BakRigs({ field, stadiumId, state, players, serverNow }:
   useEffect(() => {
     gl.domElement.dataset.bak = state.status;
     gl.domElement.dataset.bakOpen = winner ?? '';
-  }, [gl, state.status, winner]);
-  useEffect(() => () => { delete gl.domElement.dataset.bak; delete gl.domElement.dataset.bakOpen; delete gl.domElement.dataset.bakFlights; }, [gl]);
+    gl.domElement.dataset.bakModel = model ? 'blender' : 'code';
+  }, [gl, state.status, winner, model]);
+  useEffect(() => () => {
+    for (const key of ['bak', 'bakOpen', 'bakFlights', 'bakModel']) delete gl.domElement.dataset[key];
+  }, [gl]);
   const confettiSeeds = useMemo(() => Array.from({ length: CONFETTI }, (_, index) => {
     const random = (n: number) => ((Math.sin(index * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1;
     return { angle: random(1) * Math.PI * 2, up: 2.5 + random(2) * 3, out: 0.8 + random(3) * 2.2, spin: random(4) * 9, colour: new Color().setHSL(random(5), 0.85, 0.6) };
@@ -195,9 +217,10 @@ export default function BakRigs({ field, stadiumId, state, players, serverNow }:
   });
 
   return <group name="bak-rigs">
-    {BAK_SIDES.map(side => <Stand key={side} rig={rigs[side]} side={side} colour={colours[side]} state={state} hits={hits} serverNow={serverNow}/>)}
-    <instancedMesh ref={bags} args={[undefined, undefined, BAGS]} frustumCulled={false}>
-      <boxGeometry args={[0.13, 0.07, 0.13]}/><meshStandardMaterial roughness={0.9}/>
+    {BAK_SIDES.map(side => <Stand key={side} rig={rigs[side]} side={side} colour={colours[side]} state={state} hits={hits} serverNow={serverNow} model={model}/>)}
+    {/* bak_beanbag: one instanced batch; a model bag keeps its shading as vertex colour x side colour. */}
+    <instancedMesh key={model ? 'model-bags' : 'code-bags'} ref={bags} args={[model?.bak_beanbag, undefined, BAGS]} frustumCulled={false}>
+      {!model && <boxGeometry args={[0.13, 0.07, 0.13]}/>}<meshStandardMaterial vertexColors={Boolean(model)} roughness={0.9}/>
     </instancedMesh>
     <instancedMesh ref={confetti} args={[undefined, undefined, CONFETTI]} frustumCulled={false}>
       <planeGeometry args={[0.14, 0.09]}/><meshBasicMaterial side={DoubleSide} toneMapped={false}/>
