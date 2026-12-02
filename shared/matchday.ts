@@ -9,8 +9,16 @@ export const DEMO_ACCESS = ['sports-pass', 'match-ticket'] as const;
 export type DemoAccess = (typeof DEMO_ACCESS)[number];
 export const MATCHDAY_PHASES = ['pre', 'live', 'halftime', 'post'] as const;
 export type MatchdayPhase = (typeof MATCHDAY_PHASES)[number];
-export const EQUIPMENT = ['scarf', 'flag-stripes', 'flag-checks', 'flag-diagonal'] as const;
+/**
+ * Cheering tools held in the right paw: Blender models in their own colours whatever the club
+ * (client/src/player/cheerTools.ts), offered at every matchday stadium.
+ */
+export const CHEER_TOOLS = ['chicken-lightstick', 'ball-horn', 'hand-clapper', 'taegeukgi'] as const;
+export type CheerTool = (typeof CHEER_TOOLS)[number];
+export const EQUIPMENT = ['scarf', 'flag-stripes', 'flag-checks', 'flag-diagonal', ...CHEER_TOOLS] as const;
 export type Equipment = (typeof EQUIPMENT)[number];
+export const isCheerTool = (equipment: Equipment | null | undefined): equipment is CheerTool =>
+  (CHEER_TOOLS as readonly string[]).includes(equipment ?? '');
 // 'chicken' is the box a fan carries after ordering at the square's food truck.
 export const SNACKS = ['popcorn', 'drink', 'chicken'] as const;
 export type Snack = (typeof SNACKS)[number];
@@ -27,6 +35,7 @@ export const PHASE_LABELS: Record<MatchdayPhase, string> = {
 };
 export const EQUIPMENT_LABELS: Record<Equipment, string> = {
   scarf: '응원 스카프', 'flag-stripes': '줄무늬 깃발', 'flag-checks': '체크 깃발', 'flag-diagonal': '사선 깃발',
+  'chicken-lightstick': '치킨 응원봉', 'ball-horn': '축구공 나팔', 'hand-clapper': '손바닥 짝짝이', taegeukgi: '태극기',
 };
 export const SNACK_LABELS: Record<Snack, string> = { popcorn: '팝콘', drink: '음료', chicken: '치킨 상자' };
 
@@ -34,7 +43,8 @@ export function isMatchdayStadium(stadiumId: string) {
   return stadiumId === 'anfield' || stadiumId === 'old-trafford' || stadiumId === 'emirates' || stadiumId === 'tottenham';
 }
 
-export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
+/** Club props in the stadium's own tradition; the cheering tools come after them everywhere. */
+function clubEquipment(stadiumId: string): readonly Equipment[] {
   if (stadiumId === 'anfield') return ['scarf'];
   if (stadiumId === 'old-trafford') return ['flag-stripes', 'flag-checks', 'flag-diagonal'];
   // Red-and-white scarves and simple striped banners suit the shared red/cream props.
@@ -42,6 +52,10 @@ export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
   // Navy-and-white scarves and striped banners in Tottenham's kit colours.
   if (stadiumId === 'tottenham') return ['scarf', 'flag-stripes'];
   return [];
+}
+
+export function equipmentForStadium(stadiumId: string): readonly Equipment[] {
+  return isMatchdayStadium(stadiumId) ? [...clubEquipment(stadiumId), ...CHEER_TOOLS] : [];
 }
 
 /**

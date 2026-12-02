@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Lounge } from '../useLounge'
 import type { MatchDefinition } from '../../../shared/match'
-import { isMatchdayStadium, PHASE_LABELS, EQUIPMENT_LABELS, SNACK_LABELS, equipmentForStadium, type MatchdayPhase } from '../../../shared/matchday'
+import { isMatchdayStadium, isCheerTool, PHASE_LABELS, EQUIPMENT_LABELS, SNACK_LABELS, equipmentForStadium, type MatchdayPhase } from '../../../shared/matchday'
 import { getStadiumAtmosphere, PLAZA_STAFF_REACH, type StaffRole, type AtmosphereQuality } from '../../../shared/stadiumAtmosphere'
 import { MEMORY_SPOT, PHOTO_GROUP_RADIUS } from '../../../shared/matchdayPlaces'
 import { getPlazaStall, isPlazaStallId, plazaStallNear, stallCounter, type PlazaStallId } from '../../../shared/plazaStalls'
@@ -11,6 +11,7 @@ import MemoryPanel from './MemoryPanel'
 import PhotographerPanel from './PhotographerPanel'
 import type { PhotographerCapture } from './photographer'
 import { StallOrderDialog } from './StallOrderDialog'
+import { storeGreeting } from './clubStore'
 import './matchday.css'
 
 export type Activity = StaffRole | 'workshop' | 'ritual' | 'memory' | PlazaStallId
@@ -22,7 +23,7 @@ export interface Destination {
   pointedBy?: StaffRole
 }
 const LABELS: Record<Activity, string> = { guide: '광장 안내원', club: '구단 이야기 NPC',
-  ritual: '함께 입장', workshop: '팬 제작소', shop: '서포터 스토어', food: '경기일 카페',
+  ritual: '함께 입장', workshop: '팬 제작소', shop: '클럽 스토어', food: '경기일 카페',
   memory: '수변 포토존', photographer: '수변 사진사', truck: '쿠팡이츠 푸드트럭', stall: '굿즈 가판대' }
 const RITUAL_INVITES: Record<string, string> = {
   anfield: '스카프를 들고 오늘의 안필드를 함께 채워요.',
@@ -159,7 +160,7 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
       {destinationRole && inReach(destinationRole) && <button type="button" onClick={() => setActivity(destinationRole)}>이용하기</button>}
       <button type="button" onClick={() => setDestination(undefined)}>안내 닫기</button></div>}
     <div className="matchday-route"><button type="button" onClick={() => visit('ritual')}>게이트에서 함께 입장</button><button type="button" onClick={() => setActivity('memory')}>나의 기념 기록</button>
-      {self?.equipment && <p>착용 중 · {EQUIPMENT_LABELS[self.equipment]}</p>}</div>
+      {self?.equipment ? <p>착용 중 · {EQUIPMENT_LABELS[self.equipment]}</p> : <p>소품 없음 · 클럽 스토어 NPC에게서 고를 수 있어요</p>}</div>
     <div className="matchday-controls">
       <label><input type="checkbox" checked={quiet} onChange={e => setQuiet(e.target.checked)}/> 조용한 관람</label>
       <label>군중 표현<select aria-label="군중 표현" value={quality} onChange={e => setQuality(e.target.value as AtmosphereQuality)}><option value="auto">자동</option><option value="low">절약</option></select></label>
@@ -220,8 +221,15 @@ export function MatchdayHub({ lounge, match, activity, setActivity, destination,
           </>}
         </>}
         {(activity === 'shop' || activity === 'workshop') && <>
-          <p>{activity === 'workshop' ? '정해진 패턴에서 우리 모임의 응원 소품을 골라보세요.' : '무료 팀 소품으로 오늘의 응원을 준비하세요.'} 착용 모습은 같은 방의 팬에게도 보입니다.</p>
-          <div className="matchday-item-list">{equipmentForStadium(lounge.stadium.id).map(item => <button type="button" key={item} aria-pressed={self?.equipment === item} disabled={!canAct} onClick={() => lounge.equip(item)}>{EQUIPMENT_LABELS[item]}<small>무료 가상 소품 · {self?.equipment === item ? '착용 중' : '착용하기'}</small></button>)}</div>
+          <p>{activity === 'workshop' ? '정해진 패턴에서 우리 모임의 응원 소품을 골라보세요.' : storeGreeting(self?.equipment)} 착용 모습은 같은 방의 팬에게도 보입니다.</p>
+          {/* Club props in the team's colours, then the cheering tools every stadium offers. */}
+          {([['팀 소품', false], ['응원도구', true]] as const).map(([title, tools]) => {
+            const items = equipmentForStadium(lounge.stadium.id).filter(item => isCheerTool(item) === tools)
+            return items.length > 0 && <div key={title} role="group" aria-label={title} className="matchday-item-group">
+              <h3>{title}</h3>
+              <div className={'matchday-item-list' + (tools ? ' two-up' : '')}>{items.map(item => <button type="button" key={item} aria-pressed={self?.equipment === item} disabled={!canAct} onClick={() => lounge.equip(item)}>{EQUIPMENT_LABELS[item]}<small>무료 가상 소품 · {self?.equipment === item ? '착용 중' : '착용하기'}</small></button>)}</div>
+            </div>
+          })}
           <button className="matchday-secondary" type="button" disabled={!canAct || !self?.equipment} onClick={() => lounge.equip(null)}>소품 벗기</button>
           {activity === 'shop' && <details className="matchday-mock"><summary>쿠팡 × 실물 굿즈 연결 제안</summary><p>팀 머플러 · 응원 깃발 · 경기일 머그. 실제 상품·가격·재고와 연결되지 않은 예시입니다.</p><button className="matchday-secondary" type="button" onClick={() => setMerch(true)}>예시 머플러 살펴보기</button>{merch && <p role="status">상품 연결 시연입니다. 실제 구매·결제는 진행되지 않습니다. 가상 소품은 구매 없이 이용할 수 있어요.</p>}</details>}
         </>}

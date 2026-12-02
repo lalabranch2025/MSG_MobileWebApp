@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { EQUIPMENT_LABELS, equipmentForStadium, fanPropsFor } from '../../../shared/matchday'
+import { EQUIPMENT_LABELS, equipmentForStadium, fanPropsFor, isCheerTool } from '../../../shared/matchday'
+import { CODE_TOOL_COLOURS } from './cheerTools'
 import type { MatchDefinition } from '../../../shared/match'
 import { teamKit } from '../../../shared/teamKits'
 import { FURS, FUR_COLOURS, HATS, HAT_LABELS } from '../../../shared/avatarLook'
@@ -108,11 +109,13 @@ export function AvatarLocker({ open, where, match, stadiumId, jersey, value, onC
             <div className="locker-grid">
               {[null, ...offered].map(item => <button key={item ?? 'none'} type="button" className="locker-item" aria-pressed={draft.equipment === item}
                 onClick={() => setDraft({ ...draft, equipment: item })}>
-                <i aria-hidden="true" className={'locker-swatch' + (item ? '' : ' empty')} style={item ? { background: props.prop, borderColor: props.trim } : undefined}/>
+                {/* Club props wear the team's colours; cheering tools keep their own. */}
+                <i aria-hidden="true" className={'locker-swatch' + (item ? '' : ' empty')} style={!item ? undefined : isCheerTool(item)
+                  ? { background: CODE_TOOL_COLOURS[item][0], borderColor: CODE_TOOL_COLOURS[item][1] } : { background: props.prop, borderColor: props.trim }}/>
                 <span>{item ? EQUIPMENT_LABELS[item] : '빈손'}</span>
               </button>)}
             </div>
-            <p className="locker-note">구장 안 서포터 스토어에서도 바꿀 수 있어요. 간식은 매점에서 받아요.</p>
+            <p className="locker-note">지금 고르지 않아도 광장의 클럽 스토어 NPC에게서 고를 수 있어요. 간식은 매점에서 받아요.</p>
           </> : <p className="locker-note">이 장소에서는 들 수 있는 팀 소품이 없어요.</p>}
         </div>}
       </div>

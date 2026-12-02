@@ -1,8 +1,9 @@
-import { useFrame } from '@react-three/fiber'
-import { useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useRef } from 'react'
 import { BoxGeometry, Group, MeshStandardMaterial, SphereGeometry } from 'three'
 import type { Player } from '../../../shared/protocol'
-import type { FanKit } from '../../../shared/matchday'
+import { isCheerTool, type CheerTool, type FanKit } from '../../../shared/matchday'
+import { CHEER_MOTION, CHEER_TOOL_SCALE, CODE_TOOL_COLOURS, HELD_GRIP, RAISED_GRIP, cheerToolMaterial, useCheerToolModel } from './cheerTools'
 
 const box = new BoxGeometry(1, 1, 1)
 const ball = new SphereGeometry(1, 8, 6)
@@ -24,6 +25,36 @@ export function HeldScarf({ kit = RED_KIT }: { kit?: Pick<FanKit, 'prop' | 'trim
       <mesh geometry={box} material={stripe} position-y={-0.31} scale={[0.141, 0.055, 0.048]}/>
       <mesh geometry={box} material={stripe} position-x={-side * 0.16} scale={[0.065, 0.132, 0.047]}/>
     </group>)}
+  </group>
+}
+
+/**
+ * A cheering tool in the right paw: hung beside the hip, raised above the head and shaken
+ * while cheering. The code stand-in (a stick in the tool's colours) shows until the model is in.
+ */
+function HeldCheerTool({ tool, cheering }: { tool: CheerTool; cheering: boolean }) {
+  const geometry = useCheerToolModel(tool)
+  const grip = useRef<Group>(null)
+  const canvas = useThree(state => state.gl.domElement)
+  useEffect(() => { canvas.dataset.cheerTool = geometry ? 'blender' : 'code' }, [canvas, geometry])
+  const motion = CHEER_MOTION[tool]
+  useFrame(({ clock }) => {
+    const held = grip.current
+    if (!held) return
+    const beat = clock.elapsedTime * motion.speed
+    const at = cheering ? RAISED_GRIP : HELD_GRIP
+    held.position.set(at.x, at.y + (cheering ? Math.abs(Math.sin(beat)) * motion.hop : 0), at.z)
+    held.rotation.z = at.lean + (cheering ? Math.sin(beat) * motion.swing : 0)
+  })
+  const [head, handle] = CODE_TOOL_COLOURS[tool]
+  return <group ref={grip} name="cheer-tool" userData={{ tool, model: geometry ? 'blender' : 'code' }}
+    position={[HELD_GRIP.x, HELD_GRIP.y, HELD_GRIP.z]} rotation-z={HELD_GRIP.lean}>
+    {geometry ? <mesh geometry={geometry} material={cheerToolMaterial} scale={CHEER_TOOL_SCALE}/> : <>
+      <mesh geometry={box} material={material(handle)} position-y={0.2} scale={[0.035, 0.4, 0.035]}/>
+      {tool === 'taegeukgi'
+        ? <mesh geometry={box} material={material(head)} position={[0.17, 0.33, 0]} scale={[0.33, 0.22, 0.02]}/>
+        : <mesh geometry={ball} material={material(head)} position-y={0.36} scale={[0.1, 0.12, 0.06]}/>}
+    </>}
   </group>
 }
 
@@ -61,6 +92,7 @@ export function FanAccessories({ player, kit = RED_KIT }: {
       {player.equipment === 'flag-diagonal' && <mesh geometry={box} material={materials.cream} position={[0.38, 1.04, 0.018]} rotation-z={0.4} scale={[0.66, 0.08, 0.026]}/>}
       {player.equipment === 'flag-checks' && [0, 1, 2, 3].map(index => <mesh key={index} geometry={box} material={materials.cream} position={[0.11 + (index % 2) * 0.36, 0.925 + Math.floor(index / 2) * 0.23, 0.018]} scale={[0.18, 0.23, 0.026]}/>)}
     </group>}
+    {isCheerTool(player.equipment) && <HeldCheerTool tool={player.equipment} cheering={player.emote === 'cheer'}/>}
     {player.carry && <group name="pub-carry" position={[-0.37, 0.71, 0.21]}>
       {/* Pub drinks in a glass or cup and dishes in a basket; soft drinks only. */}
       {player.carry === 'fish-chips' || player.carry === 'pie' ? <>

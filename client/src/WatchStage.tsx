@@ -40,7 +40,7 @@ const showAdReport = adReportRequested()
 const World = lazy(() => import('./world/World'))
 type Playback = ReturnType<typeof useMatchPlayback>
 const reactionLabels: Record<Emote, string> = { wave: '손을 흔들었어요', cheer: '응원했어요', heart: '하트를 보냈어요' }
-const plazaActionLabels = { guide: '길 물어보기', club: '구단 이야기 듣기', photographer: '사진 부탁하기', truck: '치킨 주문하기', stall: '굿즈 구경하기' }
+const plazaActionLabels = { guide: '길 물어보기', shop: '소품 고르기', club: '구단 이야기 듣기', photographer: '사진 부탁하기', truck: '치킨 주문하기', stall: '굿즈 구경하기' }
 
 function clockTime(s: number) {
   const time = Math.max(0, Math.floor(s))
@@ -120,8 +120,9 @@ export function WatchStage({ lounge, playback, video, setVideo, ready, onReady, 
   const atPubDoor = Boolean(self && !seat && district && nearPubDoor(district, self.x, self.z))
   // The square's food truck and merchandise stall: within reach of a counter, E opens its order window.
   const nearStall = self && !seat && district ? plazaStallNear(self.x, self.z) : undefined
-  const nearNpc = self && district && !seat && !overview && !watching ? getStadiumAtmosphere(stadium.id)?.staff.find((npc): npc is StaffSpec & { role: 'guide' | 'club' | 'photographer' } =>
-    (npc.role === 'guide' || npc.role === 'club' || npc.role === 'photographer') && Math.hypot(npc.x - self.x, npc.z - self.z) <= PLAZA_STAFF_REACH) : undefined
+  // Staff who answer E: the club store hands out props to fans who came in empty-handed (or want another).
+  const nearNpc = self && district && !seat && !overview && !watching ? getStadiumAtmosphere(stadium.id)?.staff.find((npc): npc is StaffSpec & { role: 'guide' | 'shop' | 'club' | 'photographer' } =>
+    (npc.role === 'guide' || npc.role === 'shop' || npc.role === 'club' || npc.role === 'photographer') && Math.hypot(npc.x - self.x, npc.z - self.z) <= PLAZA_STAFF_REACH) : undefined
   const [focusedNpc, setFocusedNpc] = useState<StaffSpec | null>(null)
   const raisingScarf = nearNpc?.role === 'club' && self?.scarfRaisedAt !== undefined
   const npcTarget = nearNpc === focusedNpc && !raisingScarf ? nearNpc : undefined
