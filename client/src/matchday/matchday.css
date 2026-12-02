@@ -49,6 +49,10 @@
 .matchday-item-list button[aria-pressed=true] { border-color: #4294ff; background: #203e5d; }
 .matchday-item-list button:disabled { opacity: .5; cursor: default; }
 .matchday-item-list small { display: block; color: #a9b7c9; margin-top: 5px; }
+/* The club store lists team props, then the cheering tools two to a row. */
+.matchday-item-group h3 { margin: 16px 0 0; font-size: 14px; color: #c9d6e6; }
+.matchday-item-group .matchday-item-list { margin-top: 8px; }
+.matchday-item-list.two-up { grid-template-columns: 1fr 1fr; }
 /* The storyteller's chapters: a quiet step line, then the story in a slightly larger hand. */
 .matchday-dialog .club-history-step { margin: 0 0 6px; font-size: 12px; letter-spacing: .4px; font-weight: 700; color: #9fb4d6; }
 .matchday-dialog #club-history-text { font-size: 14px; line-height: 1.8; margin: 0 0 14px; }
