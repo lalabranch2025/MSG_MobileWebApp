@@ -17,6 +17,7 @@ export type Snack = (typeof SNACKS)[number];
 
 export const PUBLIC_ROOM_CAPACITY = 6;
 export const RITUAL_DURATION_MS = 6000;
+export const SCARF_RAISE_DURATION_MS = 5000;
 export const SNACK_GIFT_DISTANCE = 4;
 export const MOOD_LABELS: Record<MatchdayMood, string> = {
   quiet: '조용히 관람', chat: '가벼운 대화', cheer: '열정 응원',

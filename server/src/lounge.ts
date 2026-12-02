@@ -6,6 +6,8 @@ import { isWalkable, canStepBetween, groundHeight, MOVE_SPEED, SPRINT_SPEED } fr
 import { isSeatReachable } from '../../shared/seats.js';
 import { getStadium, STADIUM_BY_ID, type StadiumDefinition, type StadiumLayout } from '../../shared/stadiums.js';
 import { nearPubDoor } from '../../shared/cityDistrict.js';
+import { getStadiumAtmosphere, PLAZA_STAFF_REACH } from '../../shared/stadiumAtmosphere.js';
+import { isPlazaPlace, plazaArrival } from '../../shared/plazaTeleport.js';
 import { getMatch } from '../../shared/match.js';
 import {
   JUMP_DURATION_MS, CHAT_MAX, EMOTES, NICKNAME_MAX, type ClientToServerEvents, type JoinRequest, type Player,
@@ -21,7 +23,7 @@ import { RoomFootball } from '../../shared/football.js';
 import { CHICKEN_MENUS, ORDER_RATE, ORDER_RETENTION_MS, type TableOrder } from '../../shared/venueOrders.js';
 import { PubGames } from './pubGames.js';
 import { DEMO_ACCESS, MATCHDAY_MOODS, MATCHDAY_PHASES, PUBLIC_ROOM_CAPACITY, RITUAL_DURATION_MS,
-  ROOM_VISIBILITIES, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
+  ROOM_VISIBILITIES, SCARF_RAISE_DURATION_MS, SNACK_GIFT_DISTANCE, SNACKS, equipmentForStadium, isMatchdayStadium } from '../../shared/matchday.js';
 import { ZoneTracker, zoneAt, type AnalyticsEvent, type AnalyticsParams } from '../../shared/analytics.js';
 import type { AnalyticsSink } from './analytics.js';
 
@@ -160,6 +162,10 @@ export function createLounge(options: LoungeOptions = {}) {
       }
       for (const p of room.players.values()) {
         if (p.emote && time - p.emoteAt >= 3000) { p.emote = null; room.dirty = true; }
+        if (p.scarfRaisedAt !== undefined && time - p.scarfRaisedAt >= SCARF_RAISE_DURATION_MS) {
+          delete p.scarfRaisedAt;
+          room.dirty = true;
+        }
       }
       // An ordered table keeps its food while anyone sits there, and for a while after it empties.
       let ordersChanged = false;
@@ -233,6 +239,8 @@ export function createLounge(options: LoungeOptions = {}) {
     const canPub = withinRate(10, 3000);
     // A refused try (not at the door yet) and the real move fit in one window; a burst does not.
     const canTravel = withinRate(3, 3000);
+    // Two hub jumps in a row (a place, then a change of mind) are fine; a stream of them is not.
+    const canTeleport = withinRate(2, 3000);
     let credit = maxCredit;
     let lastMove = performance.now();
     let lastAcceptedMove = lastMove;
@@ -356,7 +364,7 @@ export function createLounge(options: LoungeOptions = {}) {
       let player: Player;
       if (returning) {
         io.sockets.sockets.get(returning.id)?.disconnect(true);
-        player = { ...returning, id: socket.id, jumpAt: null, emote: null, emoteAt: 0 };
+        player = { ...returning, id: socket.id, jumpAt: null, emote: null, emoteAt: 0, scarfRaisedAt: undefined };
       } else {
         const slot = room.nextSlot++;
         const start = request.direct === true ? terraceSpawn(room, slot) : room.layout.spawnPosition(slot);
@@ -451,7 +459,7 @@ export function createLounge(options: LoungeOptions = {}) {
       const arrival = door
         ? { x: door.x - Math.floor((slot % 8) / 4) * 0.8, z: door.z + ((slot % 4) - 1.5) * 0.8, yaw: door.yaw }
         : { ...target.layout.spawnPosition(slot), yaw: Math.PI };
-      const moved: Player = { ...player, ...arrival, seatId: null, jumpAt: null, emote: null, emoteAt: 0,
+      const moved: Player = { ...player, ...arrival, seatId: null, jumpAt: null, emote: null, emoteAt: 0, scarfRaisedAt: undefined,
         carry: target.pub ? player.carry ?? null : undefined };
       const traveller = { participantId: player.participantId, nickname: player.nickname };
       leave(false);
@@ -464,6 +472,30 @@ export function createLounge(options: LoungeOptions = {}) {
         visibility: target.info.visibility, mood: target.info.mood, access: moved.access });
       recordZones(visitStart);
       io.to(target.info.id).emit('roomUpdated', target.info);
+    });
+    /**
+     * Matchday hub: go straight to one of the square's places. Only the place is sent; the
+     * spot comes from shared/plazaTeleport.ts. A seated fan stands up as part of the jump.
+     */
+    socket.on('teleport', place => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !isMatchdayStadium(room.info.stadiumId)) return;
+      if (!isPlazaPlace(place)) { notice('광장 안내 카드에서 장소를 다시 골라 주세요.'); return; }
+      if (!canTeleport()) { notice('잠시 후 다시 이동해 주세요.'); return; }
+      const others = [...room.players.values()].filter(other => other.id !== player.id);
+      const arrival = plazaArrival(room.info.stadiumId, place, room.layout, others);
+      if (!arrival) { notice('지금은 그곳으로 바로 갈 수 없어요. 걸어서 가 주세요.'); return; }
+      standingPose = null;
+      Object.assign(player, arrival, { seatId: null });
+      room.voice.updatePosition(player, room.players);
+      socket.emit('corrected', arrival);
+      // Walking resumes from the arrival with a fresh allowance, as after standing up.
+      credit = maxCredit;
+      lastMove = performance.now();
+      lastAcceptedMove = lastMove;
+      room.dirty = true;
+      record('teleport', { target: place });
+      recordZones(now());
     });
     socket.on('leave', () => leave(false));
     socket.on('disconnect', () => leave(true));
@@ -628,6 +660,19 @@ export function createLounge(options: LoungeOptions = {}) {
       player.snack = null;
       room.dirty = true;
       record('snack_give', { snack: friend.snack });
+    });
+    socket.on('raiseScarf', () => {
+      const player = room?.players.get(socket.id);
+      if (!room || !player || !canMatchday()) return;
+      const gallery = getStadiumAtmosphere(room.info.stadiumId)?.staff.find(staff => staff.role === 'club');
+      if (!gallery) return;
+      if (Math.hypot(player.x - gallery.x, player.z - gallery.z) > PLAZA_STAFF_REACH) {
+        notice('구단 이야기 NPC에게 조금 더 가까이 가 주세요.'); return;
+      }
+      const at = now();
+      if (player.scarfRaisedAt !== undefined && at - player.scarfRaisedAt < SCARF_RAISE_DURATION_MS) return;
+      player.scarfRaisedAt = at;
+      room.dirty = true;
     });
     socket.on('ritual', () => {
       const player = room?.players.get(socket.id);

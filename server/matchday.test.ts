@@ -1,8 +1,12 @@
 import type { AddressInfo } from 'node:net';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClientToServerEvents, JoinRequest, Player, PublicRoomSummary, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
+import type { ClientToServerEvents, JoinRequest, Player, Pose, PublicRoomSummary, ServerToClientEvents, WatchRoom } from '../shared/protocol.js';
 import { PUBLIC_ROOM_CAPACITY } from '../shared/matchday.js';
+import { plazaStallNear } from '../shared/plazaStalls.js';
+import { nearestAvailableSeat } from '../shared/seats.js';
+import { getStadiumAtmosphere, PLAZA_STAFF_REACH } from '../shared/stadiumAtmosphere.js';
+import { getStadium } from '../shared/stadiums.js';
 import { createLounge } from './src/lounge.js';
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -245,6 +249,78 @@ describe('matchday rooms and shared props', () => {
     expect(host.state.players.find(player => player.id === host.self.id)?.snack).toBeNull();
     expect(separate.state.players[0]?.snack).toBeNull();
     expect(distant.state.players.find(player => player.id === distant.self.id)?.snack).toBeNull();
+  });
+
+  it('takes a fan straight to a hub place, then lets them walk on from there', async () => {
+    const host = await enter('바로가기팬', { stadiumId: 'anfield' });
+    const friend = await enter('동행', { roomId: host.watch.id });
+    const arrived = new Promise<Pose>(resolve => host.socket.once('corrected', resolve));
+    host.socket.emit('teleport', 'truck');
+    const truck = await arrived;
+    expect(plazaStallNear(truck.x, truck.z)?.id).toBe('truck');
+    await vi.waitFor(() => expect(friend.state.players.find(p => p.id === host.self.id)).toMatchObject({ x: truck.x, z: truck.z }));
+    // The usual speed check carries on from the new spot: a short step is accepted, not pulled back.
+    const corrections: Pose[] = [];
+    host.socket.on('corrected', pose => corrections.push(pose));
+    host.socket.emit('move', { x: truck.x + 0.3, z: truck.z, yaw: truck.yaw });
+    await vi.waitFor(() => expect(friend.state.players.find(p => p.id === host.self.id)?.x).toBeCloseTo(truck.x + 0.3));
+    expect(corrections).toEqual([]);
+    // A friend going to the same counter lands beside the first fan, not inside them.
+    const beside = new Promise<Pose>(resolve => friend.socket.once('corrected', resolve));
+    friend.socket.emit('teleport', 'truck');
+    const second = await beside;
+    expect(plazaStallNear(second.x, second.z)?.id).toBe('truck');
+    expect(Math.hypot(second.x - truck.x - 0.3, second.z - truck.z)).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it('only goes to card places, a few times at once, and stands a seated fan up on the way', async () => {
+    const host = await enter('검사팬', { stadiumId: 'anfield', direct: true });
+    const before = { x: host.self.x, z: host.self.z };
+    for (const place of ['pitch', 'guide', { x: 0, z: 0 }]) {
+      host.socket.emit('teleport', place as never);
+      await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('다시 골라'));
+      host.state.notices.length = 0;
+    }
+    await new Promise<number>(resolve => host.socket.emit('clock', resolve));
+    expect(host.state.players[0]).toMatchObject(before);
+
+    const { layout } = getStadium('anfield');
+    const seat = nearestAvailableSeat(host.self.x, host.self.z, new Set(), layout.seats)!;
+    const sat = new Promise<Pose>(resolve => host.socket.once('corrected', resolve));
+    host.socket.emit('sit', seat.id);
+    await sat;
+    await vi.waitFor(() => expect(host.state.players[0]?.seatId).toBe(seat.id));
+    await new Promise(resolve => setTimeout(resolve, 3100));
+    const arrived = new Promise<Pose>(resolve => host.socket.once('corrected', resolve));
+    host.socket.emit('teleport', 'food');
+    const cafe = await arrived;
+    const staff = getStadiumAtmosphere('anfield')!.staff.find(item => item.role === 'food')!;
+    expect(Math.hypot(cafe.x - staff.x, cafe.z - staff.z)).toBeLessThanOrEqual(PLAZA_STAFF_REACH);
+    await vi.waitFor(() => expect(host.state.players[0]).toMatchObject({ seatId: null, x: cafe.x, z: cafe.z }));
+    // A second jump right away is fine; a third in the same moment waits.
+    host.socket.emit('teleport', 'memory');
+    host.socket.emit('teleport', 'shop');
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('잠시 후'));
+
+    // Rooms without a square (the old North End, the pub) ignore the request.
+    const legacy = await enter('기존팬', { stadiumId: 'north-end' });
+    const corrections: Pose[] = [];
+    legacy.socket.on('corrected', pose => corrections.push(pose));
+    legacy.socket.emit('teleport', 'truck');
+    await new Promise<number>(resolve => legacy.socket.emit('clock', resolve));
+    expect(corrections).toEqual([]);
+    expect(legacy.state.players[0]).toMatchObject({ x: legacy.self.x, z: legacy.self.z });
+  }, 15000);
+
+  it('keeps a scarf request at the tunnel from triggering the gallery gesture', async () => {
+    const host = await enter('입구팬', { stadiumId: 'anfield', equipment: 'scarf' });
+    const friend = await enter('동행', { roomId: host.watch.id });
+    host.socket.emit('raiseScarf');
+    await vi.waitFor(() => expect(host.state.notices.at(-1)).toContain('가까이'));
+    await vi.waitFor(() => expect(friend.state.players).toHaveLength(2));
+    const actor = friend.state.players.find(p => p.id === host.self.id);
+    expect(actor?.equipment).toBe('scarf');
+    expect(actor?.scarfRaisedAt).toBeUndefined();
   });
 
   it('lets both fans join one short ritual without restarting it and leaves legacy rooms unchanged', async () => {

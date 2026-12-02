@@ -49,6 +49,7 @@
   .memory-dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); border-radius: 12px; }
   .memory-panel { padding: 18px 15px; }
   .memory-layout { grid-template-columns: 1fr; gap: 22px; }
+  .memory-layout[data-photo-review=true] .memory-preview { order: -1; }
   .memory-preview { width: min(100%, 340px); margin-inline: auto; }
   .memory-placeholder { min-height: 220px; }
   .memory-placeholder > strong { padding-block: 22px; font-size: 22px; }

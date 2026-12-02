@@ -1,18 +1,21 @@
 import { Html } from '@react-three/drei/web/Html.js';
 import { useFrame } from '@react-three/fiber';
-import { memo, useContext, useRef, type RefObject } from 'react';
-import { Group, MathUtils, type Matrix4, Vector3 } from 'three';
+import { memo, useContext, useLayoutEffect, useRef, type RefObject } from 'react';
+import { Group, MathUtils, type Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { JUMP_DURATION_MS, type ChatMessage, type Player, type Pose } from '../../../shared/protocol';
 import { type Seat } from '../../../shared/seats';
 import type { StadiumLayout } from '../../../shared/stadiums';
 import { groundHeight, MOVE_SPEED } from '../../../shared/movement';
+import { TELEPORT_SNAP_DISTANCE } from '../../../shared/plazaTeleport';
 import { AvatarBatchContext, writeAvatar, type Part } from './avatarBatches';
 import './chatBubble.css';
-import { FanAccessories } from './FanAccessories';
+import { FanAccessories, HeldScarf } from './FanAccessories';
+import { scarfLift } from './scarfLift';
 import { lookOf } from '../../../shared/avatarLook';
 import type { FanKit } from '../../../shared/matchday';
 
 const EXPRESSIONS = { wave: '👋', cheer: '🙌', heart: '💚' };
+const SIDES = [-1, 1] as const;
 const labelHeight = 2.1;
 const eyeOffset = 1.462;
 
@@ -51,10 +54,13 @@ export function avatarEyeY(seat: Seat | undefined, jumpAt: number | null, server
   return modelBaseY(seat, floorY) + eyeOffset + (seat ? 0 : jumpHeight(jumpAt, serverNow));
 }
 
-export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false, kit }: {
+/** Pose a real avatar for one still frame, then put its mesh and instance slots back. */
+export type PortraitPose = (pose?: Pose) => () => void;
+
+export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, serverNow, hidden = false, kit, portraitPoses }: {
   layout: StadiumLayout;
   serverNow: () => number; player: Player; seat?: Seat; bubble?: ChatMessage; localPose?: RefObject<Pose>; labelLayer: RefObject<HTMLDivElement>;
-  hidden?: boolean; kit?: Pick<FanKit, 'prop' | 'trim'>;
+  hidden?: boolean; kit?: Pick<FanKit, 'prop' | 'trim'>; portraitPoses?: Map<string, PortraitPose>;
 }) {
   const root = useRef<Group>(null!);
   const body = useRef<Group>(null!);
@@ -65,6 +71,8 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
   const leftKnee = useRef<Group>(null!);
   const rightKnee = useRef<Group>(null!);
   const groundShadow = useRef<Group>(null!);
+  const accessories = useRef<Group>(null!);
+  const heldScarf = useRef<Group>(null);
   const batches = useContext(AvatarBatchContext);
   const joints = useRef<Record<Part, Matrix4[]> | null>(null);
   const label = useRef<HTMLSpanElement>(null);
@@ -72,9 +80,33 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
   const screenPosition = useRef(new Vector3());
   const rootY = modelBaseY(seat, groundHeight(player.x, player.z, layout));
   const initial = useRef({ x: player.x, y: rootY, z: player.z, yaw: player.yaw });
-  const animation = useRef({ gait: 0, walk: 0, sit: seat ? 1 : 0, labelledAt: -Infinity });
+  const animation = useRef({ gait: 0, walk: 0, sit: seat ? 1 : 0, lastLift: 0, labelledAt: -Infinity });
   // The server expires expressions for everyone, even if device clocks differ.
   const expression = player.emote;
+  useLayoutEffect(() => {
+    if (!portraitPoses) return;
+    portraitPoses.set(player.id, pose => {
+      const avatar = root.current, torso = body.current;
+      const position = avatar.position.clone(), yaw = torso.rotation.y, visible = avatar.visible;
+      if (pose && (!joints.current || !batches?.slots.has(player.id))) throw new Error('아바타를 준비하는 중이에요.');
+      const draw = (show: boolean) => {
+        avatar.visible = show;
+        avatar.updateMatrixWorld(true);
+        writeAvatar(batches, player.id, show ? joints.current : null, show && !seat ? groundShadow.current.matrixWorld : null);
+      };
+      if (pose) {
+        avatar.position.set(pose.x, modelBaseY(undefined, groundHeight(pose.x, pose.z, layout)), pose.z);
+        torso.rotation.y = pose.yaw;
+      }
+      draw(Boolean(pose));
+      return () => {
+        avatar.position.copy(position);
+        torso.rotation.y = yaw;
+        draw(visible);
+      };
+    });
+    return () => { portraitPoses.delete(player.id); };
+  }, [portraitPoses, player.id, batches, layout, seat]);
   useFrame(({ clock, camera, size }, dt) => {
     const target = seat ?? localPose?.current ?? player;
     const g = root.current;
@@ -82,17 +114,19 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
     anim.sit = MathUtils.damp(anim.sit, seat ? 1 : 0, 15, dt);
     const dx = target.x - g.position.x;
     const dz = target.z - g.position.z;
-    const alpha = localPose && !seat && anim.sit < 0.01 ? 1 : 1 - Math.exp(-14 * dt);
+    // A guest who went straight to a hub place appears there instead of gliding across the square.
+    const jumped = Math.hypot(dx, dz) > TELEPORT_SNAP_DISTANCE;
+    const alpha = jumped || (localPose && !seat && anim.sit < 0.01) ? 1 : 1 - Math.exp(-14 * dt);
     g.position.x += dx * alpha;
     g.position.z += dz * alpha;
     const floorY = groundHeight(g.position.x, g.position.z, layout);
     const baseY = modelBaseY(seat, floorY);
     const rise = seat ? 0 : jumpHeight(player.jumpAt, serverNow);
-    g.position.y = rise > 0 ? baseY + rise : MathUtils.damp(g.position.y, baseY, 22, dt);
+    g.position.y = rise > 0 ? baseY + rise : jumped ? baseY : MathUtils.damp(g.position.y, baseY, 22, dt);
     groundShadow.current.position.y = floorY + 0.145 - g.position.y;
     const angle = target.yaw - body.current.rotation.y;
     body.current.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 19);
-    const speed = Math.hypot(dx, dz) * alpha / Math.max(0.001, dt);
+    const speed = jumped ? 0 : Math.hypot(dx, dz) * alpha / Math.max(0.001, dt);
     anim.walk = MathUtils.damp(anim.walk, Math.min(speed / 3.4, 1), 13, dt);
     anim.gait += dt * 12 * MathUtils.clamp(speed / MOVE_SPEED, 1, 1.75);
     const stride = Math.sin(anim.gait) * anim.walk * (1 - anim.sit);
@@ -109,6 +143,34 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
     rightArm.current.rotation.x = stride * 0.48 - anim.sit * 0.42;
     leftArm.current.rotation.z = expression === 'cheer' ? -2.5 : -0.19;
     rightArm.current.rotation.z = expression === 'wave' ? 2.5 + Math.sin(t * 13) * 0.45 : expression === 'cheer' ? 2.5 : 0.19;
+    const lift = player.scarfRaisedAt === undefined ? 0 : scarfLift(player.scarfRaisedAt, serverNow());
+    const cloth = heldScarf.current;
+    if (lift || anim.lastLift) {
+      for (const sign of SIDES) {
+        const arm = sign === -1 ? leftArm.current : rightArm.current;
+        arm.position.set(sign * (0.302 + 0.05 * lift), 0.99 + 0.19 * lift, 0.17 * lift);
+        arm.scale.y = 1 + 0.65 * lift;
+        arm.rotation.z = MathUtils.lerp(arm.rotation.z, sign * 2.8, lift);
+        arm.rotation.x *= 1 - lift;
+      }
+      accessories.current.visible = !lift;
+    }
+    anim.lastLift = lift;
+    if (cloth) {
+      cloth.visible = lift > 0;
+      if (hidden && camera instanceof PerspectiveCamera) {
+        // A first-person fan still sees both ends along the top of the view. The
+        // small camera-space prop leaves the storyteller visible in the middle.
+        const depth = 0.72;
+        const halfHeight = depth * Math.tan(MathUtils.degToRad(camera.fov * 0.5));
+        cloth.position.set(0, halfHeight * (-1.25 + 2.13 * lift), -depth).applyMatrix4(camera.matrixWorld);
+        cloth.quaternion.copy(camera.quaternion);
+        cloth.scale.setScalar(Math.min(halfHeight * camera.aspect * 1.3, halfHeight * 1.5));
+      } else {
+        cloth.position.set(0, 1.06 + 0.8 * lift, 0.36 - 0.17 * lift);
+        cloth.scale.set(0.75 + 0.25 * lift, 0.65 + 0.35 * lift, 1);
+      }
+    }
     // Data on the projected nameplate describes the actual drawn mesh for browser checks.
     if (label.current && t - anim.labelledAt > 0.08) {
       label.current.dataset.y = g.position.y.toFixed(3);
@@ -116,6 +178,7 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
       label.current.dataset.z = g.position.z.toFixed(3);
       label.current.dataset.yaw = body.current.rotation.y.toFixed(3);
       label.current.dataset.armsRaised = String(leftArm.current.rotation.z < -2 && rightArm.current.rotation.z > 2);
+      label.current.dataset.scarfRaised = String(Boolean(cloth?.visible));
       label.current.dataset.equipment = player.equipment ?? '';
       label.current.dataset.snack = player.snack ?? '';
       label.current.dataset.fur = lookOf(player).fur;
@@ -143,11 +206,13 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
   });
   // Joint groups only: the kit-coloured body, arms, thighs and calves (and the ground
   // shadow) are drawn from their world matrices by the room's avatar batches.
-  return <group ref={root} visible={!hidden} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
+  const scarf = player.scarfRaisedAt !== undefined && <group name="gallery-scarf" ref={heldScarf} visible={false}><HeldScarf kit={kit}/></group>;
+  return <><group ref={root} visible={!hidden} position={[initial.current.x, initial.current.y, initial.current.z]} dispose={null}>
     <group ref={groundShadow} rotation-x={-Math.PI / 2} position-y={0.015} scale={[0.38, 0.25, 1]}/>
     <group ref={body} rotation-y={initial.current.yaw}>
-      <FanAccessories player={player} kit={kit}/>
-      {([-1, 1] as const).map(side => <group key={side}>
+      <group ref={accessories}><FanAccessories player={player} kit={kit}/></group>
+      {!hidden && scarf}
+      {SIDES.map(side => <group key={side}>
         <group ref={side < 0 ? leftArm : rightArm} position={[side * 0.302, 0.99, 0]}/>
         <group ref={side < 0 ? leftFoot : rightFoot} position={[side * 0.145, 0.47, 0]}>
           <group ref={side < 0 ? leftKnee : rightKnee} position={[0, -0.205, 0]}/>
@@ -156,5 +221,5 @@ export function Avatar({ layout, seat, player, bubble, localPose, labelLayer, se
     </group>
     <AvatarLabel playerId={player.id} participantId={player.participantId} nickname={player.nickname} expression={expression} seatId={seat?.id} team={player.team ?? ''}
       self={!!localPose} hidden={hidden} bubble={bubble} labelLayer={labelLayer} label={label} bubbleAnchor={bubbleAnchor}/>
-  </group>;
+  </group>{hidden && scarf}</>;
 }

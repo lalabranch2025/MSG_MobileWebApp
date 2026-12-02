@@ -105,7 +105,11 @@ test('공개 팬 모임: 다른 브라우저가 성향으로 합류하고 생성
     await expect(hub(guest).locator('.matchday-phase')).toHaveText('하프타임')
     await page.getByLabel('시연 경기 단계', { exact: true }).selectOption('live')
     await expect(guest.getByLabel('시연 경기 단계', { exact: true })).toHaveValue('live')
-    await expect.poll(() => guest.locator('video').evaluate(video => video.readyState >= 2 && !video.paused && !video.error)).toBe(true)
+    // Playback sync resumes on visibilitychange when the guest returns to the room.
+    await guest.bringToFront()
+    await expect.poll(() => guest.locator('video').evaluate(video => ({
+      visibility: document.visibilityState, ready: video.readyState >= 2, paused: video.paused, error: video.error?.code ?? null,
+    }))).toEqual({ visibility: 'visible', ready: true, paused: false, error: null })
     await guest.getByRole('button', { name: '나가기', exact: true }).click()
     await expect(page.locator('.member-count')).toHaveText('1명')
     expect(errors).toEqual([])
@@ -127,7 +131,8 @@ test('안필드: 스카프와 간식을 공유하고 실제 수변 사진이 담
     await friend.getByRole('button', { name: '라운지 입장', exact: true }).click()
     const companion = await entered(friend)
 
-    // A distant destination only guides the walker; it must not open the shop remotely.
+    // With walking chosen, a distant destination only guides the walker; it must not open the shop remotely.
+    await hub(page).getByRole('button', { name: '걸어서 가기', exact: true }).click()
     await hub(page).getByRole('button', { name: /^서포터 스토어/ }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await cityEntry(page, actor)

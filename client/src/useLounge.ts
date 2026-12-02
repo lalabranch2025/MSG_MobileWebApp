@@ -10,6 +10,7 @@ import { VENUE_MATCH_IDS } from '../../shared/venues'
 import type { Equipment, Snack, MatchdayPhase } from '../../shared/matchday'
 import type { ChickenMenu, TableOrder } from '../../shared/venueOrders'
 import type { PubItem, PubState } from '../../shared/pubGames'
+import type { PlazaPlace } from '../../shared/plazaTeleport'
 import type {
   BallSnapshot, ChatMessage, ClientToServerEvents, Emote, JoinRequest, MoveRequest, Player, Pose, ServerToClientEvents, TravelTarget, WatchRoom,
 } from '../../shared/protocol'
@@ -395,6 +396,12 @@ export function useLounge() {
     if (socket.current?.connected && selfId) { setError(''); socket.current.emit('snackGive', target); track('snack_give') }
   }
   function ritual() { if (socket.current?.connected && selfId) { setError(''); socket.current.emit('ritual'); track('ritual') } }
+  function raiseScarf() {
+    if (socket.current?.connected && selfId) {
+      setError('')
+      socket.current.emit('raiseScarf')
+    }
+  }
   function setPhase(phase: MatchdayPhase) {
     if (socket.current?.connected && selfId) { setError(''); socket.current.emit('matchdayPhase', phase); track('phase_change', { phase }) }
   }
@@ -415,7 +422,11 @@ export function useLounge() {
     dartsLeave: () => pubEmit(s => s.emit('dartsLeave')),
     scarfHang: (clubId: string) => pubEmit(s => s.emit('scarfHang', clubId)),
   }
+  // The hub card names the place; the server answers with `corrected` at the spot it chose.
+  function teleport(place: PlazaPlace) {
+    if (socket.current?.connected && selfId) { setError(''); socket.current.emit('teleport', place); track('teleport', { target: place }) }
+  }
   function travel(to: TravelTarget) { if (socket.current?.connected && selfId) { setError(''); setTravelPrompt(null); socket.current.emit('travel', to) } }
   return { status, room, stadium, selectStadium, matchId, selectMatch, inviteLoading, expired, serverNow, players, ball, selfId, nickname, joining, messages, error, voice,
-    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, setLook, snackTake, snackGive, ritual, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
+    correction, join, leave, newRoom: leave, move, jump, sit, stand, chat, emote, equip, setTeam, setLook, snackTake, snackGive, ritual, raiseScarf, setPhase, tableOrders, tableOrder, eatsOrder, pubState, pub, teleport, travel, travelPrompt, dismissTravel: () => setTravelPrompt(null) }
 }
