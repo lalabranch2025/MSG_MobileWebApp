@@ -8,6 +8,7 @@ import { getStadiumAtmosphere } from '../../../../shared/stadiumAtmosphere';
 import { createCornerStandGeometry, getCornerFloorAt } from './cornerStands';
 import { createDecorativeStands, getDecorativeRoofs, type DecorativeRoof } from './decorativeStands';
 import type { EntranceFacade } from './StadiumEntrance';
+import { tunnelGateSign } from './tunnelSign';
 
 export interface StadiumTheme {
   modern: boolean;
@@ -508,6 +509,9 @@ export function buildStadium(stadium: StadiumDefinition, theme: StadiumTheme) {
   }
   box(t.x, t.ceiling + 0.12, (t.frontZ + t.backZ) / 2, t.width + 0.4, 0.24, t.backZ - t.frontZ, theme.modern ? '#dce4e7' : '#5b626e');
   box(t.x, 4.45, t.frontZ, t.width + 0.5, 0.65, 0.4, theme.primary);
+  // The header board under the ceiling that carries the club's tunnel sign (ClubStadium).
+  const header = tunnelGateSign(layout).board;
+  box(header.x, header.y, header.z, header.width, header.height, header.depth, theme.primary);
   // The original short tunnel keeps its three strips; a longer one gets one about every 3 m.
   const tunnelLength = t.backZ - t.frontZ, lightCount = Math.round(tunnelLength / 3);
   const lights = tunnelLength > 10 ? Array.from({ length: lightCount }, (_, i) => (i + 0.5) / lightCount) : [0.2, 0.5, 0.8];
